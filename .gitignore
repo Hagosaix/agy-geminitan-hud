@@ -5,8 +5,7 @@ Thumbs.db
 hud_prefs.json
 runtime_server.json
 server_info.json
-assets/custom/
 *.bak
-*.neko-staged
+*.geminitan-staged
 *.prev.*
-.neko-hud-build-*/
+.geminitan-hud-build-*/

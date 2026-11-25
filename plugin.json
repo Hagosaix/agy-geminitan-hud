@@ -1,11 +1,11 @@
 {
-  "name": "gemini-neko-cockpit",
-  "displayName": "Gemini 猫娘观察台 · Antigravity Observer",
-  "version": "1.2.0",
-  "description": "Google Antigravity 2.0 应用内紧贴右下角 Gemini 猫娘挂件与上下文观察窗：平时静默显示主形象，思考时切换吃大米差分，左键三段式椭圆思考气泡展示额度/上下文/台词与 10 秒每轮消耗播报，右键弹出详情卡片与独立挂件设置（支持自定义形象、对话与气泡大小），兼容输入框下方统计栏与 Sidecar 观察面板。",
+  "name": "agy-geminitan-hud",
+  "displayName": "AGY Gemini-tan HUD",
+  "version": "0.7.0+1125",
+  "description": "Google Antigravity 应用内 Gemini-tan 8 状态伴生挂件、输入框紧凑遥测栏与上下文/模型额度观察窗（含 Sidecar 伴生侧栏），支持轻/重度思考与完成态反馈、左键三段式额度与台词气泡、三连戳彩蛋及右键遥测与设置面板。",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
-    "打开反重力观察窗，看看当前上下文占用和缓存命中率",
+    "打开 Gemini-tan 上下文观察窗，看看当前上下文占用和缓存命中率",
     "检查我当前的 Gemini / Claude 模型额度与本轮消耗情况",
     "把当前会话整理成交接提示词，准备开新对话继续"
   ]

@@ -1,10 +1,10 @@
-// ===== GEMINI_NEKO_HUD_BEGIN =====
+// ===== AGY_GEMINITAN_HUD_BEGIN =====
 (function () {
   try {
     const electron = require('electron');
     const ipcMain = electron && electron.ipcMain;
-    if (!ipcMain || globalThis.__GEMINI_NEKO_MAIN_BRIDGE__) return;
-    globalThis.__GEMINI_NEKO_MAIN_BRIDGE__ = true;
+    if (!ipcMain || globalThis.__AGY_GEMINITAN_MAIN_BRIDGE__) return;
+    globalThis.__AGY_GEMINITAN_MAIN_BRIDGE__ = true;
 
     const fs = require('fs');
     const os = require('os');
@@ -12,14 +12,21 @@
     const http = require('http');
     const https = require('https');
 
-    const PLUGIN_DIR = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'gemini-neko-cockpit');
+    const CONFIG_DIR = process.env.ANTIGRAVITY_CONFIG_DIR
+      ? path.resolve(process.env.ANTIGRAVITY_CONFIG_DIR)
+      : path.join(os.homedir(), '.gemini', 'config');
+    const APP_DATA_DIR = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR
+      ? path.resolve(process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR)
+      : path.join(os.homedir(), '.gemini', 'antigravity');
+    const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
-    const CUSTOM_ASSETS_DIR = path.join(PLUGIN_DIR, 'assets', 'custom');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
-    const DAEMON_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
-    const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+    const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
+    const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const FRAME_KEYS = ['idle', 'eat', 'grin', 'xd'];
+    const FRAME_KEYS = ['idle', 'think_light', 'think_deep', 'ask', 'poke', 'easter', 'done_light', 'done_deep'];
+    const MAX_FRAMES_PER_STATE = 5;
+    const FRAME_IMAGE_RE = /\.(webp|png|jpe?g)$/i;
 
     const DEFAULT_ANCHOR = {
       v: 2,
@@ -36,22 +43,16 @@
       size: 112,
       bubbleScale: 1,
       opacity: 1,
+      idleRotateSec: 10,
+      thinkRotateSec: 4,
       soundEnabled: true,
       soundSet: 'boing',
       volume: 0.78,
       customAudioPath: '',
-      completionEasterEgg: true,
       completionSound: false,
       turnCostBubble: true,
       anchor: { ...DEFAULT_ANCHOR },
-      patCount: 0,
-      customDialogues: [],
-      customFrames: {
-        idle: '',
-        eat: '',
-        grin: '',
-        xd: ''
-      }
+      patCount: 0
     };
 
     const SOUND_FILES = [
@@ -78,8 +79,7 @@
       '.png': 'image/png',
       '.webp': 'image/webp',
       '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif'
+      '.jpeg': 'image/jpeg'
     };
 
     function readJsonSafe(filePath) {
@@ -105,55 +105,34 @@
       return { v: 2, hAnchor, hDist, vAnchor, vDist };
     }
 
-    function normalizeCustomDialogues(raw) {
-      if (!Array.isArray(raw)) return [];
-      const seen = new Set();
-      const out = [];
-      for (const item of raw) {
-        const txt = String(item ?? '').trim().slice(0, 120);
-        if (!txt || seen.has(txt)) continue;
-        seen.add(txt);
-        out.push(txt);
-        if (out.length >= 60) break;
-      }
-      return out;
-    }
-
-    function normalizeCustomFrames(raw) {
-      const out = { idle: '', eat: '', grin: '', xd: '' };
-      if (!raw || typeof raw !== 'object') return out;
-      for (const k of FRAME_KEYS) {
-        out[k] = typeof raw[k] === 'string' ? raw[k].trim() : '';
-      }
-      return out;
-    }
-
     function normalizePrefs(raw) {
-      const rawVer = raw && typeof raw === 'object' ? raw.prefsVersion : 2;
-      const merged = { ...DEFAULT_PREFS, ...(raw && typeof raw === 'object' ? raw : {}) };
-      merged.prefsVersion = 2;
-      merged.enabled = merged.enabled !== false;
-      merged.showStatsBar = merged.showStatsBar !== false;
-      const sz = Number(merged.size);
-      merged.size = Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size;
-      const bs = Number(merged.bubbleScale);
-      merged.bubbleScale = Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1;
-      const op = Number(merged.opacity);
-      merged.opacity = Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1;
-      merged.soundEnabled = merged.soundEnabled !== false;
-      merged.soundSet = ['boing', 'nya', 'duck', 'custom'].includes(merged.soundSet) ? merged.soundSet : 'boing';
-      const vol = Number(merged.volume);
-      merged.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume;
-      merged.customAudioPath = typeof merged.customAudioPath === 'string' ? merged.customAudioPath.trim() : '';
-      merged.completionEasterEgg = merged.completionEasterEgg !== false;
-      merged.completionSound = Boolean(merged.completionSound);
-      merged.turnCostBubble = merged.turnCostBubble !== false;
-      merged.anchor = normalizeAnchor(merged.anchor, rawVer);
-      const pats = Number(merged.patCount);
-      merged.patCount = Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0;
-      merged.customDialogues = normalizeCustomDialogues(merged.customDialogues);
-      merged.customFrames = normalizeCustomFrames(merged.customFrames);
-      return merged;
+      const src = raw && typeof raw === 'object' ? raw : {};
+      const rawVer = src.prefsVersion;
+      const sz = Number(src.size);
+      const bs = Number(src.bubbleScale);
+      const op = Number(src.opacity);
+      const idleSec = Number(src.idleRotateSec);
+      const thinkSec = Number(src.thinkRotateSec);
+      const vol = Number(src.volume);
+      const pats = Number(src.patCount);
+      return {
+        prefsVersion: 2,
+        enabled: src.enabled !== false,
+        showStatsBar: src.showStatsBar !== false,
+        size: Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size,
+        bubbleScale: Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1,
+        opacity: Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1,
+        idleRotateSec: Number.isFinite(idleSec) ? Math.max(3, Math.min(60, Math.round(idleSec))) : DEFAULT_PREFS.idleRotateSec,
+        thinkRotateSec: Number.isFinite(thinkSec) ? Math.max(1, Math.min(30, Math.round(thinkSec))) : DEFAULT_PREFS.thinkRotateSec,
+        soundEnabled: src.soundEnabled !== false,
+        soundSet: ['boing', 'nya', 'duck', 'custom'].includes(src.soundSet) ? src.soundSet : 'boing',
+        volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
+        customAudioPath: typeof src.customAudioPath === 'string' ? src.customAudioPath.trim() : '',
+        completionSound: Boolean(src.completionSound),
+        turnCostBubble: src.turnCostBubble !== false,
+        anchor: normalizeAnchor(src.anchor, rawVer),
+        patCount: Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0
+      };
     }
 
     function loadPrefs() {
@@ -206,30 +185,80 @@
       return b64 ? `data:${mime};base64,${b64}` : '';
     }
 
-    function loadBootAssets(prefs) {
-      const defaultFrames = {};
-      const frames = {};
-      const customFrames = (prefs && prefs.customFrames) || {};
-      for (const name of FRAME_KEYS) {
-        const defPath = path.join(PLUGIN_DIR, 'assets', 'frames', `${name}.webp`);
-        const defUrl = readImageDataUrl(defPath, 2 * 1024 * 1024);
-        if (defUrl) defaultFrames[name] = defUrl;
+    function listFrameFiles(dir) {
+      try {
+        if (!fs.existsSync(dir)) return [];
+        return fs.readdirSync(dir)
+          .filter((name) => {
+            if (!FRAME_IMAGE_RE.test(name)) return false;
+            try {
+              return fs.statSync(path.join(dir, name)).isFile();
+            } catch {
+              return false;
+            }
+          })
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+          .slice(0, MAX_FRAMES_PER_STATE);
+      } catch {
+        return [];
+      }
+    }
 
-        const customUrl = customFrames[name] ? readImageDataUrl(customFrames[name], 6 * 1024 * 1024) : '';
-        if (customUrl) {
-          frames[name] = customUrl;
-        } else if (defUrl) {
-          frames[name] = defUrl;
+    let cachedStaticAssets = { sig: '', frames: null, sounds: null };
+
+    function computeStaticAssetsSig(framesRoot, soundsRoot) {
+      const parts = [];
+      for (const name of FRAME_KEYS) {
+        const stateDir = path.join(framesRoot, name);
+        const files = listFrameFiles(stateDir);
+        for (const f of files) {
+          try {
+            const st = fs.statSync(path.join(stateDir, f));
+            parts.push(`f:${name}/${f}:${st.size}:${Math.trunc(st.mtimeMs)}`);
+          } catch {}
         }
       }
-
-      const sounds = {};
       for (const name of SOUND_FILES) {
-        const sp = path.join(PLUGIN_DIR, 'assets', 'sounds', `${name}.wav`);
-        const b64 = readBase64Asset(sp, 2 * 1024 * 1024);
-        if (b64) {
-          sounds[name] = b64;
+        try {
+          const sp = path.join(soundsRoot, `${name}.wav`);
+          if (fs.existsSync(sp)) {
+            const st = fs.statSync(sp);
+            parts.push(`s:${name}:${st.size}:${Math.trunc(st.mtimeMs)}`);
+          }
+        } catch {}
+      }
+      return parts.join('|');
+    }
+
+    function loadBootAssets(prefs) {
+      const framesRoot = path.join(PLUGIN_DIR, 'assets', 'frames');
+      const soundsRoot = path.join(PLUGIN_DIR, 'assets', 'sounds');
+      const sig = computeStaticAssetsSig(framesRoot, soundsRoot);
+
+      let frames = cachedStaticAssets.frames;
+      let sounds = cachedStaticAssets.sounds;
+      if (!frames || !sounds || cachedStaticAssets.sig !== sig) {
+        frames = {};
+        for (const name of FRAME_KEYS) {
+          const stateDir = path.join(framesRoot, name);
+          const files = listFrameFiles(stateDir);
+          const urls = [];
+          for (const f of files) {
+            const url = readImageDataUrl(path.join(stateDir, f), 4 * 1024 * 1024);
+            if (url) urls.push(url);
+          }
+          frames[name] = urls;
         }
+
+        sounds = {};
+        for (const name of SOUND_FILES) {
+          const sp = path.join(soundsRoot, `${name}.wav`);
+          const b64 = readBase64Asset(sp, 2 * 1024 * 1024);
+          if (b64) {
+            sounds[name] = b64;
+          }
+        }
+        cachedStaticAssets = { sig, frames, sounds };
       }
 
       let customAudio = null;
@@ -247,7 +276,7 @@
         }
       }
 
-      return { frames, defaultFrames, sounds, customAudio };
+      return { frames, sounds, customAudio };
     }
 
     function isPidAlive(pid) {
@@ -264,7 +293,7 @@
     function findSidecarServerInfo() {
       const candidates = [
         RUNTIME_PTR_PATH,
-        path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data', 'server_info.json')
+        path.join(APP_DATA_DIR, 'sidecar_data', 'agy-geminitan-hud', 'geminitan-hud', 'data', 'server_info.json')
       ];
       for (const p of candidates) {
         const info = readJsonSafe(p);
@@ -392,6 +421,35 @@
       return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : 0;
     }
 
+    function classifyFallbackToolCallsWait(toolCalls) {
+      if (!Array.isArray(toolCalls) || toolCalls.length === 0) return { kind: '', delayMs: 0 };
+      let hasPerm = false;
+      let maxDelayMs = 0;
+      for (const tc of toolCalls) {
+        if (!tc || typeof tc !== 'object') continue;
+        const name = typeof tc.name === 'string' ? tc.name.trim() : '';
+        const args = tc.args && typeof tc.args === 'object' ? tc.args : {};
+        if (name === 'ask_question' || name === 'ask_user' || name === 'ask_followup_question') {
+          return { kind: 'question', delayMs: 0 };
+        }
+        if (name === 'ask_custom_permission' || name.includes('permission')) {
+          return { kind: 'permission', delayMs: 0 };
+        }
+        if (name === 'run_command') {
+          const rawWait = parseInt(String(args.WaitMsBeforeAsync ?? '').replace(/^["'\s]+|["'\s]+$/g, ''), 10);
+          const waitMs = Number.isFinite(rawWait) && rawWait > 0 ? Math.min(Math.max(rawWait, 500), 15000) : 5000;
+          hasPerm = true;
+          maxDelayMs = Math.max(maxDelayMs, waitMs + 3000);
+          continue;
+        }
+        if (['read_file', 'write_file', 'edit_file', 'view_file', 'list_dir', 'delete_file'].includes(name)) {
+          hasPerm = true;
+          maxDelayMs = Math.max(maxDelayMs, 5000);
+        }
+      }
+      return hasPerm ? { kind: 'permission', delayMs: maxDelayMs } : { kind: '', delayMs: 0 };
+    }
+
     function parseFallbackTranscript(convId) {
       const out = {
         id: convId,
@@ -405,7 +463,8 @@
         compactions: 0,
         cacheHitPct: null,
         tokPerSec: 0,
-        isThinking: false
+        isThinking: false,
+        waitState: ''
       };
       try {
         const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
@@ -415,7 +474,8 @@
         const lines = raw.split('\n');
         let lastStepType = '';
         let lastStepStatus = '';
-        let lastHasTools = false;
+        let lastToolCalls = [];
+        let lastStepMs = 0;
         let lastPlannerCreatedMs = 0;
         let lastOut = 0;
         for (const ln of lines) {
@@ -429,7 +489,11 @@
             const t = obj.type || '';
             lastStepType = t;
             lastStepStatus = obj.status || '';
-            lastHasTools = Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0;
+            lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
+            if (obj.created_at) {
+              const ms = Date.parse(obj.created_at);
+              if (ms > 0) lastStepMs = ms;
+            }
             if (t === 'USER_INPUT') out.rounds += 1;
             else if (t === 'CHECKPOINT') out.compactions += 1;
             else if (t === 'PLANNER_RESPONSE') {
@@ -456,11 +520,28 @@
           const dt = Math.max(0.5, (st.mtimeMs - lastPlannerCreatedMs) / 1000);
           if (dt <= 120) out.tokPerSec = Math.round((lastOut / dt) * 10) / 10;
         }
+        const lastHasTools = lastToolCalls.length > 0;
+        const nowMs = Date.now();
+        const lastActMs = Math.max(st.mtimeMs || 0, lastStepMs || 0);
+        out.lastActMs = lastActMs;
+        out.pendingWaitKind = '';
+        if (lastStepStatus !== 'CANCELED' && lastStepType === 'PLANNER_RESPONSE' && lastHasTools && lastActMs > 0) {
+          const waitInfo = classifyFallbackToolCallsWait(lastToolCalls);
+          out.pendingWaitKind = waitInfo.kind || '';
+          const elapsed = nowMs - lastActMs;
+          if (waitInfo.kind && elapsed >= waitInfo.delayMs && elapsed <= 12 * 60 * 60 * 1000) {
+            out.waitState = waitInfo.kind;
+          }
+        }
         out.isThinking =
-          Date.now() - st.mtimeMs < 180000 &&
+          !out.waitState &&
+          lastStepStatus !== 'CANCELED' &&
+          lastActMs > 0 &&
+          nowMs - lastActMs <= 180000 &&
           (lastStepStatus === 'RUNNING' ||
             lastStepType === 'USER_INPUT' ||
             lastStepType === 'GENERIC' ||
+            lastStepType === 'SYSTEM_MESSAGE' ||
             (lastStepType === 'PLANNER_RESPONSE' && lastHasTools));
       } catch {}
       return out;
@@ -469,6 +550,7 @@
     let fallbackQuotaCache = { data: null, fetchedAt: 0 };
     let fallbackPlanCache = { data: null, fetchedAt: 0 };
     const fallbackMetaCache = new Map();
+    const MAX_FALLBACK_META_CACHE = 64;
 
     async function getFallbackSummary(reqConvId, forceRefresh) {
       const now = Date.now();
@@ -530,8 +612,26 @@
         const traj = summaries[convId] || null;
         if (traj) {
           if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
-          if (traj.status === 'CASCADE_RUN_STATUS_RUNNING') parsed.isThinking = true;
-          else if (traj.status === 'CASCADE_RUN_STATUS_IDLE') parsed.isThinking = false;
+          if (traj.status === 'CASCADE_RUN_STATUS_RUNNING' && !parsed.waitState) {
+            parsed.isThinking = true;
+          } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE') {
+            const hasWaitingSteps = Array.isArray(traj.waitingSteps) && traj.waitingSteps.length > 0;
+            if (hasWaitingSteps) {
+              parsed.isThinking = false;
+              if (!parsed.waitState) {
+                parsed.waitState = parsed.pendingWaitKind || 'permission';
+              }
+            } else {
+              const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 1500;
+              if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
+                parsed.isThinking = false;
+                parsed.waitState = '';
+              }
+            }
+          } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING') {
+            parsed.isThinking = false;
+            parsed.waitState = '';
+          }
         }
         const gmCached = fallbackMetaCache.get(convId);
         let gm = gmCached && (now - gmCached.ts < 3000) && gmCached.steps === parsed.steps ? gmCached.data : null;
@@ -577,6 +677,11 @@
             if (maxContextTokens > 0 && tokPerSec > 0) break;
           }
           gm = { maxContextTokens, estimatedTokensUsed, modelLabel, ttftMs, tokPerSec, tokenBreakdown };
+          if (fallbackMetaCache.has(convId)) fallbackMetaCache.delete(convId);
+          else if (fallbackMetaCache.size >= MAX_FALLBACK_META_CACHE) {
+            const oldestKey = fallbackMetaCache.keys().next().value;
+            if (oldestKey !== undefined) fallbackMetaCache.delete(oldestKey);
+          }
           fallbackMetaCache.set(convId, { ts: now, steps: parsed.steps, data: gm });
         }
 
@@ -587,7 +692,7 @@
           id: convId,
           title: (traj && traj.summary) || (parsed.steps > 0 ? `对话 ${convId.slice(0, 8)}` : '新对话'),
           isThinking: parsed.isThinking,
-          waitState: '',
+          waitState: parsed.waitState || '',
           modelLabel: gm.modelLabel || '',
           rounds: parsed.rounds,
           steps: parsed.steps,
@@ -621,32 +726,31 @@
       };
     }
 
-    ipcMain.handle('neko-hud:get-boot', async () => {
+    ipcMain.handle('geminitan-hud:get-boot', async () => {
       const prefs = loadPrefs();
       const assets = loadBootAssets(prefs);
       return {
         ok: true,
         prefs,
         frames: assets.frames,
-        defaultFrames: assets.defaultFrames,
         sounds: assets.sounds,
         customAudio: assets.customAudio,
         sidecarInfo: findSidecarServerInfo()
       };
     });
 
-    ipcMain.handle('neko-hud:save-prefs', async (_event, patch) => {
+    ipcMain.handle('geminitan-hud:save-prefs', async (_event, patch) => {
       return savePrefs(patch);
     });
 
-    ipcMain.handle('neko-hud:pick-audio', async (event) => {
+    ipcMain.handle('geminitan-hud:pick-audio', async (event) => {
       try {
         const dialog = electron && electron.dialog;
         const BrowserWindow = electron && electron.BrowserWindow;
         if (!dialog) return { ok: false, error: 'Dialog unavailable' };
         const win = (BrowserWindow && event && event.sender) ? BrowserWindow.fromWebContents(event.sender) : null;
         const res = await dialog.showOpenDialog(win || undefined, {
-          title: '选择 Gemini 猫娘戳一戳音效文件',
+          title: '选择 Gemini-tan 戳一戳音效文件',
           filters: [
             { name: '音频文件', extensions: ['wav', 'mp3', 'ogg', 'm4a', 'aac', 'flac', 'webm'] }
           ],
@@ -677,73 +781,7 @@
       }
     });
 
-    ipcMain.handle('neko-hud:pick-frame', async (event, frameKey) => {
-      try {
-        const key = FRAME_KEYS.includes(frameKey) ? frameKey : 'idle';
-        const dialog = electron && electron.dialog;
-        const BrowserWindow = electron && electron.BrowserWindow;
-        if (!dialog) return { ok: false, error: 'Dialog unavailable' };
-        const win = (BrowserWindow && event && event.sender) ? BrowserWindow.fromWebContents(event.sender) : null;
-        const labelMap = { idle: '主形象', eat: '思考(吃大米)差分', xd: '戳一下(><)差分', grin: '彩蛋(呲牙笑)差分' };
-        const res = await dialog.showOpenDialog(win || undefined, {
-          title: `选择自定义${labelMap[key] || '形象'}图片 (支持 PNG/WebP/JPG/GIF)`,
-          filters: [
-            { name: '图片文件', extensions: ['png', 'webp', 'jpg', 'jpeg', 'gif'] }
-          ],
-          properties: ['openFile']
-        });
-        if (!res || res.canceled || !Array.isArray(res.filePaths) || res.filePaths.length === 0) {
-          return { ok: false, canceled: true };
-        }
-        const srcPath = res.filePaths[0];
-        const ext = path.extname(srcPath).toLowerCase();
-        const mime = IMAGE_MIME_MAP[ext];
-        if (!mime) return { ok: false, error: '不支持的图片格式' };
-        const st = fs.statSync(srcPath);
-        if (!st.isFile() || st.size <= 0 || st.size > 6 * 1024 * 1024) {
-          return { ok: false, error: '图片为空或超过 6MB 限制' };
-        }
-        fs.mkdirSync(CUSTOM_ASSETS_DIR, { recursive: true });
-        for (const existingExt of Object.keys(IMAGE_MIME_MAP)) {
-          const oldFile = path.join(CUSTOM_ASSETS_DIR, `${key}${existingExt}`);
-          if (fs.existsSync(oldFile)) {
-            try { fs.rmSync(oldFile, { force: true }); } catch {}
-          }
-        }
-        const destPath = path.join(CUSTOM_ASSETS_DIR, `${key}${ext}`);
-        fs.copyFileSync(srcPath, destPath);
-        const dataUrl = readImageDataUrl(destPath, 6 * 1024 * 1024);
-        if (!dataUrl) return { ok: false, error: '读取自定义图片失败' };
-
-        const current = loadPrefs();
-        const nextCustomFrames = { ...(current.customFrames || {}), [key]: destPath };
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
-        return { ok: true, frameKey: key, dataUrl, prefs };
-      } catch (err) {
-        return { ok: false, error: err.message || '打开图片选择器失败' };
-      }
-    });
-
-    ipcMain.handle('neko-hud:reset-frames', async (_event, frameKey) => {
-      try {
-        const current = loadPrefs();
-        const nextCustomFrames = { ...(current.customFrames || {}) };
-        const targets = (frameKey && FRAME_KEYS.includes(frameKey)) ? [frameKey] : FRAME_KEYS;
-        for (const k of targets) {
-          if (nextCustomFrames[k] && nextCustomFrames[k].startsWith(CUSTOM_ASSETS_DIR)) {
-            try { fs.rmSync(nextCustomFrames[k], { force: true }); } catch {}
-          }
-          nextCustomFrames[k] = '';
-        }
-        const prefs = savePrefs({ customFrames: nextCustomFrames });
-        const assets = loadBootAssets(prefs);
-        return { ok: true, prefs, frames: assets.frames };
-      } catch (err) {
-        return { ok: false, error: err.message || '恢复默认形象失败' };
-      }
-    });
-
-    ipcMain.handle('neko-hud:get-state', async (_event, convId, forceRefresh) => {
+    ipcMain.handle('geminitan-hud:get-state', async (_event, convId, forceRefresh) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       const info = findSidecarServerInfo();
       if (info && info.port) {
@@ -786,7 +824,7 @@
       return getFallbackSummary(normalizedConvId, Boolean(forceRefresh));
     });
 
-    ipcMain.handle('neko-hud:get-breakdown', async (_event, convId) => {
+    ipcMain.handle('geminitan-hud:get-breakdown', async (_event, convId) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
       if (!UUID_RE.test(normalizedConvId)) {
         return {
@@ -848,7 +886,7 @@
       };
     });
 
-    ipcMain.handle('neko-hud:list-conversations', async () => {
+    ipcMain.handle('geminitan-hud:list-conversations', async () => {
       const info = findSidecarServerInfo();
       if (info && info.port) {
         const qs = info.token ? `?token=${encodeURIComponent(info.token)}` : '';
@@ -874,7 +912,7 @@
       return [];
     });
   } catch (err) {
-    try { console.error('[Gemini-Neko-HUD] main bridge error:', err); } catch {}
+    try { console.error('[agy-geminitan-hud] main bridge error:', err); } catch {}
   }
 })();
-// ===== GEMINI_NEKO_HUD_END =====
+// ===== AGY_GEMINITAN_HUD_END =====

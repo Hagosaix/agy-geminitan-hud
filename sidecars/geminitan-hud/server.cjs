@@ -9,8 +9,8 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const BIND_HOST = '127.0.0.1';
 const DEFAULT_PORT = 8091;
-const SIDECAR_NAME = 'gemini-neko-cockpit/neko-cockpit';
-const PLUGIN_ID = 'gemini-neko-cockpit';
+const SIDECAR_NAME = 'agy-geminitan-hud/geminitan-hud';
+const PLUGIN_ID = 'agy-geminitan-hud';
 const GITHUB_REPO = 'subamanis/agy-cockpit';
 const GITHUB_BRANCH = 'main';
 const PLUGIN_UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -197,12 +197,12 @@ function resolveDataDir(appDataDir) {
       return envExecDir;
     } catch {}
   }
-  const primary = path.join(appDataDir, 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data');
+  const primary = path.join(appDataDir, 'sidecar_data', 'agy-geminitan-hud', 'geminitan-hud', 'data');
   try {
     fs.mkdirSync(primary, { recursive: true });
     return primary;
   } catch {
-    const fallback = path.join(os.tmpdir(), 'gemini', 'antigravity', 'sidecar_data', 'gemini-neko-cockpit', 'neko-cockpit', 'data');
+    const fallback = path.join(os.tmpdir(), 'gemini', 'antigravity', 'sidecar_data', 'agy-geminitan-hud', 'geminitan-hud', 'data');
     try {
       fs.mkdirSync(fallback, { recursive: true });
     } catch {}
@@ -5060,7 +5060,7 @@ class AgyCockpitServer {
   readPluginInstallMeta(force = false) {
     if (!force && this.cachedInstallMeta) return this.cachedInstallMeta;
     const parentDir = path.resolve(__dirname, '..', '..');
-    const defaultDir = path.join(path.dirname(this.projectsDir), 'plugins', 'gemini-neko-cockpit');
+    const defaultDir = path.join(path.dirname(this.projectsDir), 'plugins', PLUGIN_ID);
     const pluginDir = isFile(path.join(parentDir, 'plugin.json')) && !isDirectory(path.join(parentDir, '.git'))
       ? parentDir
       : defaultDir;
@@ -5105,7 +5105,7 @@ class AgyCockpitServer {
     let apiErr = '';
     try {
       const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/${GITHUB_BRANCH}`, {
-        headers: { 'User-Agent': 'gemini-neko-cockpit', Accept: 'application/vnd.github.v3+json' },
+        headers: { 'User-Agent': 'agy-cockpit', Accept: 'application/vnd.github.v3+json' },
         signal: AbortSignal.timeout(6000)
       });
       if (res.ok) {
@@ -5196,7 +5196,7 @@ class AgyCockpitServer {
       }
 
       const { pluginDir, metaPath, repoRoot } = this.readPluginInstallMeta(false);
-      const sidecarDir = path.join(pluginDir, 'sidecars', 'gemini-neko-cockpit');
+      const sidecarDir = path.join(pluginDir, 'sidecars', 'agy-cockpit');
       const targetCommit = st.remoteCommit;
       const relFiles = ['plugin.json', 'README.md', 'sidecars/agy-cockpit/sidecar.json', 'sidecars/agy-cockpit/server.cjs', 'sidecars/agy-cockpit/ui.html'];
       const fileBuffers = new Map();
@@ -5218,7 +5218,7 @@ class AgyCockpitServer {
         try {
           await Promise.all(relFiles.map(async (rel) => {
             const res = await fetch(`https://raw.githubusercontent.com/${GITHUB_REPO}/${targetCommit}/${rel}`, {
-              headers: { 'User-Agent': 'gemini-neko-cockpit' },
+              headers: { 'User-Agent': 'agy-cockpit' },
               signal: AbortSignal.timeout(10000)
             });
             if (!res.ok) throw new Error(`${rel} (HTTP ${res.status})`);
@@ -7530,8 +7530,8 @@ class AgyCockpitServer {
           diagTimer.unref();
         }
         // Local assembled plugin: skip upstream agy-cockpit remote update overwrite
-        this.pluginUpdateTimer = setInterval(() => void this.checkPluginUpdate(false), PLUGIN_UPDATE_CHECK_INTERVAL_MS);
-        this.pluginUpdateTimer.unref?.();
+        // this.pluginUpdateTimer = setInterval(() => void this.checkPluginUpdate(false), PLUGIN_UPDATE_CHECK_INTERVAL_MS);
+        // this.pluginUpdateTimer.unref?.();
         resolve(srv);
       });
     });

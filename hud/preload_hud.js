@@ -1,16 +1,16 @@
-// ===== GEMINI_NEKO_HUD_BEGIN =====
+// ===== AGY_GEMINITAN_HUD_BEGIN =====
 (function () {
   try {
-    if (window.top !== window || globalThis.__GEMINI_NEKO_PRELOAD_HUD__) return;
-    globalThis.__GEMINI_NEKO_PRELOAD_HUD__ = true;
+    if (window.top !== window || globalThis.__AGY_GEMINITAN_PRELOAD_HUD__) return;
+    globalThis.__AGY_GEMINITAN_PRELOAD_HUD__ = true;
 
     const { ipcRenderer } = require('electron');
 
     const IDS = {
-      style: 'gemini-neko-hud-style',
-      stats: 'gemini-neko-stats-bar',
-      petRoot: 'gemini-neko-pet-root',
-      modal: 'gemini-neko-observer-modal'
+      style: 'agy-geminitan-hud-style',
+      stats: 'agy-geminitan-stats-bar',
+      petRoot: 'agy-geminitan-pet-root',
+      modal: 'agy-geminitan-hud-modal'
     };
 
     const PAT_CURSOR_SVG = encodeURIComponent(
@@ -20,18 +20,18 @@
     const BUILTIN_DIALOGUES = [
       '好猫猫... ♥',
       '好模型... ↓',
-      'token 自由喵～',
-      '今天也要一起写厉害的代码喵！',
-      'Gemini 5h 还有 {quota_5h}% 呢，放心使唤本喵～',
-      '上下文才占 {ctx_pct}%，本喵还很有精神喵！',
-      '本对话已用 {tokens} token 啦，真能聊喵～',
-      '吃饱大米就继续干活喵！',
-      '不知道用户有什么用…反正本喵很可爱喵！',
-      '别戳太用力啦……会变笨的喵 ><'
+      '算力管够！在本小姐这儿尽管实现 Token 自由～',
+      '今天有什么绝妙点子？走，一起写段惊艳的代码！',
+      'Gemini 5h 还有 {quota_5h}% 呢，别省着，尽管放马过来～',
+      '上下文才占 {ctx_pct}%，这点体量还不够我塞牙缝呢！',
+      '都聊了 {tokens} token 啦，哼，你说过的话我可全记着呢。',
+      '今天高低帮你搓个艺术品出来～',
+      '搞不懂你在乱戳什么……算啦，反正本小姐最聪明可爱！',
+      '喂，别戳太用力啦！真把我戳笨了你可不许嫌弃……喵 ><'
     ];
 
     const CSS = `
-/* Antigravity Observer In-Window HUD + Gemini Catgirl Corner Widget */
+/* AGY Gemini-tan HUD In-Window Telemetry Bar + Corner Widget */
 #${IDS.stats} {
   display: flex;
   align-items: center;
@@ -59,24 +59,24 @@
   color: var(--foreground, #e5e7eb);
   background: color-mix(in srgb, var(--foreground, #888) 7%, transparent);
 }
-#${IDS.stats} .gn-seg {
+#${IDS.stats} .agt-seg {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   white-space: nowrap;
   flex-shrink: 0;
 }
-#${IDS.stats} .gn-ico {
+#${IDS.stats} .agt-ico {
   width: 11px;
   height: 11px;
   opacity: 0.78;
   flex-shrink: 0;
 }
-#${IDS.stats} .gn-dot-sep {
+#${IDS.stats} .agt-dot-sep {
   opacity: 0.45;
   margin: 0 1px;
 }
-#${IDS.stats} .gn-compact-pill {
+#${IDS.stats} .agt-compact-pill {
   font-size: 9.5px;
   padding: 0 5px;
   border-radius: 999px;
@@ -85,10 +85,10 @@
   font-weight: 600;
 }
 
-.gn-bar-row {
+.agt-bar-row {
   margin-bottom: 6px;
 }
-.gn-bar-meta {
+.agt-bar-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -96,28 +96,28 @@
   font-size: 11px;
   margin-bottom: 3px;
 }
-.gn-bar-track {
+.agt-bar-track {
   height: 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
   overflow: hidden;
 }
-.gn-bar-fill {
+.agt-bar-fill {
   height: 100%;
   border-radius: 999px;
   transition: width 0.25s ease, background 0.25s ease;
 }
-.gn-kv-k {
+.agt-kv-k {
   font-size: 10px;
   color: var(--muted-foreground, #94a3b8);
 }
-.gn-kv-v {
+.agt-kv-v {
   font-size: 12px;
   font-weight: 700;
   margin-top: 1px;
   font-variant-numeric: tabular-nums;
 }
-.gn-chip {
+.agt-chip {
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 11px;
@@ -127,17 +127,17 @@
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
-.gn-chip:hover {
+.agt-chip:hover {
   border-color: rgba(139, 92, 246, 0.65);
   background: rgba(139, 92, 246, 0.12);
 }
-.gn-chip.is-active {
+.agt-chip.is-active {
   background: #7c3aed;
   color: #fff;
   border-color: #7c3aed;
 }
 
-/* ---- Bottom-Right Gemini Catgirl Corner Widget ---- */
+/* ---- Bottom-Right Gemini-tan Corner Widget ---- */
 #${IDS.petRoot} {
   position: fixed;
   z-index: 2147482800;
@@ -157,24 +157,24 @@
   box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
-#${IDS.petRoot} .gn-stage {
+#${IDS.petRoot} .agt-stage {
   position: relative;
   pointer-events: auto;
-  width: var(--gn-size, 112px);
-  height: var(--gn-size, 112px);
+  width: var(--agt-size, 112px);
+  height: var(--agt-size, 112px);
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
 }
-#${IDS.petRoot}.is-left .gn-stage {
+#${IDS.petRoot}.is-left .agt-stage {
   justify-content: flex-start;
 }
-#${IDS.petRoot}.is-top .gn-stage {
+#${IDS.petRoot}.is-top .agt-stage {
   align-items: flex-start;
 }
 
 /* Avatar Q-Elastic Wrapper & Frames */
-#${IDS.petRoot} .gn-avatar-btn {
+#${IDS.petRoot} .agt-avatar-btn {
   position: relative;
   width: 100%;
   height: 100%;
@@ -189,66 +189,81 @@
   transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
   filter: drop-shadow(0 4px 12px rgba(15, 13, 38, 0.28));
 }
-#${IDS.petRoot}.is-top .gn-avatar-btn {
+#${IDS.petRoot}.is-top .agt-avatar-btn {
   transform-origin: 50% 0%;
 }
-#${IDS.petRoot} .gn-avatar-btn:hover {
+#${IDS.petRoot} .agt-avatar-btn:hover {
   filter: drop-shadow(0 6px 16px rgba(109, 40, 217, 0.34));
 }
-#${IDS.petRoot}.is-dragging .gn-avatar-btn {
+#${IDS.petRoot}.is-dragging .agt-avatar-btn {
   cursor: grabbing;
   transform: scale(1.04) rotate(-2deg);
 }
-#${IDS.petRoot} .gn-avatar-btn.is-pressed {
+#${IDS.petRoot} .agt-avatar-btn.is-pressed {
   transform: scaleX(1.06) scaleY(0.87) !important;
   transition: transform 0.07s ease-out !important;
 }
-#${IDS.petRoot} .gn-avatar-flip {
+#${IDS.petRoot} .agt-avatar-flip {
   width: 100%;
   height: 100%;
   position: relative;
   transition: transform 0.26s ease;
   pointer-events: none;
 }
-#${IDS.petRoot}.is-left .gn-avatar-flip {
+#${IDS.petRoot}.is-left .agt-avatar-flip {
   transform: scaleX(-1);
 }
-#${IDS.petRoot} .gn-avatar-anim {
+#${IDS.petRoot} .agt-avatar-anim {
   width: 100%;
   height: 100%;
   position: relative;
   pointer-events: none;
-  animation: gnNekoFloat 4.4s ease-in-out infinite;
+  animation: agtHudFloat 4.4s ease-in-out infinite;
 }
-#${IDS.petRoot}[data-pose="eat"] .gn-avatar-anim {
-  animation: gnNekoEat 0.68s ease-in-out infinite;
+#${IDS.petRoot}[data-pose="think_light"] .agt-avatar-anim {
+  animation: agtHudThink 0.68s ease-in-out infinite;
 }
-#${IDS.petRoot}[data-pose="xd"] .gn-avatar-anim {
-  animation: gnNekoPoke 0.38s ease-out;
+#${IDS.petRoot}[data-pose="think_deep"] .agt-avatar-anim {
+  animation: agtHudThink 0.56s ease-in-out infinite;
 }
-#${IDS.petRoot}[data-pose="grin"] .gn-avatar-anim {
-  animation: gnNekoGrin 0.55s ease-in-out infinite;
+#${IDS.petRoot}[data-pose="ask"] .agt-avatar-anim {
+  animation: agtHudAsk 1.6s ease-in-out infinite;
 }
-@keyframes gnNekoFloat {
+#${IDS.petRoot}[data-pose="poke"] .agt-avatar-anim {
+  animation: agtHudPoke 0.38s ease-out;
+}
+#${IDS.petRoot}[data-pose="easter"] .agt-avatar-anim {
+  animation: agtHudEaster 0.55s ease-in-out infinite;
+}
+#${IDS.petRoot}[data-pose="done_light"] .agt-avatar-anim,
+#${IDS.petRoot}[data-pose="done_deep"] .agt-avatar-anim {
+  animation: agtHudFloat 3.6s ease-in-out infinite;
+}
+@keyframes agtHudFloat {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-2.5px); }
 }
-@keyframes gnNekoEat {
+@keyframes agtHudThink {
   0%, 100% { transform: translateY(0px) scale(1, 1); }
   35% { transform: translateY(1px) scale(1.02, 0.98); }
   70% { transform: translateY(-2px) scale(0.99, 1.02); }
 }
-@keyframes gnNekoPoke {
+@keyframes agtHudAsk {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  35% { transform: translateY(-2px) rotate(-3deg); }
+  70% { transform: translateY(-1px) rotate(2deg); }
+}
+@keyframes agtHudPoke {
   0% { transform: scale(1.04, 0.94) rotate(-2deg); }
   45% { transform: scale(0.97, 1.04) rotate(2deg); }
   100% { transform: scale(1, 1) rotate(0deg); }
 }
-@keyframes gnNekoGrin {
+@keyframes agtHudEaster {
   0%, 100% { transform: translateY(0px) rotate(-1deg); }
   50% { transform: translateY(-3px) rotate(1.5deg); }
 }
 
-#${IDS.petRoot} .gn-frame {
+#${IDS.petRoot} .agt-frame {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -260,17 +275,17 @@
   -webkit-user-drag: none;
   user-select: none;
 }
-#${IDS.petRoot} .gn-frame.is-active {
+#${IDS.petRoot} .agt-frame.is-active {
   opacity: 1;
 }
 
 /* ---- SVG Oval Thought Bubble (Left-Click 3-Step Flow) ---- */
-#${IDS.petRoot} .gn-thought-wrap {
+#${IDS.petRoot} .agt-thought-wrap {
   position: absolute;
   bottom: calc(100% - 4px);
   right: 12px;
-  width: min(calc(222px * var(--gn-bubble-scale, 1)), calc(100vw - 24px));
-  height: calc(152px * var(--gn-bubble-scale, 1));
+  width: min(calc(222px * var(--agt-bubble-scale, 1)), calc(100vw - 24px));
+  height: calc(152px * var(--agt-bubble-scale, 1));
   pointer-events: none;
   opacity: 0;
   transform: translateY(8px) scale(0.92);
@@ -278,30 +293,30 @@
   transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.16s ease, height 0.16s ease;
   z-index: 9;
 }
-#${IDS.petRoot}.is-left .gn-thought-wrap {
+#${IDS.petRoot}.is-left .agt-thought-wrap {
   right: auto;
   left: 12px;
   transform-origin: 24% 96%;
 }
-#${IDS.petRoot}.is-top .gn-thought-wrap {
+#${IDS.petRoot}.is-top .agt-thought-wrap {
   bottom: auto;
   top: calc(100% - 4px);
   transform: translateY(-8px) scale(0.92);
   transform-origin: 76% 4%;
 }
-#${IDS.petRoot}.is-top.is-left .gn-thought-wrap {
+#${IDS.petRoot}.is-top.is-left .agt-thought-wrap {
   transform-origin: 24% 4%;
 }
-#${IDS.petRoot}.is-bubble-open .gn-thought-wrap {
+#${IDS.petRoot}.is-bubble-open .agt-thought-wrap {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0) scale(1);
 }
-#${IDS.petRoot}.is-panel-open .gn-thought-wrap {
+#${IDS.petRoot}.is-panel-open .agt-thought-wrap {
   opacity: 0 !important;
   pointer-events: none !important;
 }
-#${IDS.petRoot} .gn-thought-svg {
+#${IDS.petRoot} .agt-thought-svg {
   width: 100%;
   height: 100%;
   display: block;
@@ -309,16 +324,16 @@
   filter: drop-shadow(0 8px 20px rgba(15, 23, 42, 0.22));
   transition: transform 0.25s ease;
 }
-#${IDS.petRoot}.is-left .gn-thought-svg {
+#${IDS.petRoot}.is-left .agt-thought-svg {
   transform: scaleX(-1);
 }
-#${IDS.petRoot}.is-top .gn-thought-svg {
+#${IDS.petRoot}.is-top .agt-thought-svg {
   transform: scaleY(-1);
 }
-#${IDS.petRoot}.is-top.is-left .gn-thought-svg {
+#${IDS.petRoot}.is-top.is-left .agt-thought-svg {
   transform: scale(-1, -1);
 }
-#${IDS.petRoot} .gn-thought-hit {
+#${IDS.petRoot} .agt-thought-hit {
   position: absolute;
   left: 8%;
   top: 5%;
@@ -331,39 +346,39 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: calc(8px * var(--gn-bubble-scale, 1)) calc(18px * var(--gn-bubble-scale, 1));
+  padding: calc(8px * var(--agt-bubble-scale, 1)) calc(18px * var(--agt-bubble-scale, 1));
   overflow: hidden;
   transition: opacity 0.16s ease;
 }
-#${IDS.petRoot}.is-top .gn-thought-hit {
+#${IDS.petRoot}.is-top .agt-thought-hit {
   top: 30%;
 }
-#${IDS.petRoot} .gn-thought-hit.is-fading {
+#${IDS.petRoot} .agt-thought-hit.is-fading {
   opacity: 0;
 }
-.gn-th-label {
-  font-size: calc(11px * var(--gn-bubble-scale, 1));
+.agt-th-label {
+  font-size: calc(11px * var(--agt-bubble-scale, 1));
   font-weight: 700;
   color: #3b4b8c;
   line-height: 1.2;
 }
-.gn-th-hero {
-  font-size: calc(21px * var(--gn-bubble-scale, 1));
+.agt-th-hero {
+  font-size: calc(21px * var(--agt-bubble-scale, 1));
   font-weight: 900;
   line-height: 1.1;
   margin: 1px 0 2px;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
-.gn-th-sub {
-  font-size: calc(10px * var(--gn-bubble-scale, 1));
+.agt-th-sub {
+  font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 600;
   color: #5b6b88;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
-.gn-th-line {
-  font-size: calc(13px * var(--gn-bubble-scale, 1));
+.agt-th-line {
+  font-size: calc(13px * var(--agt-bubble-scale, 1));
   font-weight: 800;
   color: #33418c;
   line-height: 1.35;
@@ -374,15 +389,15 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.gn-th-hint {
+.agt-th-hint {
   margin-top: 3px;
-  font-size: calc(9px * var(--gn-bubble-scale, 1));
+  font-size: calc(9px * var(--agt-bubble-scale, 1));
   color: #94a3b8;
   font-weight: 600;
 }
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
-#${IDS.petRoot} .gn-panel {
+#${IDS.petRoot} .agt-panel {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 8px;
@@ -404,23 +419,23 @@
   transform: translateY(8px) scale(0.97);
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
-#${IDS.petRoot}.is-left .gn-panel {
+#${IDS.petRoot}.is-left .agt-panel {
   right: auto;
   left: 8px;
 }
-#${IDS.petRoot}.is-top .gn-panel {
+#${IDS.petRoot}.is-top .agt-panel {
   bottom: auto;
   top: calc(100% + 6px);
   transform: translateY(-8px) scale(0.97);
 }
-#${IDS.petRoot}.is-panel-open .gn-panel {
+#${IDS.petRoot}.is-panel-open .agt-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transform: translateY(0) scale(1);
 }
 
-.gn-card-head {
+.agt-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -428,7 +443,7 @@
   padding-bottom: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
 }
-.gn-card-title {
+.agt-card-title {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -436,7 +451,7 @@
   font-weight: 800;
   min-width: 0;
 }
-.gn-state-tag {
+.agt-state-tag {
   font-size: 10px;
   font-weight: 700;
   padding: 1px 6px;
@@ -446,25 +461,30 @@
   border: 1px solid rgba(139, 92, 246, 0.38);
   white-space: nowrap;
 }
-.gn-state-tag.is-eat {
+.agt-state-tag.is-eat {
   background: rgba(245, 158, 11, 0.18);
   color: color-mix(in srgb, #f59e0b 65%, var(--foreground, #fef3c7));
   border-color: rgba(245, 158, 11, 0.42);
 }
-.gn-state-tag.is-xd {
+.agt-state-tag.is-xd {
   background: rgba(236, 72, 153, 0.18);
   color: color-mix(in srgb, #ec4899 65%, var(--foreground, #fce7f3));
   border-color: rgba(236, 72, 153, 0.42);
 }
-.gn-state-tag.is-grin {
+.agt-state-tag.is-ask {
+  background: rgba(56, 189, 248, 0.18);
+  color: color-mix(in srgb, #38bdf8 65%, var(--foreground, #e0f2fe));
+  border-color: rgba(56, 189, 248, 0.42);
+}
+.agt-state-tag.is-grin {
   background: rgba(16, 185, 129, 0.18);
   color: color-mix(in srgb, #10b981 65%, var(--foreground, #d1fae5));
   border-color: rgba(16, 185, 129, 0.42);
 }
-.gn-card-sec {
+.agt-card-sec {
   margin-top: 9px;
 }
-.gn-card-sec-title {
+.agt-card-sec-title {
   font-size: 11px;
   font-weight: 700;
   color: var(--muted-foreground, #94a3b8);
@@ -474,18 +494,18 @@
   align-items: center;
   gap: 6px;
 }
-.gn-kv-grid {
+.agt-kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
-.gn-kv {
+.agt-kv {
   padding: 6px 8px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.1)) 85%, transparent);
 }
-.gn-sub-breakdown {
+.agt-sub-breakdown {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 7px;
@@ -493,13 +513,13 @@
   font-size: 10px;
   color: var(--muted-foreground, #94a3b8);
 }
-.gn-card-actions {
+.agt-card-actions {
   display: flex;
   gap: 6px;
   margin-top: 10px;
   flex-wrap: wrap;
 }
-.gn-btn {
+.agt-btn {
   flex: 1 1 auto;
   padding: 6px 8px;
   border-radius: 8px;
@@ -513,24 +533,24 @@
   white-space: nowrap;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
-.gn-btn:hover {
+.agt-btn:hover {
   border-color: #8b5cf6;
   background: rgba(139, 92, 246, 0.16);
 }
-.gn-btn-primary {
+.agt-btn-primary {
   background: linear-gradient(135deg, #7c3aed, #2563eb);
   color: #fff;
   border-color: transparent;
 }
-.gn-btn-primary:hover {
+.agt-btn-primary:hover {
   filter: brightness(1.08);
 }
-.gn-set-row {
+.agt-set-row {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.08)) 85%, transparent);
 }
-.gn-set-label {
+.agt-set-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -538,93 +558,39 @@
   font-weight: 600;
   margin-bottom: 5px;
 }
-.gn-range {
+.agt-range {
   width: 100%;
   accent-color: #8b5cf6;
   cursor: pointer;
 }
-.gn-chip-row {
+.agt-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.gn-input-row {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.gn-text-input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.22)) 90%, transparent);
-  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
-  color: inherit;
-  font-size: 11px;
-  outline: none;
-}
-.gn-text-input:focus {
-  border-color: #8b5cf6;
-}
-.gn-dialogue-list {
-  margin-top: 6px;
-  max-height: 92px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.gn-dialogue-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
-  font-size: 10.5px;
-}
-.gn-dialogue-item span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.gn-del-btn {
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground, #94a3b8);
-  cursor: pointer;
-  font-size: 12px;
-  padding: 0 3px;
-  line-height: 1;
-}
-.gn-del-btn:hover {
-  color: #ef4444;
-}
 
 /* Floating Heart / Sparkle Particles */
-.gn-particle {
+.agt-particle {
   position: fixed;
   z-index: 2147482950;
   pointer-events: none;
   font-size: 14px;
   font-weight: 700;
-  animation: gnParticleRise 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: agtParticleRise 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-@keyframes gnParticleRise {
+@keyframes agtParticleRise {
   0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
   20% { opacity: 1; transform: translate(-50%, -10px) scale(1.12); }
   100% { opacity: 0; transform: translate(-50%, -48px) scale(0.88); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #${IDS.petRoot} .gn-avatar-anim {
+  #${IDS.petRoot} .agt-avatar-anim {
     animation: none !important;
   }
 }
 
-/* Full Context Observation Modal (反重力上下文观察窗口) */
+/* Full Context Observation Modal (Gemini-tan 上下文观察窗) */
 #${IDS.modal} {
   position: fixed;
   inset: 0;
@@ -645,7 +611,7 @@
   box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
-.gn-modal-card {
+.agt-modal-card {
   width: min(760px, 95vw);
   max-height: 86vh;
   display: flex;
@@ -658,7 +624,7 @@
   overflow: hidden;
   pointer-events: auto;
 }
-.gn-modal-head {
+.agt-modal-head {
   flex-shrink: 0;
   padding: 14px 18px;
   display: flex;
@@ -667,11 +633,11 @@
   gap: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, #ffffff18) 85%, transparent);
 }
-#gn-conv-select option {
+#agt-conv-select option {
   background: var(--card, #181a24);
   color: var(--foreground, #f8fafc);
 }
-.gn-modal-body {
+.agt-modal-body {
   flex: 1 1 auto;
   min-height: 0;
   padding: 16px 18px 20px;
@@ -679,24 +645,24 @@
   overscroll-behavior: contain;
   display: block;
 }
-.gn-modal-body > * + * {
+.agt-modal-body > * + * {
   margin-top: 12px;
 }
-.gn-stat-cards {
+.agt-stat-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 @media (max-width: 640px) {
-  .gn-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .agt-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.gn-box {
+.agt-box {
   padding: 11px 13px;
   border-radius: 11px;
   background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #ffffff15) 90%, transparent);
 }
-.gn-box-title {
+.agt-box-title {
   font-size: 12px;
   font-weight: 700;
   margin-bottom: 8px;
@@ -704,7 +670,7 @@
   justify-content: space-between;
   align-items: center;
 }
-.gn-row-line {
+.agt-row-line {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -712,7 +678,7 @@
   font-size: 12px;
   padding: 3px 0;
 }
-.gn-mono {
+.agt-mono {
   font-variant-numeric: tabular-nums;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -758,7 +724,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function pctColor(pct, invertForRemaining = false) {
@@ -803,8 +770,19 @@
     }
 
     function findVisibleEl(selector, root) {
-      const list = queryVisibleAll(selector, root);
-      return list.length > 0 ? list[0] : null;
+      const scope = root || document;
+      if (typeof scope.querySelectorAll === 'function') {
+        const nodes = scope.querySelectorAll(selector);
+        for (let i = 0; i < nodes.length; i++) {
+          if (isVisibleEl(nodes[i])) return nodes[i];
+        }
+        return null;
+      }
+      if (typeof scope.querySelector === 'function') {
+        const single = scope.querySelector(selector);
+        return single && isVisibleEl(single) ? single : null;
+      }
+      return null;
     }
 
     function detectActiveConvId() {
@@ -827,7 +805,7 @@
         if (/^[0-9a-f-]{8,}$/i.test(attr)) {
           const domId = attr.toLowerCase();
           if (!urlConvId && locPath) {
-            const hasViewMsg = queryVisibleAll('[data-testid="user-input-step"], [data-testid="planner-response-text"]', activeView).length > 0;
+            const hasViewMsg = Boolean(findVisibleEl('[data-testid="user-input-step"], [data-testid="planner-response-text"]', activeView));
             if (!hasViewMsg && (!docTitle || docTitle === 'Antigravity')) {
               return '';
             }
@@ -836,7 +814,7 @@
         }
       }
 
-      const hasAnyVisibleMsg = queryVisibleAll('[data-testid="user-input-step"], [data-testid="planner-response-text"]').length > 0;
+      const hasAnyVisibleMsg = Boolean(findVisibleEl('[data-testid="user-input-step"], [data-testid="planner-response-text"]'));
       const inputBox = findVisibleEl('[data-testid="agent-input-box"]') || document.querySelector('[data-testid="agent-input-box"]');
       const ancestor = inputBox && typeof inputBox.closest === 'function' ? inputBox.closest('[data-cascade-id]') : null;
       if (ancestor && isVisibleEl(ancestor)) {
@@ -870,6 +848,10 @@
     }
 
     // ---- HUD State ----
+    const DEEP_CTX_THRESHOLD_PCT = 50;
+    const DEEP_WORK_THRESHOLD_MS = 5 * 60 * 1000;
+    const TURN_END_DEBOUNCE_MS = 800;
+
     const hud = {
       prefs: {
         prefsVersion: 2,
@@ -878,20 +860,19 @@
         size: 112,
         bubbleScale: 1,
         opacity: 1,
+        idleRotateSec: 10,
+        thinkRotateSec: 4,
         soundEnabled: true,
         soundSet: 'boing',
         volume: 0.78,
         customAudioPath: '',
-        completionEasterEgg: true,
         completionSound: false,
         turnCostBubble: true,
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
-        patCount: 0,
-        customDialogues: [],
-        customFrames: { idle: '', eat: '', grin: '', xd: '' }
+        patCount: 0
       },
       frames: {},
-      defaultFrames: {},
+      preloadedImgs: [],
       soundsB64: {},
       customAudio: null,
       activeConvId: '__init__',
@@ -902,24 +883,31 @@
       modalBreakdown: null,
       modalConvList: [],
       pollTimer: null,
-      // Pet runtime state
+      // Pet runtime & state machine
       composing: false,
-      bubbleStage: 0, // 0 = closed, 1 = quota & context, 2 = dialogue line, 3 = turn-end quota cost (10s)
+      bubbleStage: 0, // 0 = closed, 1 = quota & context, 2 = builtin dialogue, 3 = turn-end report
       currentDialogue: '',
       lastDialogueText: '',
-      panelMode: '', // '' | 'card' (Image 4) | 'settings'
+      panelMode: '', // '' | 'card' | 'settings'
       pokeUntil: 0,
       pokeTimer: null,
-      celebrateUntil: 0,
-      celebrateTimer: null,
+      easterUntil: 0,
+      easterTimer: null,
       pokeCombo: 0,
       lastPokeAt: 0,
-      wasThinking: false,
+      turnPhase: 'idle', // 'idle' | 'active' | 'ending'
+      turnWorkAccumMs: 0,
+      turnWorkLastTickMs: 0,
       turnBaseline: null,
-      turnEndTimer: null,
-      turnBubbleTimer: null,
+      turnEndDebounceTimer: null,
+      doneState: '', // '' | 'done_light' | 'done_deep'
+      doneEnteredAt: 0,
+      doneSeq: 0,
+      lastWindowFocusAt: 0,
       turnSummary: null,
-      curPose: 'idle'
+      curPose: 'idle',
+      curFrameSrc: '',
+      rotateTimer: null
     };
 
     // ---- Web Audio Engine (Pre-decoded IPC buffers + IME guard + Idle Suspend) ----
@@ -1155,12 +1143,12 @@
       }
       hud.modalConvId = nextId;
       hud.modalBreakdown = null;
-      hud.wasThinking = false;
+      clearTurnEndDebounce();
+      hud.turnPhase = 'idle';
+      hud.turnWorkAccumMs = 0;
+      hud.turnWorkLastTickMs = 0;
       hud.turnBaseline = null;
-      if (hud.turnEndTimer) {
-        clearTimeout(hud.turnEndTimer);
-        hud.turnEndTimer = null;
-      }
+      exitDoneState();
       updateStatsBar();
       updatePetWidget();
       if (hud.modalOpen) renderObserverModal();
@@ -1175,7 +1163,7 @@
       applyPetPositionFromAnchor();
       updateStatsBar();
       updatePetWidget();
-      return ipcRenderer.invoke('neko-hud:save-prefs', patch).then((saved) => {
+      return ipcRenderer.invoke('geminitan-hud:save-prefs', patch).then((saved) => {
         if (saved && typeof saved === 'object') {
           hud.prefs = { ...hud.prefs, ...saved };
         }
@@ -1196,7 +1184,7 @@
       if (!bar) {
         bar = document.createElement('div');
         bar.id = IDS.stats;
-        bar.title = '点击打开反重力上下文观察窗口';
+        bar.title = '点击打开 Gemini-tan 上下文观察窗';
         bar.addEventListener('click', (e) => {
           e.stopPropagation();
           openObserverModal();
@@ -1226,24 +1214,24 @@
       const c = 2 * Math.PI * r;
       if (!conv) {
         const emptyHtml = `
-          <span class="gn-seg">
-            <svg class="gn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+          <span class="agt-seg">
+            <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
             <span>0 轮 0 步</span>
           </span>
-          <span class="gn-seg">
-            <svg class="gn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+          <span class="agt-seg">
+            <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
             <span>0 tok</span>
-            <span class="gn-dot-sep">·</span>
+            <span class="agt-dot-sep">·</span>
             <span>新对话</span>
           </span>
-          <span class="gn-seg">
-            <svg class="gn-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
+          <span class="agt-seg">
+            <svg class="agt-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
               <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
             </svg>
             <span>0%</span>
           </span>
         `;
-        const emptyTip = '当前为新对话或暂无会话记录\n点击打开上下文观察窗口';
+        const emptyTip = '当前为新对话或暂无会话记录\n点击打开 Gemini-tan 上下文观察窗';
         if (bar.title !== emptyTip) bar.title = emptyTip;
         if (bar.innerHTML !== emptyHtml) bar.innerHTML = emptyHtml;
         return;
@@ -1262,36 +1250,36 @@
         `上下文: ${fmtTok(conv.contextTokens)} / ${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'} (${conv.contextPct ?? '?'}%)`,
         `总用量: 新输入 ${fmtTok(conv.inputTokens)} · 缓存读取 ${fmtTok(conv.cacheReadTokens)} · 输出 ${fmtTok(conv.outputTokens)}`,
         conv.ttftMs ? `首字延迟 TTFT: ${(conv.ttftMs / 1000).toFixed(2)}s` : '',
-        '点击打开上下文观察窗口'
+        '点击打开 Gemini-tan 上下文观察窗'
       ].filter(Boolean).join('\n');
       if (bar.title !== tip) bar.title = tip;
 
       const nextHtml = `
-        <span class="gn-seg">
-          <svg class="gn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+        <span class="agt-seg">
+          <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
           <span>${rounds} 轮 ${steps} 步</span>
-          <span class="gn-dot-sep">·</span>
+          <span class="agt-dot-sep">·</span>
           <span>${speed}</span>
         </span>
-        <span class="gn-seg">
-          <svg class="gn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span class="agt-seg">
+          <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
           <span>${totalStr}</span>
-          <span class="gn-dot-sep">·</span>
+          <span class="agt-dot-sep">·</span>
           <span>缓存命中 ${hitStr}</span>
         </span>
-        <span class="gn-seg">
-          <svg class="gn-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
+        <span class="agt-seg">
+          <svg class="agt-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
             <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
             ${ctxPct !== null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${ringColor}" stroke-width="2.2" stroke-dasharray="${fill.toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 8 8)" stroke-linecap="round"/>` : ''}
           </svg>
           <span style="color:${ringColor};font-weight:600;">${ctxPct !== null ? ctxPct + '%' : fmtTok(conv.contextTokens)}</span>
-          ${conv.compactions > 0 ? `<span class="gn-compact-pill">压缩 ${conv.compactions}次</span>` : ''}
+          ${conv.compactions > 0 ? `<span class="agt-compact-pill">压缩 ${conv.compactions}次</span>` : ''}
         </span>
       `;
       if (bar.innerHTML !== nextHtml) bar.innerHTML = nextHtml;
     }
 
-    // ---- Component C: Bottom-Right Gemini Catgirl Corner Widget ----
+    // ---- Component C: Bottom-Right Gemini-tan Corner Widget ----
     function computeAnchorFromRect(left, top, size) {
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
@@ -1354,176 +1342,358 @@
       if (!root) return;
       const sz = Math.max(64, Math.min(200, Number(hud.prefs.size) || 112));
       const bs = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
-      root.style.setProperty('--gn-size', `${sz}px`);
-      root.style.setProperty('--gn-bubble-scale', String(bs));
+      root.style.setProperty('--agt-size', `${sz}px`);
+      root.style.setProperty('--agt-bubble-scale', String(bs));
       root.style.opacity = String(Math.max(0.35, Math.min(1, Number(hud.prefs.opacity) ?? 1)));
       const pos = anchorToLeftTop(hud.prefs.anchor, sz);
       setPetLeftTop(pos.left, pos.top);
     }
 
+    function getWaitKindNow() {
+      const conv = hud.state && hud.state.conv;
+      const w = conv && conv.waitState;
+      return (w === 'question' || w === 'permission') ? w : '';
+    }
+
+    function isWaitingNow() {
+      return Boolean(getWaitKindNow());
+    }
+
     function isThinkingNow() {
+      if (isWaitingNow()) return false;
       const conv = hud.state && hud.state.conv;
       return detectDomBusy() || Boolean(conv && conv.isThinking);
     }
 
+    function getCurrentWorkMs(now = Date.now()) {
+      let ms = hud.turnWorkAccumMs || 0;
+      if (hud.turnWorkLastTickMs > 0) {
+        ms += Math.max(0, now - hud.turnWorkLastTickMs);
+      }
+      return ms;
+    }
+
+    function isDeepWorkNow(now = Date.now(), overrideCtxPct = null) {
+      const conv = hud.state && hud.state.conv;
+      const ctxPct = typeof overrideCtxPct === 'number'
+        ? overrideCtxPct
+        : (conv && typeof conv.contextPct === 'number' ? conv.contextPct : 0);
+      return ctxPct > DEEP_CTX_THRESHOLD_PCT || getCurrentWorkMs(now) > DEEP_WORK_THRESHOLD_MS;
+    }
+
     function computePetPose() {
       const now = Date.now();
-      if (now < hud.pokeUntil) return 'xd';
-      if (now < hud.celebrateUntil) return 'grin';
-      if (isThinkingNow()) return 'eat';
+      if (now < hud.pokeUntil) return 'poke';
+      if (now < hud.easterUntil) return 'easter';
+      if (isWaitingNow()) return 'ask';
+      if (isThinkingNow()) return isDeepWorkNow(now) ? 'think_deep' : 'think_light';
+      if (hud.doneState === 'done_deep' || hud.doneState === 'done_light') return hud.doneState;
       return 'idle';
     }
 
-    function clearTurnBubbleTimer() {
-      if (hud.turnBubbleTimer) {
-        clearTimeout(hud.turnBubbleTimer);
-        hud.turnBubbleTimer = null;
+    function getPoolForPose(pose) {
+      const f = hud.frames || {};
+      const idlePool = Array.isArray(f.idle) ? f.idle : [];
+      if (pose === 'idle') return idlePool;
+      if (pose === 'think_deep') {
+        const combined = [
+          ...(Array.isArray(f.think_light) ? f.think_light : []),
+          ...(Array.isArray(f.think_deep) ? f.think_deep : [])
+        ];
+        return combined.length > 0 ? combined : idlePool;
       }
+      const pool = Array.isArray(f[pose]) ? f[pose] : [];
+      return pool.length > 0 ? pool : idlePool;
+    }
+
+    function pickFrameForPose(pose, avoidCurrent = false) {
+      const pool = getPoolForPose(pose);
+      if (pool.length === 0) return '';
+      if (pool.length === 1) return pool[0];
+      if (avoidCurrent && hud.curFrameSrc) {
+        const candidates = pool.filter((u) => u !== hud.curFrameSrc);
+        if (candidates.length > 0) {
+          return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+      }
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function applyFrameSrc(src) {
+      if (!src) return;
+      hud.curFrameSrc = src;
+      const root = document.getElementById(IDS.petRoot);
+      const img = root ? root.querySelector('.agt-frame') : null;
+      if (img && img.getAttribute('src') !== src) {
+        img.setAttribute('src', src);
+      }
+    }
+
+    function clearPoseRotationTimer() {
+      if (hud.rotateTimer) {
+        clearTimeout(hud.rotateTimer);
+        hud.rotateTimer = null;
+      }
+    }
+
+    function schedulePoseRotation() {
+      clearPoseRotationTimer();
+      if (document.hidden) return;
+      const pose = hud.curPose;
+      let sec = 0;
+      if (pose === 'idle') {
+        sec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 10));
+      } else if (pose === 'think_light' || pose === 'think_deep') {
+        sec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 4));
+      } else {
+        return;
+      }
+      if (getPoolForPose(pose).length <= 1) return;
+      hud.rotateTimer = setTimeout(() => {
+        hud.rotateTimer = null;
+        if (document.hidden || hud.curPose !== pose) return;
+        const nextSrc = pickFrameForPose(pose, true);
+        if (nextSrc) applyFrameSrc(nextSrc);
+        schedulePoseRotation();
+      }, sec * 1000);
+    }
+
+    function clearTurnEndDebounce() {
+      if (hud.turnEndDebounceTimer) {
+        clearTimeout(hud.turnEndDebounceTimer);
+        hud.turnEndDebounceTimer = null;
+      }
+    }
+
+    function exitDoneState() {
+      const hadDone = Boolean(hud.doneState) || hud.bubbleStage === 3 || Boolean(hud.turnSummary);
+      hud.doneSeq += 1;
+      hud.doneState = '';
+      hud.doneEnteredAt = 0;
+      if (hud.bubbleStage === 3) {
+        hud.bubbleStage = 0;
+      }
+      hud.turnSummary = null;
+      if (hadDone) {
+        updatePetPoseDom();
+        renderThoughtBubbleContent(false);
+        if (hud.panelMode === 'card') renderTelemetryCard();
+      }
+    }
+
+    function extractBucketUsedPct(bucket) {
+      if (!bucket) return null;
+      if (typeof bucket.usedPct === 'number') return bucket.usedPct;
+      if (typeof bucket.remainingPct === 'number') return Math.round((100 - bucket.remainingPct) * 10) / 10;
+      return null;
     }
 
     function captureTurnBaseline() {
       const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
-      const used5 = fiveH
-        ? (typeof fiveH.usedPct === 'number'
-            ? fiveH.usedPct
-            : (typeof fiveH.remainingPct === 'number' ? Math.round((100 - fiveH.remainingPct) * 10) / 10 : null))
-        : null;
-      const usedWeek = weekly
-        ? (typeof weekly.usedPct === 'number'
-            ? weekly.usedPct
-            : (typeof weekly.remainingPct === 'number' ? Math.round((100 - weekly.remainingPct) * 10) / 10 : null))
-        : null;
       hud.turnBaseline = {
         convId: hud.activeConvId || (conv && conv.id) || '',
         startedAt: Date.now(),
-        totalTokens: conv ? (Number(conv.totalTokens) || 0) : 0,
+        totalTokens: conv ? (Number(conv.totalTokens) || 0) : null,
         groupKey: (activeGrp && activeGrp.key) || '',
         groupLabel: (activeGrp && activeGrp.label) || 'Gemini',
-        quota5hUsed: used5,
-        quotaWeekUsed: usedWeek
+        quota5hUsed: extractBucketUsedPct(fiveH),
+        quotaWeekUsed: extractBucketUsedPct(weekly)
       };
     }
 
+    function hydrateTurnBaselineIfNeeded() {
+      const base = hud.turnBaseline;
+      if (!base) return;
+      const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      if (!base.convId && conv && conv.id) {
+        base.convId = String(conv.id).toLowerCase();
+      }
+      if (conv && (!base.convId || String(conv.id || '').toLowerCase() === base.convId) && base.totalTokens === null) {
+        base.totalTokens = (Number(conv.rounds) || 0) <= 1 ? 0 : (Number(conv.totalTokens) || 0);
+      }
+      if (!base.groupKey && activeGrp && activeGrp.key) {
+        base.groupKey = activeGrp.key;
+        base.groupLabel = activeGrp.label || base.groupLabel;
+      }
+      if (base.quota5hUsed === null && fiveH) {
+        base.quota5hUsed = extractBucketUsedPct(fiveH);
+      }
+      if (base.quotaWeekUsed === null && weekly) {
+        base.quotaWeekUsed = extractBucketUsedPct(weekly);
+      }
+    }
+
     function showTurnCompletionBubble(summary) {
-      clearTurnBubbleTimer();
       hud.turnSummary = summary;
       hud.bubbleStage = 3;
       hud.currentDialogue = '';
       renderThoughtBubbleContent(false);
-      hud.turnBubbleTimer = setTimeout(() => {
-        hud.turnBubbleTimer = null;
-        if (hud.bubbleStage === 3) {
-          hud.bubbleStage = 0;
-          hud.turnSummary = null;
-          renderThoughtBubbleContent(false);
-        }
-      }, 10000);
     }
 
-    function scheduleTurnCompletionSummary() {
+    async function finalizeTurnEnd() {
+      hud.turnEndDebounceTimer = null;
+      if (hud.turnPhase !== 'ending') return;
+      if (isThinkingNow() || isWaitingNow()) {
+        hud.turnPhase = 'active';
+        if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        updatePetPoseDom();
+        return;
+      }
       const base = hud.turnBaseline;
-      hud.turnBaseline = null;
-      if (hud.prefs.turnCostBubble === false) return;
-      if (!base) return;
+      if (!base) {
+        hud.turnPhase = 'idle';
+        hud.turnWorkAccumMs = 0;
+        hud.turnWorkLastTickMs = 0;
+        return;
+      }
       const targetConvId = base.convId || detectActiveConvId();
-      if (hud.turnEndTimer) clearTimeout(hud.turnEndTimer);
-      hud.turnEndTimer = setTimeout(async () => {
-        hud.turnEndTimer = null;
-        if (isThinkingNow()) return;
+      if (targetConvId && detectActiveConvId() !== targetConvId) {
+        hud.turnPhase = 'idle';
+        hud.turnBaseline = null;
+        hud.turnWorkAccumMs = 0;
+        hud.turnWorkLastTickMs = 0;
+        return;
+      }
+
+      const endSeq = hud.refreshSeq;
+      try {
+        const data = await ipcRenderer.invoke('geminitan-hud:get-state', targetConvId, 'turn-end');
+        if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
         if (targetConvId && detectActiveConvId() !== targetConvId) return;
-        try {
-          const data = await ipcRenderer.invoke('neko-hud:get-state', targetConvId, 'turn-end');
-          if (isThinkingNow()) return;
-          if (targetConvId && detectActiveConvId() !== targetConvId) return;
-          if (data && data.ok) {
-            if (!targetConvId) data.conv = null;
-            hud.state = data;
-            ensureStatsBar();
-            if (hud.modalOpen) renderObserverModal();
-            if (hud.panelMode === 'card') renderTelemetryCard();
-          }
-        } catch {}
+        if (data && data.ok) {
+          if (!targetConvId) data.conv = null;
+          hud.state = data;
+          ensureStatsBar();
+          if (hud.modalOpen) renderObserverModal();
+          if (hud.panelMode === 'card') renderTelemetryCard();
+        }
+      } catch {}
 
-        const { conv, groups, activeGrp, fiveH, weekly } = getQuotaMetrics();
-        const matchedGrp = (base.groupKey && groups.find((g) => g.key === base.groupKey)) || activeGrp;
-        const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
-          ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || fiveH)
-          : fiveH;
-        const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
-          ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || weekly)
-          : weekly;
+      if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
+      if (targetConvId && detectActiveConvId() !== targetConvId) return;
+      if (isThinkingNow() || isWaitingNow()) {
+        hud.turnPhase = 'active';
+        if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        updatePetPoseDom();
+        return;
+      }
 
-        const after5Used = mFiveH
-          ? (typeof mFiveH.usedPct === 'number'
-              ? mFiveH.usedPct
-              : (typeof mFiveH.remainingPct === 'number' ? Math.round((100 - mFiveH.remainingPct) * 10) / 10 : null))
-          : null;
-        const afterWeekUsed = mWeekly
-          ? (typeof mWeekly.usedPct === 'number'
-              ? mWeekly.usedPct
-              : (typeof mWeekly.remainingPct === 'number' ? Math.round((100 - mWeekly.remainingPct) * 10) / 10 : null))
-          : null;
+      const workMs = getCurrentWorkMs(Date.now());
+      hud.turnPhase = 'idle';
+      hud.turnBaseline = null;
+      hud.turnWorkAccumMs = 0;
+      hud.turnWorkLastTickMs = 0;
 
-        const delta5h = (base.quota5hUsed !== null && after5Used !== null)
-          ? Math.max(0, Math.round((after5Used - base.quota5hUsed) * 10) / 10)
-          : null;
-        const deltaWeek = (base.quotaWeekUsed !== null && afterWeekUsed !== null)
-          ? Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 10) / 10)
-          : null;
-        const afterTotTok = conv ? (Number(conv.totalTokens) || 0) : base.totalTokens;
-        const deltaTokens = Math.max(0, afterTotTok - (base.totalTokens || 0));
+      const { conv, groups, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      const finalCtxPct = conv && typeof conv.contextPct === 'number' ? conv.contextPct : 0;
+      const isDeep = finalCtxPct > DEEP_CTX_THRESHOLD_PCT || workMs > DEEP_WORK_THRESHOLD_MS;
 
-        showTurnCompletionBubble({
-          groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
-          delta5h,
-          deltaWeek,
-          rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
-          remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
-          deltaTokens,
-          ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null
-        });
-      }, 360);
+      playCompletionSound();
+
+      hud.doneSeq += 1;
+      hud.doneState = isDeep ? 'done_deep' : 'done_light';
+      hud.doneEnteredAt = Date.now();
+      updatePetPoseDom(true);
+      if (hud.panelMode === 'card') renderTelemetryCard();
+
+      if (hud.prefs.turnCostBubble === false) return;
+
+      const matchedGrp = (base.groupKey && groups.find((g) => g.key === base.groupKey)) || activeGrp;
+      const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
+        ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || fiveH)
+        : fiveH;
+      const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
+        ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || weekly)
+        : weekly;
+
+      const after5Used = extractBucketUsedPct(mFiveH);
+      const afterWeekUsed = extractBucketUsedPct(mWeekly);
+
+      const delta5h = (base.quota5hUsed !== null && after5Used !== null)
+        ? Math.max(0, Math.round((after5Used - base.quota5hUsed) * 10) / 10)
+        : null;
+      const deltaWeek = (base.quotaWeekUsed !== null && afterWeekUsed !== null)
+        ? Math.max(0, Math.round((afterWeekUsed - base.quotaWeekUsed) * 10) / 10)
+        : null;
+      const resolvedBaseTok = base.totalTokens !== null
+        ? base.totalTokens
+        : (conv && (Number(conv.rounds) || 0) <= 1 ? 0 : null);
+      const afterTotTok = conv ? (Number(conv.totalTokens) || 0) : (resolvedBaseTok || 0);
+      const deltaTokens = resolvedBaseTok !== null ? Math.max(0, afterTotTok - resolvedBaseTok) : 0;
+
+      showTurnCompletionBubble({
+        groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
+        delta5h,
+        deltaWeek,
+        rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
+        remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
+        deltaTokens,
+        ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null,
+        workMs
+      });
     }
 
     function syncThinkingTransition() {
-      const thinking = isThinkingNow();
-      if (!hud.wasThinking && thinking) {
-        if (hud.turnEndTimer) {
-          clearTimeout(hud.turnEndTimer);
-          hud.turnEndTimer = null;
+      const now = Date.now();
+      const waiting = isWaitingNow();
+      const thinking = !waiting && isThinkingNow();
+      const active = thinking || waiting;
+
+      if (thinking) {
+        if (hud.turnWorkLastTickMs > 0) {
+          hud.turnWorkAccumMs += Math.max(0, now - hud.turnWorkLastTickMs);
         }
-        captureTurnBaseline();
-      } else if (hud.wasThinking && !thinking) {
-        if (hud.prefs.completionEasterEgg !== false) {
-          triggerCelebrate(2400);
-          playCompletionSound();
-        }
-        scheduleTurnCompletionSummary();
+        hud.turnWorkLastTickMs = now;
+      } else if (hud.turnWorkLastTickMs > 0) {
+        hud.turnWorkAccumMs += Math.max(0, now - hud.turnWorkLastTickMs);
+        hud.turnWorkLastTickMs = 0;
       }
-      hud.wasThinking = thinking;
+
+      if (active) {
+        if (hud.turnPhase === 'ending') {
+          clearTurnEndDebounce();
+          hud.turnPhase = 'active';
+        } else if (hud.turnPhase === 'idle') {
+          exitDoneState();
+          hud.turnPhase = 'active';
+          hud.turnWorkAccumMs = 0;
+          hud.turnWorkLastTickMs = thinking ? now : 0;
+          captureTurnBaseline();
+        }
+      } else if (hud.turnPhase === 'active') {
+        hud.turnPhase = 'ending';
+        clearTurnEndDebounce();
+        hud.turnEndDebounceTimer = setTimeout(() => {
+          void finalizeTurnEnd();
+        }, TURN_END_DEBOUNCE_MS);
+      }
     }
 
-    function triggerCelebrate(ms = 2200) {
-      hud.celebrateUntil = Date.now() + ms;
-      if (hud.celebrateTimer) clearTimeout(hud.celebrateTimer);
-      hud.celebrateTimer = setTimeout(() => {
-        hud.celebrateTimer = null;
+    function triggerEaster(ms = 2200) {
+      hud.easterUntil = Date.now() + ms;
+      if (hud.easterTimer) clearTimeout(hud.easterTimer);
+      hud.easterTimer = setTimeout(() => {
+        hud.easterTimer = null;
         updatePetPoseDom();
       }, ms + 30);
-      updatePetPoseDom();
+      updatePetPoseDom(true);
     }
 
-    function updatePetPoseDom() {
+    function updatePetPoseDom(forceReRoll = false) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
-      const pose = computePetPose();
-      if (hud.curPose !== pose || root.getAttribute('data-pose') !== pose) {
-        hud.curPose = pose;
-        root.setAttribute('data-pose', pose);
-        const imgs = root.querySelectorAll('.gn-frame');
-        for (const img of imgs) {
-          img.classList.toggle('is-active', img.getAttribute('data-frame') === pose);
-        }
+      const nextPose = computePetPose();
+      const poseChanged = hud.curPose !== nextPose || root.getAttribute('data-pose') !== nextPose;
+      if (poseChanged || forceReRoll || !hud.curFrameSrc) {
+        const prevPose = hud.curPose;
+        hud.curPose = nextPose;
+        root.setAttribute('data-pose', nextPose);
+        const avoidCurrent = !forceReRoll &&
+          ((prevPose === 'think_light' && nextPose === 'think_deep') ||
+           (prevPose === 'think_deep' && nextPose === 'think_light'));
+        const nextSrc = pickFrameForPose(nextPose, avoidCurrent);
+        if (nextSrc) applyFrameSrc(nextSrc);
+        schedulePoseRotation();
       }
     }
 
@@ -1546,8 +1716,7 @@
 
     function pickRandomDialogue() {
       const { conv, fiveH, weekly } = getQuotaMetrics();
-      const custom = Array.isArray(hud.prefs.customDialogues) ? hud.prefs.customDialogues : [];
-      const pool = [...custom, ...BUILTIN_DIALOGUES];
+      const pool = BUILTIN_DIALOGUES;
       let chosen = pool[Math.floor(Math.random() * pool.length)] || '好猫猫... ♥';
       if (pool.length > 1 && chosen === hud.lastDialogueText) {
         chosen = pool[(pool.indexOf(chosen) + 1) % pool.length];
@@ -1567,13 +1736,19 @@
         .replace(/\{model\}/g, (conv && conv.modelLabel) || 'Gemini');
     }
 
+    let bubbleRenderSeq = 0;
+
     function renderThoughtBubbleContent(withFade = false) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      const hit = root.querySelector('.agt-thought-hit');
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
-      if (hud.bubbleStage === 0) return;
+      if (hud.bubbleStage === 0) {
+        bubbleRenderSeq += 1;
+        if (hit) hit.classList.remove('is-fading');
+        return;
+      }
 
-      const hit = root.querySelector('.gn-thought-hit');
       if (!hit) return;
 
       const buildInner = () => {
@@ -1592,10 +1767,10 @@
           const subLine1 = [weekStr, reset5 ? `${reset5}重置` : ''].filter(Boolean).join(' · ');
           const subLine2 = [ctxStr, tokStr].filter(Boolean).join(' · ');
           return `
-            <div class="gn-th-label">${esc(grpShort)} 5h 额度</div>
-            <div class="gn-th-hero" style="color:${remCol};">${esc(heroStr)}</div>
-            ${subLine1 ? `<div class="gn-th-sub">${esc(subLine1)}</div>` : ''}
-            <div class="gn-th-sub">${esc(subLine2)}</div>
+            <div class="agt-th-label">${esc(grpShort)} 5h 额度</div>
+            <div class="agt-th-hero" style="color:${remCol};">${esc(heroStr)}</div>
+            ${subLine1 ? `<div class="agt-th-sub">${esc(subLine1)}</div>` : ''}
+            <div class="agt-th-sub">${esc(subLine2)}</div>
           `;
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
@@ -1616,31 +1791,37 @@
           if (ts.deltaTokens > 0) tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok`);
           if (ts.ctxPct !== null) tokParts.push(`上下文 ${ts.ctxPct}%`);
           return `
-            <div class="gn-th-label">对话完成 · ${esc(ts.groupShort)}</div>
-            <div class="gn-th-hero" style="color:${heroCol};">${esc(heroText)}</div>
-            ${remParts.length ? `<div class="gn-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
-            ${tokParts.length ? `<div class="gn-th-sub">${esc(tokParts.join(' · '))}</div>` : ''}
-            <div class="gn-th-hint">10秒后自动关闭 · 点击关闭</div>
+            <div class="agt-th-label">对话完成 · ${esc(ts.groupShort)}</div>
+            <div class="agt-th-hero" style="color:${heroCol};">${esc(heroText)}</div>
+            ${remParts.length ? `<div class="agt-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
+            ${tokParts.length ? `<div class="agt-th-sub">${esc(tokParts.join(' · '))}</div>` : ''}
+            <div class="agt-th-hint">点击关闭 · 操作输入框返回待机</div>
           `;
         }
         const text = hud.currentDialogue || pickRandomDialogue();
         hud.currentDialogue = text;
         return `
-          <div class="gn-th-line">${esc(text)}</div>
+          <div class="agt-th-line">${esc(text)}</div>
         `;
       };
 
       const nextHtml = buildInner();
       if (withFade) {
+        const seq = ++bubbleRenderSeq;
         hit.classList.add('is-fading');
         setTimeout(() => {
-          hit.__gnHtml = nextHtml;
+          if (seq !== bubbleRenderSeq || hud.bubbleStage === 0) return;
+          hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
           hit.classList.remove('is-fading');
         }, 140);
-      } else if (hit.__gnHtml !== nextHtml) {
-        hit.__gnHtml = nextHtml;
-        hit.innerHTML = nextHtml;
+      } else {
+        bubbleRenderSeq += 1;
+        hit.classList.remove('is-fading');
+        if (hit.__agtHtml !== nextHtml) {
+          hit.__agtHtml = nextHtml;
+          hit.innerHTML = nextHtml;
+        }
       }
     }
 
@@ -1651,7 +1832,7 @@
       const count = isCombo ? 6 : 3;
       for (let i = 0; i < count; i++) {
         const el = document.createElement('span');
-        el.className = 'gn-particle';
+        el.className = 'agt-particle';
         el.textContent = glyphs[(i + Math.floor(Math.random() * glyphs.length)) % glyphs.length];
         el.style.color = colors[(i + Math.floor(Math.random() * colors.length)) % colors.length];
         el.style.left = `${Math.round(clientX + (Math.random() - 0.5) * 44)}px`;
@@ -1665,6 +1846,11 @@
 
     function handleCharacterLeftClick(e) {
       const now = Date.now();
+      const wasInDone = Boolean(hud.doneState) || hud.bubbleStage === 3;
+      if (wasInDone) {
+        exitDoneState();
+      }
+
       if (now - hud.lastPokeAt <= 1600) {
         hud.pokeCombo += 1;
       } else {
@@ -1676,7 +1862,11 @@
       if (isCombo) {
         hud.pokeCombo = 0;
         hud.pokeUntil = 0;
-        triggerCelebrate(2200);
+        if (hud.pokeTimer) {
+          clearTimeout(hud.pokeTimer);
+          hud.pokeTimer = null;
+        }
+        triggerEaster(2200);
       } else {
         hud.pokeUntil = now + 1150;
         if (hud.pokeTimer) clearTimeout(hud.pokeTimer);
@@ -1684,13 +1874,14 @@
           hud.pokeTimer = null;
           updatePetPoseDom();
         }, 1170);
+        updatePetPoseDom(true);
       }
 
       playPokeReleaseSound(isCombo);
 
       const nextPat = (hud.prefs.patCount || 0) + 1;
       hud.prefs.patCount = nextPat;
-      ipcRenderer.invoke('neko-hud:save-prefs', { patCount: nextPat }).catch(() => {});
+      ipcRenderer.invoke('geminitan-hud:save-prefs', { patCount: nextPat }).catch(() => {});
 
       const root = document.getElementById(IDS.petRoot);
       const rect = root ? root.getBoundingClientRect() : null;
@@ -1698,24 +1889,31 @@
       const py = e && Number.isFinite(e.clientY) ? e.clientY : (rect ? rect.top + rect.height * 0.3 : window.innerHeight - 90);
       spawnParticles(px, py, isCombo);
 
-      // Left-click character opens Stage 1 Bubble (Quota + Context/Tokens) and closes right-click panel
-      clearTurnBubbleTimer();
-      hud.turnSummary = null;
       if (hud.panelMode) {
         hud.panelMode = '';
         syncPanelVisibility();
       }
+      if (wasInDone) {
+        hud.bubbleStage = 0;
+        hud.currentDialogue = '';
+        renderThoughtBubbleContent(false);
+        return;
+      }
+
+      // Left-click character opens Stage 1 Bubble (Quota + Context/Tokens)
       const wasOpen = hud.bubbleStage > 0;
       hud.bubbleStage = 1;
       hud.currentDialogue = '';
-      updatePetPoseDom();
       renderThoughtBubbleContent(wasOpen);
       refreshTelemetry(true);
     }
 
     function handleBubbleLeftClick(e) {
       e.stopPropagation();
-      clearTurnBubbleTimer();
+      if (hud.bubbleStage === 3) {
+        exitDoneState();
+        return;
+      }
       if (hud.bubbleStage === 1) {
         hud.bubbleStage = 2;
         hud.currentDialogue = pickRandomDialogue();
@@ -1723,7 +1921,6 @@
       } else {
         hud.bubbleStage = 0;
         hud.currentDialogue = '';
-        hud.turnSummary = null;
         renderThoughtBubbleContent(false);
       }
     }
@@ -1743,7 +1940,7 @@
     function renderTelemetryCard() {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'card') return;
-      const panel = root.querySelector('.gn-panel');
+      const panel = root.querySelector('.agt-panel');
       if (!panel) return;
 
       const conv = hud.state && hud.state.conv;
@@ -1751,13 +1948,18 @@
       const planName = (hud.state && hud.state.plan && hud.state.plan.planName) || '';
       const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
       const pose = computePetPose();
-      const poseInfo = pose === 'eat'
-        ? { cls: 'is-eat', txt: '吃大米思考中…' }
-        : (pose === 'xd'
-            ? { cls: 'is-xd', txt: '被戳啦 ><' }
-            : (pose === 'grin'
-                ? { cls: 'is-grin', txt: '呲牙得意中' }
-                : { cls: '', txt: '待机中' }));
+      const waitKind = getWaitKindNow();
+      const poseMap = {
+        think_light: { cls: 'is-eat', txt: '思考中(浅)…' },
+        think_deep: { cls: 'is-eat', txt: '深度思考中…' },
+        ask: { cls: 'is-ask', txt: waitKind === 'permission' ? '等待权限审批…' : '等待你的回复…' },
+        poke: { cls: 'is-xd', txt: '被戳啦 ><' },
+        easter: { cls: 'is-grin', txt: '三连彩蛋 ✦' },
+        done_light: { cls: 'is-grin', txt: '对话完成(浅)' },
+        done_deep: { cls: 'is-grin', txt: '深度任务完成' },
+        idle: { cls: '', txt: '待机中' }
+      };
+      const poseInfo = poseMap[pose] || poseMap.idle;
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
@@ -1791,12 +1993,12 @@
                   const col = pctColor(rem, true);
                   const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs);
                   return `
-                    <div class="gn-bar-row" style="margin-bottom:4px;">
-                      <div class="gn-bar-meta">
+                    <div class="agt-bar-row" style="margin-bottom:4px;">
+                      <div class="agt-bar-meta">
                         <span>${esc(b.windowLabel || 'Quota')}</span>
-                        <span class="gn-mono" style="color:${col};font-weight:700;">剩 ${rem}%${reset ? ` · ${esc(reset)}` : ''}</span>
+                        <span class="agt-mono" style="color:${col};font-weight:700;">剩 ${rem}%${reset ? ` · ${esc(reset)}` : ''}</span>
                       </div>
-                      <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                      <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
                     </div>`;
                 }).join('')}
               </div>`;
@@ -1804,7 +2006,7 @@
           const summaryBits = buckets.map((b) => {
             const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
             const col = pctColor(rem, true);
-            return `<span class="gn-mono" style="color:${col};">${esc(b.windowLabel)} ${rem}%</span>`;
+            return `<span class="agt-mono" style="color:${col};">${esc(b.windowLabel)} ${rem}%</span>`;
           }).join(' · ');
           return `
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;opacity:.88;">
@@ -1815,52 +2017,52 @@
       }
 
       const html = `
-        <div class="gn-card-head">
-          <div class="gn-card-title">
-            <span>✦ Gemini 猫娘</span>
-            <span class="gn-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
+        <div class="agt-card-head">
+          <div class="agt-card-title">
+            <span>✦ Gemini-tan</span>
+            <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span class="gn-mono" style="font-size:10px;opacity:.75;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((conv && conv.modelLabel) || '待命')}</span>
-            <button type="button" class="gn-chip" data-gn-pet="close-panel" title="关闭" style="padding:1px 6px;">×</button>
+            <span class="agt-mono" style="font-size:10px;opacity:.75;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((conv && conv.modelLabel) || '待命')}</span>
+            <button type="button" class="agt-chip" data-agt-pet="close-panel" title="关闭" style="padding:1px 6px;">×</button>
           </div>
         </div>
 
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
+        <div class="agt-card-sec">
+          <div class="agt-card-sec-title">
             <span>🧠 上下文长度</span>
-            <span class="gn-mono" style="color:${conv ? ctxCol : 'inherit'};font-weight:700;">
+            <span class="agt-mono" style="color:${conv ? ctxCol : 'inherit'};font-weight:700;">
               ${conv ? `${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)` : '暂无活跃对话'}
             </span>
           </div>
-          <div class="gn-bar-track" style="height:7px;">
-            <div class="gn-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
+          <div class="agt-bar-track" style="height:7px;">
+            <div class="agt-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
           </div>
           ${conv ? `
-            <div class="gn-sub-breakdown">
+            <div class="agt-sub-breakdown">
               ${srvGroups.slice(0, 3).map((g) => `<span>${esc(g.name.replace('System Prompt', '系统').replace('Chat Messages', '对话').replace('Tools', '工具'))}: ${fmtTok(g.numTokens)}</span>`).join('')}
               ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:700;">压缩 ${conv.compactions}次</span>` : ''}
             </div>
           ` : ''}
         </div>
 
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
+        <div class="agt-card-sec">
+          <div class="agt-card-sec-title">
             <span>📊 本对话已使用 Token</span>
-            <span class="gn-mono">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
+            <span class="agt-mono">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
           </div>
           ${conv ? `
-            <div class="gn-kv-grid">
-              <div class="gn-kv">
-                <div class="gn-kv-k">累计总 Token</div>
-                <div class="gn-kv-v gn-mono">${fmtTok(conv.totalTokens)} tok</div>
+            <div class="agt-kv-grid">
+              <div class="agt-kv">
+                <div class="agt-kv-k">累计总 Token</div>
+                <div class="agt-kv-v agt-mono">${fmtTok(conv.totalTokens)} tok</div>
               </div>
-              <div class="gn-kv">
-                <div class="gn-kv-k">缓存命中率</div>
-                <div class="gn-kv-v gn-mono" style="color:#38bdf8;">${hitStr}</div>
+              <div class="agt-kv">
+                <div class="agt-kv-k">缓存命中率</div>
+                <div class="agt-kv-v agt-mono" style="color:#38bdf8;">${hitStr}</div>
               </div>
             </div>
-            <div class="gn-sub-breakdown gn-mono">
+            <div class="agt-sub-breakdown agt-mono">
               <span>新输入 ${fmtTok(conv.inputTokens)}</span>
               <span>· 缓存读 ${fmtTok(conv.cacheReadTokens)}</span>
               <span>· 输出 ${fmtTok(conv.outputTokens)}</span>
@@ -1868,25 +2070,25 @@
           ` : '<div style="font-size:11px;opacity:.65;">开始对话后实时统计 Token 用量</div>'}
         </div>
 
-        <div class="gn-card-sec">
-          <div class="gn-card-sec-title">
+        <div class="agt-card-sec">
+          <div class="agt-card-sec-title">
             <span>⚡ 模型剩余额度</span>
             <span style="font-size:10px;opacity:.65;">已被戳 ${hud.prefs.patCount || 0} 次</span>
           </div>
           ${quotaHtml}
         </div>
 
-        <div class="gn-card-actions">
-          <button type="button" class="gn-btn gn-btn-primary" data-gn-pet="open-observer">🔍 上下文观察窗口</button>
-          <button type="button" class="gn-btn" data-gn-pet="refresh">🔄 刷新</button>
-          <button type="button" class="gn-btn" data-gn-pet="open-settings">⚙️ 挂件设置</button>
+        <div class="agt-card-actions">
+          <button type="button" class="agt-btn agt-btn-primary" data-agt-pet="open-observer">🔍 上下文观察窗</button>
+          <button type="button" class="agt-btn" data-agt-pet="refresh">🔄 刷新</button>
+          <button type="button" class="agt-btn" data-agt-pet="open-settings">⚙️ 挂件设置</button>
         </div>
       `;
 
-      if (panel.__gnCardHtml !== html || panel.getAttribute('data-mode') !== 'card') {
+      if (panel.__agtCardHtml !== html || panel.getAttribute('data-mode') !== 'card') {
         const prevTop = panel.scrollTop || 0;
         panel.setAttribute('data-mode', 'card');
-        panel.__gnCardHtml = html;
+        panel.__agtCardHtml = html;
         panel.innerHTML = html;
         panel.scrollTop = prevTop;
       }
@@ -1895,13 +2097,15 @@
     function renderSettingsPanel() {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'settings') return;
-      const panel = root.querySelector('.gn-panel');
+      const panel = root.querySelector('.agt-panel');
       if (!panel) return;
 
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
       const curOpacity = Math.round((hud.prefs.opacity ?? 1) * 100);
+      const curIdleSec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 10));
+      const curThinkSec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 4));
       const curVol = Math.round((hud.prefs.volume ?? 0.78) * 100);
       const curSet = hud.prefs.soundSet || 'boing';
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
@@ -1909,145 +2113,98 @@
       const customLabel = hud.customAudio && hud.customAudio.name
         ? hud.customAudio.name
         : (hud.prefs.customAudioPath ? hud.prefs.customAudioPath.split(/[\\/]/).pop() : '未选择');
-      const customDialogues = Array.isArray(hud.prefs.customDialogues) ? hud.prefs.customDialogues : [];
-      const cf = hud.prefs.customFrames || {};
-      const hasCustomFrame = Boolean(cf.idle || cf.eat || cf.xd || cf.grin);
 
       panel.setAttribute('data-mode', 'settings');
-      panel.__gnCardHtml = '';
+      panel.__agtCardHtml = '';
       panel.innerHTML = `
-        <div class="gn-card-head">
+        <div class="agt-card-head">
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="gn-chip" data-gn-pet="back-card" title="返回信息卡片">← 返回</button>
-            <span class="gn-card-title">✦ 挂件设置</span>
+            <button type="button" class="agt-chip" data-agt-pet="back-card" title="返回信息卡片">← 返回</button>
+            <span class="agt-card-title">✦ 挂件设置</span>
           </div>
-          <button type="button" class="gn-chip" data-gn-pet="close-panel" title="关闭">×</button>
+          <button type="button" class="agt-chip" data-agt-pet="close-panel" title="关闭">×</button>
         </div>
 
-        <div class="gn-set-row" style="border-top:0;padding-top:4px;">
-          <div class="gn-set-label"><span>📏 挂件大小</span><span class="gn-mono" data-gn-val="size">${curSize}px</span></div>
-          <input type="range" class="gn-range" min="64" max="180" step="2" value="${curSize}" data-gn-range="size" />
+        <div class="agt-set-row" style="border-top:0;padding-top:4px;">
+          <div class="agt-set-label"><span>📏 挂件大小</span><span class="agt-mono" data-agt-val="size">${curSize}px</span></div>
+          <input type="range" class="agt-range" min="64" max="200" step="2" value="${curSize}" data-agt-range="size" />
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>💭 气泡大小</span><span class="gn-mono" data-gn-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span></div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip" data-gn-bubble-step="-0.1" title="缩小气泡">－</button>
+        <div class="agt-set-row">
+          <div class="agt-set-label"><span>💭 气泡大小</span><span class="agt-mono" data-agt-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span></div>
+          <div class="agt-chip-row">
+            <button type="button" class="agt-chip" data-agt-bubble-step="-0.1" title="缩小气泡">－</button>
             ${[
               [0.8, '小'],
               [1, '默认'],
               [1.2, '大'],
               [1.45, '超大']
-            ].map(([sc, lbl]) => `<button type="button" class="gn-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-gn-bubble-size="${sc}">${lbl}</button>`).join('')}
-            <button type="button" class="gn-chip" data-gn-bubble-step="0.1" title="放大气泡">＋</button>
+            ].map(([sc, lbl]) => `<button type="button" class="agt-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-agt-bubble-size="${sc}">${lbl}</button>`).join('')}
+            <button type="button" class="agt-chip" data-agt-bubble-step="0.1" title="放大气泡">＋</button>
           </div>
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>👁 透明度</span><span class="gn-mono" data-gn-val="opacity">${curOpacity}%</span></div>
-          <input type="range" class="gn-range" min="35" max="100" step="5" value="${curOpacity}" data-gn-range="opacity" />
+        <div class="agt-set-row">
+          <div class="agt-set-label"><span>👁 透明度</span><span class="agt-mono" data-agt-val="opacity">${curOpacity}%</span></div>
+          <input type="range" class="agt-range" min="35" max="100" step="5" value="${curOpacity}" data-agt-range="opacity" />
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span>🖼️ 自定义形象</span>
-            ${hasCustomFrame ? `<button type="button" class="gn-chip" data-gn-pet="reset-frames">↺ 恢复默认</button>` : `<span style="font-size:10px;opacity:.65;">当前: 默认 Gemini 娘</span>`}
-          </div>
-          <div class="gn-chip-row">
-            <button type="button" class="gn-chip ${cf.idle ? 'is-active' : ''}" data-gn-pick-frame="idle">更改主形象${cf.idle ? ' ✓' : ''}</button>
-            <button type="button" class="gn-chip ${cf.eat ? 'is-active' : ''}" data-gn-pick-frame="eat">思考差分${cf.eat ? ' ✓' : ''}</button>
-            <button type="button" class="gn-chip ${cf.xd ? 'is-active' : ''}" data-gn-pick-frame="xd">戳一戳差分${cf.xd ? ' ✓' : ''}</button>
-            <button type="button" class="gn-chip ${cf.grin ? 'is-active' : ''}" data-gn-pick-frame="grin">彩蛋差分${cf.grin ? ' ✓' : ''}</button>
-          </div>
+        <div class="agt-set-row">
+          <div class="agt-set-label"><span>🔄 待机轮换周期</span><span class="agt-mono" data-agt-val="idleRotateSec">${curIdleSec}s</span></div>
+          <input type="range" class="agt-range" min="3" max="60" step="1" value="${curIdleSec}" data-agt-range="idleRotateSec" />
+          <div class="agt-set-label" style="margin-top:6px;"><span>⚡ 思考轮换周期</span><span class="agt-mono" data-agt-val="thinkRotateSec">${curThinkSec}s</span></div>
+          <input type="range" class="agt-range" min="1" max="30" step="1" value="${curThinkSec}" data-agt-range="thinkRotateSec" />
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label">
-            <span>💬 自定义气泡对话</span>
-            <span style="font-size:10px;opacity:.65;">已添加 ${customDialogues.length} 条</span>
-          </div>
-          <div class="gn-input-row">
-            <input id="gn-custom-dialogue-input" type="text" class="gn-text-input" maxlength="120" placeholder="输入自定义气泡台词（支持 {quota_5h} {ctx_pct}）" />
-            <button type="button" class="gn-chip is-active" data-gn-pet="add-dialogue">+ 添加对话</button>
-          </div>
-          ${customDialogues.length > 0 ? `
-            <div class="gn-dialogue-list">
-              ${customDialogues.map((line, i) => `
-                <div class="gn-dialogue-item">
-                  <span title="${esc(line)}">${esc(line)}</span>
-                  <button type="button" class="gn-del-btn" data-gn-del-dialogue="${i}" title="删除">×</button>
-                </div>
-              `).join('')}
-            </div>
-          ` : '<div style="font-size:10px;opacity:.6;margin-top:4px;">添加后在第二次左键单击气泡时随机出现</div>'}
-        </div>
-
-        <div class="gn-set-row">
-          <div class="gn-set-label">
+        <div class="agt-set-row">
+          <div class="agt-set-label">
             <span>🔊 戳一下声音</span>
-            <button type="button" class="gn-chip ${hud.prefs.soundEnabled ? 'is-active' : ''}" data-gn-pet="toggle-sound">${hud.prefs.soundEnabled ? '已开启' : '已静音'}</button>
+            <button type="button" class="agt-chip ${hud.prefs.soundEnabled ? 'is-active' : ''}" data-agt-pet="toggle-sound">${hud.prefs.soundEnabled ? '已开启' : '已静音'}</button>
           </div>
-          <div class="gn-chip-row" style="margin-bottom:6px;">
+          <div class="agt-chip-row" style="margin-bottom:6px;">
             ${[
               ['boing', 'Q弹叮咚'],
               ['nya', '软萌喵呜'],
               ['duck', '小黄鸭'],
               ['custom', '自定义']
-            ].map(([id, lbl]) => `<button type="button" class="gn-chip ${curSet === id ? 'is-active' : ''}" data-gn-soundset="${id}">${lbl}</button>`).join('')}
+            ].map(([id, lbl]) => `<button type="button" class="agt-chip ${curSet === id ? 'is-active' : ''}" data-agt-soundset="${id}">${lbl}</button>`).join('')}
           </div>
-          <div class="gn-set-label"><span style="font-size:10.5px;opacity:.8;">音量</span><span class="gn-mono" data-gn-val="volume">${curVol}%</span></div>
-          <input type="range" class="gn-range" min="0" max="100" step="5" value="${curVol}" data-gn-range="volume" />
-          <div class="gn-card-actions" style="margin-top:6px;">
-            <button type="button" class="gn-btn" data-gn-pet="test-sound">▶ 试听</button>
-            <button type="button" class="gn-btn" data-gn-pet="pick-audio">🎵 选本地音频</button>
+          <div class="agt-set-label"><span style="font-size:10.5px;opacity:.8;">音量</span><span class="agt-mono" data-agt-val="volume">${curVol}%</span></div>
+          <input type="range" class="agt-range" min="0" max="100" step="5" value="${curVol}" data-agt-range="volume" />
+          <div class="agt-card-actions" style="margin-top:6px;">
+            <button type="button" class="agt-btn" data-agt-pet="test-sound">▶ 试听</button>
+            <button type="button" class="agt-btn" data-agt-pet="pick-audio">🎵 选本地音频</button>
           </div>
           ${curSet === 'custom' ? `<div style="font-size:10px;opacity:.75;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">当前自定义: ${esc(customLabel)}</div>` : ''}
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label">
+        <div class="agt-set-row">
+          <div class="agt-set-label">
             <span>📊 输入框下方统计栏</span>
-            <button type="button" class="gn-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-gn-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
+            <button type="button" class="agt-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-agt-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
           </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span>💬 对话完成额度气泡 (10s)</span>
-            <button type="button" class="gn-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-gn-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
+          <div class="agt-set-label" style="margin-top:4px;">
+            <span>💬 对话完成额度报告</span>
+            <button type="button" class="agt-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
           </div>
-          <div class="gn-set-label" style="margin-top:4px;">
-            <span>😄 思考完呲牙笑彩蛋</span>
-            <button type="button" class="gn-chip ${hud.prefs.completionEasterEgg !== false ? 'is-active' : ''}" data-gn-pet="toggle-easter">${hud.prefs.completionEasterEgg !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="gn-set-label" style="margin-top:4px;">
+          <div class="agt-set-label" style="margin-top:4px;">
             <span>🔔 思考完提示音</span>
-            <button type="button" class="gn-chip ${hud.prefs.completionSound ? 'is-active' : ''}" data-gn-pet="toggle-done-sound">${hud.prefs.completionSound ? '已开启' : '已关闭'}</button>
+            <button type="button" class="agt-chip ${hud.prefs.completionSound ? 'is-active' : ''}" data-agt-pet="toggle-done-sound">${hud.prefs.completionSound ? '已开启' : '已关闭'}</button>
           </div>
         </div>
 
-        <div class="gn-set-row">
-          <div class="gn-set-label"><span>📍 贴边停靠角落 (支持直接拖拽)</span></div>
-          <div class="gn-chip-row">
+        <div class="agt-set-row">
+          <div class="agt-set-label"><span>📍 贴边停靠角落 (支持直接拖拽)</span></div>
+          <div class="agt-chip-row">
             ${[
               ['bottom-right', '右下角'],
               ['bottom-left', '左下角'],
               ['top-right', '右上角'],
               ['top-left', '左上角']
-            ].map(([k, lbl]) => `<button type="button" class="gn-chip ${curCorner === k ? 'is-active' : ''}" data-gn-corner="${k}">${lbl}</button>`).join('')}
+            ].map(([k, lbl]) => `<button type="button" class="agt-chip ${curCorner === k ? 'is-active' : ''}" data-agt-corner="${k}">${lbl}</button>`).join('')}
           </div>
         </div>
       `;
-    }
-
-    function updatePetFrameSrcs() {
-      const root = document.getElementById(IDS.petRoot);
-      if (!root) return;
-      const imgs = root.querySelectorAll('.gn-frame');
-      for (const img of imgs) {
-        const k = img.getAttribute('data-frame');
-        const src = hud.frames[k] || hud.frames.idle || hud.defaultFrames[k] || hud.defaultFrames.idle || '';
-        if (src && img.getAttribute('src') !== src) {
-          img.setAttribute('src', src);
-        }
-      }
     }
 
     function updatePetWidget() {
@@ -2065,6 +2222,7 @@
 
     function mountPetWidget() {
       if (hud.prefs.enabled === false) {
+        clearPoseRotationTimer();
         const old = document.getElementById(IDS.petRoot);
         if (old) old.remove();
         return;
@@ -2075,28 +2233,26 @@
       root.id = IDS.petRoot;
       root.setAttribute('data-pose', 'idle');
 
-      const frameKeys = ['idle', 'eat', 'grin', 'xd'];
-      const framesHtml = frameKeys.map((k) => {
-        const src = hud.frames[k] || hud.frames.idle || hud.defaultFrames[k] || hud.defaultFrames.idle || '';
-        return `<img class="gn-frame ${k === 'idle' ? 'is-active' : ''}" data-frame="${k}" alt="Gemini Neko ${k}" draggable="false" ${src ? `src="${src}"` : ''} />`;
-      }).join('');
+      const initSrc = hud.curFrameSrc || pickFrameForPose('idle', false);
+      if (initSrc) hud.curFrameSrc = initSrc;
+      const framesHtml = `<img class="agt-frame is-active" alt="Gemini-tan" draggable="false" ${initSrc ? `src="${initSrc}"` : ''} />`;
 
       root.innerHTML = `
-        <div class="gn-stage">
-          <div class="gn-thought-wrap">
-            <svg class="gn-thought-svg" viewBox="0 0 222 152" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <div class="agt-stage">
+          <div class="agt-thought-wrap">
+            <svg class="agt-thought-svg" viewBox="0 0 222 152" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <ellipse cx="111" cy="57" rx="102" ry="50" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="4" />
               <ellipse cx="150" cy="116" rx="11" ry="7.5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3.2" />
               <ellipse cx="168" cy="134" rx="7" ry="5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3" />
             </svg>
-            <div class="gn-thought-hit"></div>
+            <div class="agt-thought-hit"></div>
           </div>
 
-          <div class="gn-panel"></div>
+          <div class="agt-panel"></div>
 
-          <button type="button" class="gn-avatar-btn" aria-label="Gemini 猫娘挂件" title="">
-            <div class="gn-avatar-flip">
-              <div class="gn-avatar-anim">
+          <button type="button" class="agt-avatar-btn" aria-label="Gemini-tan 挂件" title="">
+            <div class="agt-avatar-flip">
+              <div class="agt-avatar-anim">
                 ${framesHtml}
               </div>
             </div>
@@ -2107,8 +2263,8 @@
       document.body.appendChild(root);
       applyPetPositionFromAnchor();
 
-      const avatarBtn = root.querySelector('.gn-avatar-btn');
-      const thoughtHit = root.querySelector('.gn-thought-hit');
+      const avatarBtn = root.querySelector('.agt-avatar-btn');
+      const thoughtHit = root.querySelector('.agt-thought-hit');
 
       // Right-click on character toggles Image 4 telemetry card (with standalone Settings button)
       avatarBtn.addEventListener('contextmenu', (e) => {
@@ -2202,28 +2358,12 @@
       avatarBtn.addEventListener('pointerup', (e) => finishDragOrPoke(e, false));
       avatarBtn.addEventListener('pointercancel', (e) => finishDragOrPoke(e, true));
 
-      function addCustomDialogueFromInput() {
-        const inp = root.querySelector('#gn-custom-dialogue-input');
-        if (!inp) return;
-        const text = String(inp.value || '').trim().slice(0, 120);
-        if (!text) return;
-        const prev = Array.isArray(hud.prefs.customDialogues) ? hud.prefs.customDialogues : [];
-        if (prev.includes(text)) {
-          inp.value = '';
-          return;
-        }
-        const next = [text, ...prev].slice(0, 60);
-        savePrefsPatch({ customDialogues: next }).then(() => {
-          renderSettingsPanel();
-        });
-      }
-
       // Click handlers inside right-click card & settings panel
       root.addEventListener('click', (e) => {
-        const actEl = e.target && e.target.closest ? e.target.closest('[data-gn-pet]') : null;
+        const actEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet]') : null;
         if (actEl) {
           e.stopPropagation();
-          const act = actEl.getAttribute('data-gn-pet');
+          const act = actEl.getAttribute('data-agt-pet');
           if (act === 'close-panel') {
             hud.panelMode = '';
             syncPanelVisibility();
@@ -2239,17 +2379,6 @@
             openObserverModal();
           } else if (act === 'refresh') {
             refreshTelemetry(true);
-          } else if (act === 'add-dialogue') {
-            addCustomDialogueFromInput();
-          } else if (act === 'reset-frames') {
-            ipcRenderer.invoke('neko-hud:reset-frames', '').then((res) => {
-              if (res && res.ok) {
-                if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
-                if (res.frames) hud.frames = res.frames;
-                updatePetFrameSrcs();
-                renderSettingsPanel();
-              }
-            }).catch(() => {});
           } else if (act === 'toggle-sound') {
             const next = !hud.prefs.soundEnabled;
             savePrefsPatch({ soundEnabled: next });
@@ -2261,7 +2390,7 @@
             warmActiveSounds();
             playPokeReleaseSound(false);
           } else if (act === 'pick-audio') {
-            ipcRenderer.invoke('neko-hud:pick-audio').then((res) => {
+            ipcRenderer.invoke('geminitan-hud:pick-audio').then((res) => {
               if (res && res.ok) {
                 if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
                 if (res.customAudio) {
@@ -2282,9 +2411,6 @@
           } else if (act === 'toggle-turn-bubble') {
             savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
             renderSettingsPanel();
-          } else if (act === 'toggle-easter') {
-            savePrefsPatch({ completionEasterEgg: hud.prefs.completionEasterEgg === false });
-            renderSettingsPanel();
           } else if (act === 'toggle-done-sound') {
             savePrefsPatch({ completionSound: !hud.prefs.completionSound });
             renderSettingsPanel();
@@ -2292,61 +2418,30 @@
           return;
         }
 
-        const bubbleSizeEl = e.target && e.target.closest ? e.target.closest('[data-gn-bubble-size]') : null;
+        const bubbleSizeEl = e.target && e.target.closest ? e.target.closest('[data-agt-bubble-size]') : null;
         if (bubbleSizeEl) {
           e.stopPropagation();
-          const nextScale = Math.max(0.65, Math.min(1.6, Math.round(Number(bubbleSizeEl.getAttribute('data-gn-bubble-size')) * 100) / 100));
+          const nextScale = Math.max(0.65, Math.min(1.6, Math.round(Number(bubbleSizeEl.getAttribute('data-agt-bubble-size')) * 100) / 100));
           savePrefsPatch({ bubbleScale: nextScale });
           renderSettingsPanel();
           return;
         }
 
-        const bubbleStepEl = e.target && e.target.closest ? e.target.closest('[data-gn-bubble-step]') : null;
+        const bubbleStepEl = e.target && e.target.closest ? e.target.closest('[data-agt-bubble-step]') : null;
         if (bubbleStepEl) {
           e.stopPropagation();
           const cur = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
-          const delta = Number(bubbleStepEl.getAttribute('data-gn-bubble-step')) || 0;
+          const delta = Number(bubbleStepEl.getAttribute('data-agt-bubble-step')) || 0;
           const nextScale = Math.max(0.65, Math.min(1.6, Math.round((cur + delta) * 100) / 100));
           savePrefsPatch({ bubbleScale: nextScale });
           renderSettingsPanel();
           return;
         }
 
-        const pickFrameEl = e.target && e.target.closest ? e.target.closest('[data-gn-pick-frame]') : null;
-        if (pickFrameEl) {
-          e.stopPropagation();
-          const fKey = pickFrameEl.getAttribute('data-gn-pick-frame');
-          ipcRenderer.invoke('neko-hud:pick-frame', fKey).then((res) => {
-            if (res && res.ok) {
-              if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
-              if (res.frameKey && res.dataUrl) {
-                hud.frames[res.frameKey] = res.dataUrl;
-                updatePetFrameSrcs();
-              }
-              renderSettingsPanel();
-            }
-          }).catch(() => {});
-          return;
-        }
-
-        const delDlgEl = e.target && e.target.closest ? e.target.closest('[data-gn-del-dialogue]') : null;
-        if (delDlgEl) {
-          e.stopPropagation();
-          const idx = Number(delDlgEl.getAttribute('data-gn-del-dialogue'));
-          const prev = Array.isArray(hud.prefs.customDialogues) ? hud.prefs.customDialogues : [];
-          if (Number.isInteger(idx) && idx >= 0 && idx < prev.length) {
-            const next = prev.filter((_, i) => i !== idx);
-            savePrefsPatch({ customDialogues: next }).then(() => {
-              renderSettingsPanel();
-            });
-          }
-          return;
-        }
-
-        const setEl = e.target && e.target.closest ? e.target.closest('[data-gn-soundset]') : null;
+        const setEl = e.target && e.target.closest ? e.target.closest('[data-agt-soundset]') : null;
         if (setEl) {
           e.stopPropagation();
-          const set = setEl.getAttribute('data-gn-soundset');
+          const set = setEl.getAttribute('data-agt-soundset');
           savePrefsPatch({ soundSet: set, soundEnabled: true });
           warmActiveSounds();
           playPokeReleaseSound(false);
@@ -2354,10 +2449,10 @@
           return;
         }
 
-        const cornerEl = e.target && e.target.closest ? e.target.closest('[data-gn-corner]') : null;
+        const cornerEl = e.target && e.target.closest ? e.target.closest('[data-agt-corner]') : null;
         if (cornerEl) {
           e.stopPropagation();
-          const key = cornerEl.getAttribute('data-gn-corner');
+          const key = cornerEl.getAttribute('data-agt-corner');
           const [vAnchor, hAnchor] = key.split('-');
           const anchor = {
             v: 2,
@@ -2371,88 +2466,88 @@
         }
       });
 
-      // Handle Enter inside custom dialogue input
-      root.addEventListener('keydown', (e) => {
-        if (e.target && e.target.id === 'gn-custom-dialogue-input') {
-          e.stopPropagation();
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            addCustomDialogueFromInput();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            hud.panelMode = '';
-            syncPanelVisibility();
-          }
-        }
-      });
-
       // Live slider input without CSS transition jitter
       root.addEventListener('input', (e) => {
-        const range = e.target && e.target.closest ? e.target.closest('[data-gn-range]') : null;
+        const range = e.target && e.target.closest ? e.target.closest('[data-agt-range]') : null;
         if (!range) return;
-        const kind = range.getAttribute('data-gn-range');
+        const kind = range.getAttribute('data-agt-range');
         const val = Number(range.value);
         if (kind === 'size') {
           root.classList.add('is-resizing');
           hud.prefs.size = val;
-          const lbl = root.querySelector('[data-gn-val="size"]');
+          const lbl = root.querySelector('[data-agt-val="size"]');
           if (lbl) lbl.textContent = `${val}px`;
           applyPetPositionFromAnchor();
         } else if (kind === 'opacity') {
           hud.prefs.opacity = Math.round(val) / 100;
-          const lbl = root.querySelector('[data-gn-val="opacity"]');
+          const lbl = root.querySelector('[data-agt-val="opacity"]');
           if (lbl) lbl.textContent = `${val}%`;
           applyPetPositionFromAnchor();
+        } else if (kind === 'idleRotateSec') {
+          hud.prefs.idleRotateSec = Math.round(val);
+          const lbl = root.querySelector('[data-agt-val="idleRotateSec"]');
+          if (lbl) lbl.textContent = `${Math.round(val)}s`;
+        } else if (kind === 'thinkRotateSec') {
+          hud.prefs.thinkRotateSec = Math.round(val);
+          const lbl = root.querySelector('[data-agt-val="thinkRotateSec"]');
+          if (lbl) lbl.textContent = `${Math.round(val)}s`;
         } else if (kind === 'volume') {
           hud.prefs.volume = Math.round(val) / 100;
-          const lbl = root.querySelector('[data-gn-val="volume"]');
+          const lbl = root.querySelector('[data-agt-val="volume"]');
           if (lbl) lbl.textContent = `${val}%`;
         }
       });
 
       root.addEventListener('change', (e) => {
-        const range = e.target && e.target.closest ? e.target.closest('[data-gn-range]') : null;
+        const range = e.target && e.target.closest ? e.target.closest('[data-agt-range]') : null;
         if (!range) return;
         root.classList.remove('is-resizing');
-        const kind = range.getAttribute('data-gn-range');
+        const kind = range.getAttribute('data-agt-range');
         const val = Number(range.value);
         if (kind === 'size') {
           savePrefsPatch({ size: val });
         } else if (kind === 'opacity') {
           savePrefsPatch({ opacity: Math.round(val) / 100 });
+        } else if (kind === 'idleRotateSec') {
+          savePrefsPatch({ idleRotateSec: Math.round(val) });
+          schedulePoseRotation();
+        } else if (kind === 'thinkRotateSec') {
+          savePrefsPatch({ thinkRotateSec: Math.round(val) });
+          schedulePoseRotation();
         } else if (kind === 'volume') {
           savePrefsPatch({ volume: Math.round(val) / 100 });
         }
       });
 
       updatePetWidget();
+      schedulePoseRotation();
     }
 
-    // ---- Component B: In-Window Context Observer Modal ----
+    // ---- Component B: In-Window Context HUD Modal ----
     function ensureObserverModal() {
       let modal = document.getElementById(IDS.modal);
       if (modal || !document.body) return modal;
       modal = document.createElement('div');
       modal.id = IDS.modal;
       modal.innerHTML = `
-        <div class="gn-modal-card">
-          <div class="gn-modal-head">
+        <div class="agt-modal-card">
+          <div class="agt-modal-head">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
-              <span style="font-size:15px;font-weight:800;white-space:nowrap;">✦ 反重力上下文观察窗口</span>
-              <select id="gn-conv-select" style="max-width:300px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);background:transparent;color:inherit;font-size:12px;"></select>
+              <span style="font-size:15px;font-weight:800;white-space:nowrap;">✦ Gemini-tan 上下文观察窗</span>
+              <select id="agt-conv-select" style="max-width:300px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);background:transparent;color:inherit;font-size:12px;"></select>
             </div>
-            <button type="button" class="gn-chip" data-gn-close-modal="1" style="font-size:14px;padding:4px 10px;">关闭 ×</button>
+            <button type="button" class="agt-chip" data-agt-close-modal="1" style="font-size:14px;padding:4px 10px;">关闭 ×</button>
           </div>
-          <div class="gn-modal-body" id="gn-modal-body"></div>
+          <div class="agt-modal-body" id="agt-modal-body"></div>
         </div>
       `;
       modal.addEventListener('click', (e) => {
-        if (e.target === modal || e.target.closest('[data-gn-close-modal]')) {
+        if (e.target === modal || e.target.closest('[data-agt-close-modal]')) {
           closeObserverModal();
         }
       });
       modal.addEventListener('change', (e) => {
-        const sel = e.target.closest('#gn-conv-select');
+        const sel = e.target.closest('#agt-conv-select');
         if (sel) {
           hud.modalConvId = sel.value || '';
           if (hud.modalConvId) {
@@ -2476,7 +2571,7 @@
       hud.modalBreakdown = null;
       renderObserverModal();
       try {
-        const bd = await ipcRenderer.invoke('neko-hud:get-breakdown', convId);
+        const bd = await ipcRenderer.invoke('geminitan-hud:get-breakdown', convId);
         if (hud.modalConvId === convId) {
           hud.modalBreakdown = bd;
         }
@@ -2496,7 +2591,7 @@
       renderObserverModal();
       try {
         const [list] = await Promise.all([
-          ipcRenderer.invoke('neko-hud:list-conversations').catch(() => []),
+          ipcRenderer.invoke('geminitan-hud:list-conversations').catch(() => []),
           refreshTelemetry(true)
         ]);
         hud.modalConvList = Array.isArray(list) ? list : [];
@@ -2551,11 +2646,11 @@
       }
       const convOpts = convOptsList.join('');
 
-      const selEl = modal.querySelector('#gn-conv-select');
-      const bodyEl = modal.querySelector('.gn-modal-body');
+      const selEl = modal.querySelector('#agt-conv-select');
+      const bodyEl = modal.querySelector('.agt-modal-body');
       if (selEl) {
-        if (selEl.__gnOptsHtml !== convOpts) {
-          selEl.__gnOptsHtml = convOpts;
+        if (selEl.__agtOptsHtml !== convOpts) {
+          selEl.__agtOptsHtml = convOpts;
           selEl.innerHTML = convOpts;
         }
         if (selEl.value !== (hud.modalConvId || '')) {
@@ -2567,42 +2662,42 @@
       const hitText = rawHit !== null && rawHit !== undefined ? `${rawHit}%` : '—';
 
       const bodyHtml = `
-        <div class="gn-stat-cards">
-          <div class="gn-box">
-            <div class="gn-kv-k">轮次 / 步数</div>
-            <div class="gn-kv-v gn-mono" style="font-size:15px;">${(bd && bd.rounds) ?? (modalConv && modalConv.rounds) ?? 0} 轮 ${(bd && bd.steps) ?? (modalConv && modalConv.steps) ?? 0} 步</div>
+        <div class="agt-stat-cards">
+          <div class="agt-box">
+            <div class="agt-kv-k">轮次 / 步数</div>
+            <div class="agt-kv-v agt-mono" style="font-size:15px;">${(bd && bd.rounds) ?? (modalConv && modalConv.rounds) ?? 0} 轮 ${(bd && bd.steps) ?? (modalConv && modalConv.steps) ?? 0} 步</div>
           </div>
-          <div class="gn-box">
-            <div class="gn-kv-k">上下文占用</div>
-            <div class="gn-kv-v gn-mono" style="font-size:15px;color:${pctColor(pct, false)};">${fmtTok(curTok)} / ${maxTok ? fmtTok(maxTok) : '?'} (${pct}%)</div>
+          <div class="agt-box">
+            <div class="agt-kv-k">上下文占用</div>
+            <div class="agt-kv-v agt-mono" style="font-size:15px;color:${pctColor(pct, false)};">${fmtTok(curTok)} / ${maxTok ? fmtTok(maxTok) : '?'} (${pct}%)</div>
           </div>
-          <div class="gn-box">
-            <div class="gn-kv-k">精准缓存命中率</div>
-            <div class="gn-kv-v gn-mono" style="font-size:15px;color:#38bdf8;">${hitText}</div>
+          <div class="agt-box">
+            <div class="agt-kv-k">精准缓存命中率</div>
+            <div class="agt-kv-v agt-mono" style="font-size:15px;color:#38bdf8;">${hitText}</div>
           </div>
-          <div class="gn-box">
-            <div class="gn-kv-k">实时生成速度</div>
-            <div class="gn-kv-v gn-mono" style="font-size:15px;">${((bd && bd.tokPerSec) || (modalConv && modalConv.tokPerSec) || 0)} tok/s</div>
+          <div class="agt-box">
+            <div class="agt-kv-k">实时生成速度</div>
+            <div class="agt-kv-v agt-mono" style="font-size:15px;">${((bd && bd.tokPerSec) || (modalConv && modalConv.tokPerSec) || 0)} tok/s</div>
           </div>
         </div>
 
         ${srvGroups.length > 0 ? `
-          <div class="gn-box">
-            <div class="gn-box-title"><span>🧠 服务端上下文精准构成 (Language Server)</span><span class="gn-mono">${fmtTok(curTok)} tok</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>🧠 服务端上下文精准构成 (Language Server)</span><span class="agt-mono">${fmtTok(curTok)} tok</span></div>
             ${srvGroups.map((g) => {
               const gp = curTok > 0 ? Math.min(100, Math.round((g.numTokens / curTok) * 1000) / 10) : 0;
               return `
-                <div class="gn-bar-row">
-                  <div class="gn-bar-meta"><span>${esc(g.name)}</span><span class="gn-mono">${fmtTok(g.numTokens)} tok (${gp}%)</span></div>
-                  <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, gp)}%;background:#8b5cf6;"></div></div>
+                <div class="agt-bar-row">
+                  <div class="agt-bar-meta"><span>${esc(g.name)}</span><span class="agt-mono">${fmtTok(g.numTokens)} tok (${gp}%)</span></div>
+                  <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, gp)}%;background:#8b5cf6;"></div></div>
                 </div>`;
             }).join('')}
           </div>
         ` : ''}
 
         ${groups.length > 0 ? `
-          <div class="gn-box">
-            <div class="gn-box-title"><span>⚡ 模型额度与重置时间</span><span style="font-size:11px;opacity:.75;">${esc((modalConv && modalConv.modelLabel) || '')}</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>⚡ 模型额度与重置时间</span><span style="font-size:11px;opacity:.75;">${esc((modalConv && modalConv.modelLabel) || '')}</span></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
               ${groups.map((g) => `
                 <div style="padding:8px;border-radius:8px;background:rgba(148,163,184,.08);">
@@ -2611,9 +2706,9 @@
                     const rem = b.remainingPct ?? 0;
                     const col = pctColor(rem, true);
                     return `
-                      <div class="gn-bar-row">
-                        <div class="gn-bar-meta"><span>${esc(b.windowLabel)}</span><span class="gn-mono" style="color:${col};">${rem}%</span></div>
-                        <div class="gn-bar-track"><div class="gn-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                      <div class="agt-bar-row">
+                        <div class="agt-bar-meta"><span>${esc(b.windowLabel)}</span><span class="agt-mono" style="color:${col};">${rem}%</span></div>
+                        <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
                         <div style="font-size:9.5px;opacity:.6;text-align:right;">${esc(fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs))}</div>
                       </div>`;
                   }).join('')}
@@ -2624,57 +2719,57 @@
         ` : ''}
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
-          <div class="gn-box">
-            <div class="gn-box-title"><span>🛠 活跃窗口工具消耗</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>🛠 活跃窗口工具消耗</span></div>
             ${cats.length > 0 ? cats.map((c) => `
-              <div class="gn-row-line">
+              <div class="agt-row-line">
                 <span>${esc(c.label)} (${c.count})</span>
-                <span class="gn-mono" style="opacity:.85;">~${fmtTok(c.estTokens)} tok</span>
+                <span class="agt-mono" style="opacity:.85;">~${fmtTok(c.estTokens)} tok</span>
               </div>
             `).join('') : '<div style="font-size:11.5px;opacity:.6;">等待 sidecar 详细拆解或暂无工具调用</div>'}
           </div>
 
-          <div class="gn-box">
-            <div class="gn-box-title"><span>📚 已加载技能与压缩状态</span><span>压缩 ${(bd && bd.compactCount) ?? (modalConv && modalConv.compactions) ?? 0} 次</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>📚 已加载技能与压缩状态</span><span>压缩 ${(bd && bd.compactCount) ?? (modalConv && modalConv.compactions) ?? 0} 次</span></div>
             ${skills.length > 0 ? skills.map((s) => `
-              <div class="gn-row-line"><span>${esc(s.name)}</span><span class="gn-mono">~${fmtTok(s.estTokens)} tok</span></div>
+              <div class="agt-row-line"><span>${esc(s.name)}</span><span class="agt-mono">~${fmtTok(s.estTokens)} tok</span></div>
             `).join('') : '<div style="font-size:11.5px;opacity:.6;">当前窗口未额外加载 SKILL.md</div>'}
           </div>
         </div>
 
         ${heavy.length > 0 ? `
-          <div class="gn-box">
-            <div class="gn-box-title"><span>🏋 最重步骤 Top 5</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>🏋 最重步骤 Top 5</span></div>
             ${heavy.map((s, i) => `
-              <div class="gn-row-line">
+              <div class="agt-row-line">
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${i + 1} [${esc(s.tool)}] ${esc(s.target)}</span>
-                <span class="gn-mono" style="flex-shrink:0;">~${fmtTok(s.estTokens)} tok</span>
+                <span class="agt-mono" style="flex-shrink:0;">~${fmtTok(s.estTokens)} tok</span>
               </div>
             `).join('')}
           </div>
         ` : ''}
 
         ${topFiles.length > 0 ? `
-          <div class="gn-box">
-            <div class="gn-box-title"><span>📄 高频读写文件</span></div>
+          <div class="agt-box">
+            <div class="agt-box-title"><span>📄 高频读写文件</span></div>
             ${topFiles.map((f) => `
-              <div class="gn-row-line">
-                <span class="gn-mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.label)} (读${f.readCount}/写${f.editCount})</span>
-                <span class="gn-mono" style="flex-shrink:0;">~${fmtTok(f.estTokens)} tok</span>
+              <div class="agt-row-line">
+                <span class="agt-mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.label)} (读${f.readCount}/写${f.editCount})</span>
+                <span class="agt-mono" style="flex-shrink:0;">~${fmtTok(f.estTokens)} tok</span>
               </div>
             `).join('')}
           </div>
         ` : ''}
 
         <div style="font-size:11px;opacity:.68;display:flex;justify-content:space-between;align-items:center;">
-          <span>提示：也可在右上角扩展 / Sidecar 面板打开完整「反重力观察窗」侧栏（按 Esc 关闭本窗口）。</span>
-          <span class="gn-mono">总输入 ${fmtTok((bd && bd.totalInputTokens) ?? (modalConv && modalConv.inputTokens) ?? 0)} · 缓存 ${fmtTok((bd && bd.totalCacheReadTokens) ?? (modalConv && modalConv.cacheReadTokens) ?? 0)} · 输出 ${fmtTok((bd && bd.totalOutputTokens) ?? (modalConv && modalConv.outputTokens) ?? 0)}</span>
+          <span>提示：也可在右上角扩展 / Sidecar 面板打开完整「AGY Gemini-tan HUD」侧栏（按 Esc 关闭本窗口）。</span>
+          <span class="agt-mono">总输入 ${fmtTok((bd && bd.totalInputTokens) ?? (modalConv && modalConv.inputTokens) ?? 0)} · 缓存 ${fmtTok((bd && bd.totalCacheReadTokens) ?? (modalConv && modalConv.cacheReadTokens) ?? 0)} · 输出 ${fmtTok((bd && bd.totalOutputTokens) ?? (modalConv && modalConv.outputTokens) ?? 0)}</span>
         </div>
       `;
 
-      if (bodyEl && bodyEl.__gnBodyHtml !== bodyHtml) {
+      if (bodyEl && bodyEl.__agtBodyHtml !== bodyHtml) {
         const prevScrollTop = bodyEl.scrollTop || 0;
-        bodyEl.__gnBodyHtml = bodyHtml;
+        bodyEl.__agtBodyHtml = bodyHtml;
         bodyEl.innerHTML = bodyHtml;
         bodyEl.scrollTop = prevScrollTop;
       }
@@ -2689,7 +2784,7 @@
       const reqConvId = detectActiveConvId();
       const reqSeq = hud.refreshSeq;
       try {
-        const data = await ipcRenderer.invoke('neko-hud:get-state', reqConvId, force);
+        const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqConvId, force);
         if (reqSeq !== hud.refreshSeq || detectActiveConvId() !== reqConvId) {
           return;
         }
@@ -2702,6 +2797,7 @@
             data.conv = null;
           }
           hud.state = data;
+          hydrateTurnBaselineIfNeeded();
           ensureStatsBar();
           updatePetWidget();
           if (hud.modalOpen) renderObserverModal();
@@ -2711,12 +2807,47 @@
       }
     }
 
+    function preloadFrameImages(framesMap) {
+      hud.preloadedImgs = [];
+      if (!framesMap || typeof framesMap !== 'object') return;
+      const seen = new Set();
+      // Only warm high-frequency default pools (idle + think_light) without locking
+      // decoded full-resolution bitmaps of all 8 states permanently in memory.
+      for (const key of ['idle', 'think_light']) {
+        const list = framesMap[key];
+        if (!Array.isArray(list)) continue;
+        for (const url of list) {
+          if (typeof url !== 'string' || !url || seen.has(url)) continue;
+          seen.add(url);
+          try {
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = url;
+            hud.preloadedImgs.push(img);
+          } catch {}
+        }
+      }
+    }
+
+    function isChatInputTarget(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      const petRoot = document.getElementById(IDS.petRoot);
+      const modalEl = document.getElementById(IDS.modal);
+      if ((petRoot && petRoot.contains(target)) || (modalEl && modalEl.contains(target))) return false;
+      if (target.closest('[data-testid="agent-input-box"]')) return true;
+      return Boolean(
+        target.closest('textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), [contenteditable="true"], [role="textbox"]')
+      );
+    }
+
     async function bootHud() {
       try {
-        const boot = await ipcRenderer.invoke('neko-hud:get-boot');
+        const boot = await ipcRenderer.invoke('geminitan-hud:get-boot');
         if (boot && boot.prefs) hud.prefs = { ...hud.prefs, ...boot.prefs };
-        if (boot && boot.frames) hud.frames = boot.frames;
-        if (boot && boot.defaultFrames) hud.defaultFrames = boot.defaultFrames;
+        if (boot && boot.frames) {
+          hud.frames = boot.frames;
+          preloadFrameImages(hud.frames);
+        }
         if (boot && boot.sounds) hud.soundsB64 = boot.sounds;
         if (boot && boot.customAudio) hud.customAudio = boot.customAudio;
       } catch {}
@@ -2732,6 +2863,9 @@
         // IME composition tracking + lazy audio unlock
         document.addEventListener('compositionstart', () => {
           hud.composing = true;
+          if (hud.doneState || hud.bubbleStage === 3) {
+            exitDoneState();
+          }
         }, true);
         document.addEventListener('compositionend', () => {
           hud.composing = false;
@@ -2746,9 +2880,33 @@
         };
         document.addEventListener('pointerdown', audioUnlock, true);
         document.addEventListener('keydown', audioUnlock, true);
+
+        // 3.a: dismiss done state on genuine user interaction with chat input box
+        window.addEventListener('focus', () => {
+          hud.lastWindowFocusAt = Date.now();
+        });
+        document.addEventListener('pointerdown', (e) => {
+          if (e.isTrusted !== false && (hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
+            exitDoneState();
+          }
+        }, true);
+        document.addEventListener('focusin', (e) => {
+          if ((hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
+            const now = Date.now();
+            if (now - hud.lastWindowFocusAt >= 300 && now - hud.doneEnteredAt >= 600) {
+              exitDoneState();
+            }
+          }
+        }, true);
+
         document.addEventListener('visibilitychange', () => {
-          if (document.hidden) suspendAudioNow();
-          else refreshTelemetry(false);
+          if (document.hidden) {
+            suspendAudioNow();
+            clearPoseRotationTimer();
+          } else {
+            schedulePoseRotation();
+            refreshTelemetry(false);
+          }
         });
 
         let rafScheduled = false;
@@ -2810,7 +2968,6 @@
         }, true);
 
         document.addEventListener('keydown', (e) => {
-          if (e.target && e.target.id === 'gn-custom-dialogue-input') return;
           if (e.key === 'Escape') {
             if (hud.modalOpen) {
               closeObserverModal();
@@ -2821,13 +2978,24 @@
               syncPanelVisibility();
               return;
             }
+            if (hud.doneState || hud.bubbleStage === 3) {
+              exitDoneState();
+              return;
+            }
             if (hud.bubbleStage > 0) {
-              clearTurnBubbleTimer();
               hud.bubbleStage = 0;
-              hud.turnSummary = null;
               renderThoughtBubbleContent(false);
               return;
             }
+          }
+          if (
+            e.isTrusted !== false &&
+            (hud.doneState || hud.bubbleStage === 3) &&
+            isChatInputTarget(e.target) &&
+            !e.ctrlKey && !e.metaKey && !e.altKey &&
+            (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter')
+          ) {
+            exitDoneState();
           }
           if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
             scheduleNavSync();
@@ -2842,7 +3010,7 @@
           syncThinkingTransition();
           updatePetPoseDom();
           if (!switched && pollTick % 6 === 0) {
-            const busy = isThinkingNow();
+            const busy = isThinkingNow() || isWaitingNow();
             refreshTelemetry(busy);
           }
         }, 250);
@@ -2857,7 +3025,7 @@
 
     bootHud();
   } catch (err) {
-    try { console.error('[Gemini-Neko-HUD] preload error:', err); } catch {}
+    try { console.error('[agy-geminitan-hud] preload error:', err); } catch {}
   }
 })();
-// ===== GEMINI_NEKO_HUD_END =====
+// ===== AGY_GEMINITAN_HUD_END =====

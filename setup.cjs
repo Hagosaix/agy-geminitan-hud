@@ -4,23 +4,40 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const http = require('node:http');
 const { execFileSync, spawn } = require('node:child_process');
 const { readAsarLayout, patchAsarArchive, validateAsarCandidate } = require('./src/asar_patcher');
 
 const REPO_ROOT = __dirname;
-const PLUGIN_ID = 'gemini-neko-cockpit';
+const PLUGIN_ID = 'agy-geminitan-hud';
+const SIDECAR_ID = 'geminitan-hud';
 const GEMINI_CONFIG_DIR = process.env.ANTIGRAVITY_CONFIG_DIR
   ? path.resolve(process.env.ANTIGRAVITY_CONFIG_DIR)
   : path.join(os.homedir(), '.gemini', 'config');
 
 const PLUGIN_DEST_DIR = path.join(GEMINI_CONFIG_DIR, 'plugins', PLUGIN_ID);
-const SIDECAR_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'sidecars', 'neko-cockpit');
+const SIDECAR_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'sidecars', SIDECAR_ID);
 const ASSETS_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'assets');
 const SKILL_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'skills', PLUGIN_ID);
 
-const HUD_BEGIN = '// ===== GEMINI_NEKO_HUD_BEGIN =====';
-const HUD_END = '// ===== GEMINI_NEKO_HUD_END =====';
+const HUD_BEGIN = '// ===== AGY_GEMINITAN_HUD_BEGIN =====';
+const HUD_END = '// ===== AGY_GEMINITAN_HUD_END =====';
+const FRAME_KEYS = ['idle', 'think_light', 'think_deep', 'ask', 'poke', 'easter', 'done_light', 'done_deep'];
+const MAX_FRAMES_PER_STATE = 5;
+const FRAME_IMAGE_RE = /\.(webp|png|jpe?g)$/i;
+
+function listStateFrameFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => {
+      if (!FRAME_IMAGE_RE.test(name)) return false;
+      try {
+        return fs.statSync(path.join(dir, name)).isFile();
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+}
 
 function resolveNodeExecutable() {
   const execPath = process.execPath;
@@ -95,7 +112,7 @@ function restartRunningSidecarServer() {
   const killedPids = new Set();
   const ptrCandidates = [
     path.join(PLUGIN_DEST_DIR, 'runtime_server.json'),
-    path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', PLUGIN_ID, 'neko-cockpit', 'data', 'server_info.json')
+    path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', PLUGIN_ID, SIDECAR_ID, 'data', 'server_info.json')
   ];
   for (const fp of ptrCandidates) {
     try {
@@ -127,16 +144,22 @@ function installSidecarPlugin() {
   }
   const framesSrcDir = path.join(REPO_ROOT, 'assets', 'frames');
   const framesDestDir = path.join(ASSETS_DEST_DIR, 'frames');
-  if (fs.existsSync(framesSrcDir)) {
-    fs.mkdirSync(framesDestDir, { recursive: true });
-    for (const f of fs.readdirSync(framesSrcDir)) {
-      if (/\.(webp|png)$/i.test(f)) {
-        fs.copyFileSync(path.join(framesSrcDir, f), path.join(framesDestDir, f));
-      }
+  fs.rmSync(framesDestDir, { recursive: true, force: true });
+  fs.mkdirSync(framesDestDir, { recursive: true });
+  const frameCounts = {};
+  for (const stateKey of FRAME_KEYS) {
+    const srcStateDir = path.join(framesSrcDir, stateKey);
+    const destStateDir = path.join(framesDestDir, stateKey);
+    fs.mkdirSync(destStateDir, { recursive: true });
+    const files = listStateFrameFiles(srcStateDir).slice(0, MAX_FRAMES_PER_STATE);
+    for (const f of files) {
+      fs.copyFileSync(path.join(srcStateDir, f), path.join(destStateDir, f));
     }
+    frameCounts[stateKey] = files.length;
   }
   const soundsSrcDir = path.join(REPO_ROOT, 'assets', 'sounds');
   const soundsDestDir = path.join(ASSETS_DEST_DIR, 'sounds');
+  fs.rmSync(soundsDestDir, { recursive: true, force: true });
   if (fs.existsSync(soundsSrcDir)) {
     fs.mkdirSync(soundsDestDir, { recursive: true });
     for (const f of fs.readdirSync(soundsSrcDir)) {
@@ -145,17 +168,13 @@ function installSidecarPlugin() {
       }
     }
   }
-  for (const oldFile of ['neko_strip.webp', 'neko_strip.png']) {
-    try { fs.rmSync(path.join(ASSETS_DEST_DIR, oldFile), { force: true }); } catch {}
-  }
-
   fs.copyFileSync(
     path.join(REPO_ROOT, 'skills', PLUGIN_ID, 'SKILL.md'),
     path.join(SKILL_DEST_DIR, 'SKILL.md')
   );
 
   const sidecarManifest = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', 'sidecar.json'), 'utf8')
+    fs.readFileSync(path.join(REPO_ROOT, 'sidecars', SIDECAR_ID, 'sidecar.json'), 'utf8')
   );
   sidecarManifest.command = nodeBin;
   fs.writeFileSync(
@@ -166,19 +185,19 @@ function installSidecarPlugin() {
 
   for (const filename of ['server.cjs', 'ui.html']) {
     fs.copyFileSync(
-      path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', filename),
+      path.join(REPO_ROOT, 'sidecars', SIDECAR_ID, filename),
       path.join(SIDECAR_DEST_DIR, filename)
     );
   }
 
   restartRunningSidecarServer();
-  return { nodeBin, pluginDir: PLUGIN_DEST_DIR, sidecarDir: SIDECAR_DEST_DIR };
+  return { nodeBin, pluginDir: PLUGIN_DEST_DIR, sidecarDir: SIDECAR_DEST_DIR, frameCounts };
 }
 
 function buildPatchedAsar(resourcesDir, stripOnly = false) {
   const asarPath = path.join(resourcesDir, 'app.asar');
-  const stagedPath = path.join(resourcesDir, 'app.asar.neko-staged');
-  const nekoBakPath = path.join(resourcesDir, 'app.asar.neko.bak');
+  const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
+  const hudBakPath = path.join(resourcesDir, 'app.asar.geminitan.bak');
   const zhBakPath = path.join(resourcesDir, 'app.asar.bak');
 
   if (!fs.existsSync(asarPath)) {
@@ -188,12 +207,12 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
   const mainBridge = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'main_bridge.js'), 'utf8').trim();
   const preloadHud = fs.readFileSync(path.join(REPO_ROOT, 'hud', 'preload_hud.js'), 'utf8').trim();
 
-  const buildDir = fs.mkdtempSync(path.join(resourcesDir, '.neko-hud-build-'));
+  const buildDir = fs.mkdtempSync(path.join(resourcesDir, '.geminitan-hud-build-'));
   try {
     const sourceCopy = path.join(buildDir, 'source.asar');
     fs.copyFileSync(asarPath, sourceCopy);
-    if (!fs.existsSync(nekoBakPath) && !fs.existsSync(zhBakPath)) {
-      fs.copyFileSync(asarPath, nekoBakPath);
+    if (!fs.existsSync(hudBakPath) && !fs.existsSync(zhBakPath)) {
+      fs.copyFileSync(asarPath, hudBakPath);
     }
     const candidatePath = path.join(buildDir, 'candidate.asar');
 
@@ -242,30 +261,50 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
   }
 }
 
+function sleepSync(ms) {
+  if (ms <= 0) return;
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {}
+}
+
 function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
   if (!fs.existsSync(stagedPath)) return { applied: false, reason: 'No staged asar' };
-  if (allowKill && isAntigravityRunning()) {
+  const didKill = Boolean(allowKill && isAntigravityRunning());
+  if (didKill) {
     killAntigravityWindows();
+    sleepSync(200);
   }
   const tmpPrev = `${asarPath}.prev.${Date.now()}`;
-  try {
-    // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
-    const fd = fs.openSync(asarPath, 'r+');
-    fs.closeSync(fd);
-    fs.copyFileSync(asarPath, tmpPrev);
-    fs.copyFileSync(stagedPath, asarPath);
-    fs.rmSync(stagedPath, { force: true });
-    fs.rmSync(tmpPrev, { force: true });
-    return { applied: true };
-  } catch (err) {
+  const maxAttempts = didKill ? 6 : 1;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      if (fs.existsSync(tmpPrev)) {
-        fs.copyFileSync(tmpPrev, asarPath);
-        fs.rmSync(tmpPrev, { force: true });
+      // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
+      const fd = fs.openSync(asarPath, 'r+');
+      fs.closeSync(fd);
+      fs.copyFileSync(asarPath, tmpPrev);
+      fs.copyFileSync(stagedPath, asarPath);
+      fs.rmSync(stagedPath, { force: true });
+      fs.rmSync(tmpPrev, { force: true });
+      return { applied: true };
+    } catch (err) {
+      lastErr = err;
+      try {
+        if (fs.existsSync(tmpPrev)) {
+          fs.copyFileSync(tmpPrev, asarPath);
+          fs.rmSync(tmpPrev, { force: true });
+        }
+      } catch {}
+      const retryable = err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
+      if (attempt < maxAttempts && retryable) {
+        sleepSync(200);
+        continue;
       }
-    } catch {}
-    return { applied: false, reason: err.code || err.message, locked: true };
+      break;
+    }
   }
+  return { applied: false, reason: (lastErr && (lastErr.code || lastErr.message)) || 'Swap failed', locked: true };
 }
 
 function checkAsarStatus(resourcesDir) {
@@ -279,7 +318,7 @@ function checkAsarStatus(resourcesDir) {
   };
   if (!resourcesDir) return out;
   const asarPath = path.join(resourcesDir, 'app.asar');
-  const stagedPath = path.join(resourcesDir, 'app.asar.neko-staged');
+  const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
   out.stagedReady = fs.existsSync(stagedPath);
   if (!fs.existsSync(asarPath)) return out;
   out.asarExists = true;
@@ -304,12 +343,17 @@ function checkStatus(resourcesDir) {
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar.json')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'ui.html'));
+  const frameCounts = {};
+  let allFrameDirsExist = true;
+  for (const stateKey of FRAME_KEYS) {
+    const stateDir = path.join(ASSETS_DEST_DIR, 'frames', stateKey);
+    if (!fs.existsSync(stateDir)) allFrameDirsExist = false;
+    frameCounts[stateKey] = listStateFrameFiles(stateDir).slice(0, MAX_FRAMES_PER_STATE).length;
+  }
   const assetsOk =
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'idle.webp')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'eat.webp')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'xd.webp')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'grin.webp')) &&
+    allFrameDirsExist &&
+    frameCounts.idle > 0 &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_press.wav')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'));
   const skillOk = fs.existsSync(path.join(SKILL_DEST_DIR, 'SKILL.md'));
@@ -321,6 +365,7 @@ function checkStatus(resourcesDir) {
     pluginInstalled: pluginOk,
     sidecarInstalled: sidecarOk,
     assetsInstalled: assetsOk,
+    frameCounts,
     skillInstalled: skillOk,
     asarStatus
   };
@@ -329,35 +374,38 @@ function checkStatus(resourcesDir) {
 }
 
 async function runDoctor(args, resourcesDir) {
-  const { AgyCockpitServer } = require('./sidecars/neko-cockpit/server.cjs');
+  const { AgyCockpitServer } = require('./sidecars/geminitan-hud/server.cjs');
   const localSrv = new AgyCockpitServer();
   localSrv.refreshProjectsRegistry(true);
   localSrv.refreshIndex({ force: true });
   const diag = await localSrv.runDiagnostics({ refresh: true, offlineMode: true });
   const asarStatus = checkAsarStatus(resourcesDir);
 
+  const framesValid =
+    FRAME_KEYS.every((k) => fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', k))) &&
+    listStateFrameFiles(path.join(ASSETS_DEST_DIR, 'frames', 'idle')).length > 0;
   const contracts = [
     {
-      id: 'neko_plugin_files',
-      title: 'Antigravity Observer & Gemini Catgirl Widget Assets Sync',
+      id: 'geminitan_plugin_files',
+      title: 'AGY Gemini-tan HUD Plugin & Widget Assets Sync',
       status:
         fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json')) &&
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'idle.webp')) &&
+        framesValid &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'))
           ? 'pass'
           : 'fail',
       detail: `Plugin dir: ${PLUGIN_DEST_DIR}`
     },
     {
-      id: 'neko_window_hud_patch',
-      title: 'In-Window Context Observer & Input Stats Bar ASAR Bridge',
+      id: 'geminitan_window_hud_patch',
+      title: 'In-Window Context HUD & Input Stats Bar ASAR Bridge',
       status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched ? 'pass' : (asarStatus.stagedReady ? 'warn' : 'fail'),
       detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
         ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
         : (asarStatus.stagedReady
-            ? 'Candidate ASAR staged; run 双击安装观察窗补丁.bat while Antigravity is closed to apply.'
+            ? 'Candidate ASAR staged; run install-hud.bat while Antigravity is closed to apply.'
             : 'ASAR bridge not installed yet.')
     },
     ...(diag.contracts || [])
@@ -369,7 +417,7 @@ async function runDoctor(args, resourcesDir) {
   if (args.includes('--json')) {
     console.log(JSON.stringify({ status: failCount ? 'fail' : (warnCount ? 'warn' : 'ok'), summary: { passCount, warnCount, failCount }, contracts }, null, 2));
   } else {
-    console.log(`[gemini-neko-cockpit doctor] ${passCount} passed, ${warnCount} warnings, ${failCount} failed`);
+    console.log(`[agy-geminitan-hud doctor] ${passCount} passed, ${warnCount} warnings, ${failCount} failed`);
     for (const c of contracts) {
       const tag = c.status === 'pass' ? '[PASS]' : (c.status === 'warn' ? '[WARN]' : '[FAIL]');
       console.log(`${tag} ${c.id}: ${c.title} -> ${c.detail}`);
@@ -401,26 +449,40 @@ async function main() {
     }
     if (resourcesDir && fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
       const res = buildPatchedAsar(resourcesDir, true);
-      if (res.ok) {
-        const allowKill = args.includes('--kill');
-        const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, allowKill);
-        console.log('[gemini-neko-cockpit] Uninstall ASAR swap:', swap);
-        if (swap.applied && args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+      if (!res.ok) {
+        console.error('[agy-geminitan-hud] Uninstall ASAR build failed:', res.error);
+        process.exitCode = 1;
+        return;
       }
+      const allowKill = args.includes('--kill');
+      const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, allowKill);
+      console.log('[agy-geminitan-hud] Uninstall ASAR swap:', swap);
+      if (!swap.applied) {
+        try { fs.rmSync(res.stagedPath, { force: true }); } catch {}
+        console.error('[agy-geminitan-hud] Could not update app.asar (close Antigravity or check write permissions and retry).');
+        process.exitCode = 1;
+        return;
+      }
+      if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
     }
-    console.log('[gemini-neko-cockpit] Uninstalled cleanly.');
+    console.log('[agy-geminitan-hud] Uninstalled cleanly.');
     return;
   }
 
   if (args.includes('--apply-staged')) {
     if (!resourcesDir) throw new Error('Antigravity resources directory not found');
     const asarPath = path.join(resourcesDir, 'app.asar');
-    const stagedPath = path.join(resourcesDir, 'app.asar.neko-staged');
+    const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
     if (!fs.existsSync(stagedPath)) {
-      buildPatchedAsar(resourcesDir, false);
+      const built = buildPatchedAsar(resourcesDir, false);
+      if (!built.ok) {
+        console.error('[agy-geminitan-hud] Failed to build candidate ASAR:', built.error);
+        process.exitCode = 1;
+        return;
+      }
     }
     const swap = trySwapStagedAsar(asarPath, stagedPath, args.includes('--kill'));
-    console.log('[gemini-neko-cockpit] Apply staged ASAR:', swap);
+    console.log('[agy-geminitan-hud] Apply staged ASAR:', swap);
     if (!swap.applied) process.exitCode = 1;
     else if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
     return;
@@ -428,26 +490,35 @@ async function main() {
 
   // Default install:
   const sidecarRes = installSidecarPlugin();
-  console.log('[gemini-neko-cockpit] Sidecar plugin installed:', sidecarRes.pluginDir);
-  console.log('  Sidecar pill: [反重力观察窗](sidecar://gemini-neko-cockpit/neko-cockpit/ui.html)');
+  console.log('[agy-geminitan-hud] Sidecar plugin installed:', sidecarRes.pluginDir);
+  console.log('  Frame counts (max 5/state):', JSON.stringify(sidecarRes.frameCounts));
+  console.log(`  Sidecar pill: [Gemini-tan 上下文观察窗](sidecar://${PLUGIN_ID}/${SIDECAR_ID}/ui.html)`);
 
   if (resourcesDir && !args.includes('--sidecar-only')) {
     const built = buildPatchedAsar(resourcesDir, false);
-    if (built.ok) {
-      const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, args.includes('--kill'));
-      if (swap.applied) {
-        console.log('[gemini-neko-cockpit] Window HUD & Context Observer ASAR bridge applied!');
-        if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
-      } else {
-        console.log('[gemini-neko-cockpit] Antigravity is running; ASAR bridge validated & staged at:');
-        console.log('  ', built.stagedPath);
-        console.log('  Close Antigravity and run `双击安装观察窗补丁.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate the Gemini catgirl widget & context observer.');
-      }
+    if (!built.ok) {
+      console.error('[agy-geminitan-hud] Failed to build patched ASAR:', built.error);
+      process.exitCode = 1;
+      return;
+    }
+    const allowKill = args.includes('--kill');
+    const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, allowKill);
+    if (swap.applied) {
+      console.log('[agy-geminitan-hud] Window HUD ASAR bridge applied!');
+      if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+    } else if (allowKill) {
+      console.error('[agy-geminitan-hud] Failed to apply ASAR bridge after stopping Antigravity:', swap.reason);
+      console.error('  Staged candidate retained at:', built.stagedPath);
+      process.exitCode = 1;
+    } else {
+      console.log('[agy-geminitan-hud] Antigravity is running; ASAR bridge validated & staged at:');
+      console.log('  ', built.stagedPath);
+      console.log('  Close Antigravity and run `install-hud.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate AGY Gemini-tan HUD.');
     }
   }
 }
 
 main().catch((err) => {
-  console.error('[gemini-neko-cockpit] Setup failed:', err);
+  console.error('[agy-geminitan-hud] Setup failed:', err);
   process.exit(1);
 });
