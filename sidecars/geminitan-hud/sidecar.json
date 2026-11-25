@@ -1,7 +1,7 @@
 {
   "command": "node",
   "args": [
-    "server.cjs"
+    "sidecar_entry.cjs"
   ],
   "restart_policy": "always",
   "display_name": "AGY Gemini-tan HUD",

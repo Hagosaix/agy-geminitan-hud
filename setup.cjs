@@ -108,6 +108,28 @@ function stripHudMarkers(text) {
   return String(text || '').replace(re, '').trimEnd();
 }
 
+function isNodeProcessPid(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync(
+        'tasklist.exe',
+        ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }
+      ).trim();
+      return /^"?node(\.exe)?"?,/i.test(out);
+    }
+    const out = execFileSync(
+      'ps',
+      ['-p', String(pid), '-o', 'comm='],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }
+    ).trim();
+    return /\bnode$/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
 function restartRunningSidecarServer() {
   const killedPids = new Set();
   const ptrCandidates = [
@@ -120,8 +142,12 @@ function restartRunningSidecarServer() {
       const info = JSON.parse(fs.readFileSync(fp, 'utf8'));
       const pid = Number(info && info.pid);
       if (pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
-        process.kill(pid, 'SIGTERM');
-        killedPids.add(pid);
+        if (isNodeProcessPid(pid)) {
+          process.kill(pid, 'SIGTERM');
+          killedPids.add(pid);
+        } else {
+          fs.rmSync(fp, { force: true });
+        }
       }
     } catch {}
   }
@@ -183,7 +209,7 @@ function installSidecarPlugin() {
     'utf8'
   );
 
-  for (const filename of ['server.cjs', 'ui.html']) {
+  for (const filename of ['sidecar_entry.cjs', 'server.cjs', 'ui.html']) {
     fs.copyFileSync(
       path.join(REPO_ROOT, 'sidecars', SIDECAR_ID, filename),
       path.join(SIDECAR_DEST_DIR, filename)
@@ -197,8 +223,6 @@ function installSidecarPlugin() {
 function buildPatchedAsar(resourcesDir, stripOnly = false) {
   const asarPath = path.join(resourcesDir, 'app.asar');
   const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
-  const hudBakPath = path.join(resourcesDir, 'app.asar.geminitan.bak');
-  const zhBakPath = path.join(resourcesDir, 'app.asar.bak');
 
   if (!fs.existsSync(asarPath)) {
     return { ok: false, error: `app.asar not found in ${resourcesDir}` };
@@ -211,9 +235,6 @@ function buildPatchedAsar(resourcesDir, stripOnly = false) {
   try {
     const sourceCopy = path.join(buildDir, 'source.asar');
     fs.copyFileSync(asarPath, sourceCopy);
-    if (!fs.existsSync(hudBakPath) && !fs.existsSync(zhBakPath)) {
-      fs.copyFileSync(asarPath, hudBakPath);
-    }
     const candidatePath = path.join(buildDir, 'candidate.asar');
 
     const modifierMap = new Map([
@@ -265,7 +286,10 @@ function sleepSync(ms) {
   if (ms <= 0) return;
   try {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  } catch {}
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {}
+  }
 }
 
 function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
@@ -276,33 +300,39 @@ function trySwapStagedAsar(asarPath, stagedPath, allowKill) {
     sleepSync(200);
   }
   const tmpPrev = `${asarPath}.prev.${Date.now()}`;
-  const maxAttempts = didKill ? 6 : 1;
+  const maxAttempts = allowKill ? 20 : 1;
+  const retryDelayMs = 150;
   let lastErr = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      // On Windows, if Antigravity.exe is running, app.asar is locked and rename/copy will throw EBUSY/EPERM.
-      const fd = fs.openSync(asarPath, 'r+');
-      fs.closeSync(fd);
-      fs.copyFileSync(asarPath, tmpPrev);
-      fs.copyFileSync(stagedPath, asarPath);
-      fs.rmSync(stagedPath, { force: true });
-      fs.rmSync(tmpPrev, { force: true });
-      return { applied: true };
-    } catch (err) {
-      lastErr = err;
+  try {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        if (fs.existsSync(tmpPrev)) {
-          fs.copyFileSync(tmpPrev, asarPath);
-          fs.rmSync(tmpPrev, { force: true });
+        // On Windows, if Antigravity.exe or a teardown child/AV scanner holds app.asar, open/copy throws EBUSY/EPERM.
+        const fd = fs.openSync(asarPath, 'r+');
+        fs.closeSync(fd);
+        fs.copyFileSync(asarPath, tmpPrev);
+        fs.copyFileSync(stagedPath, asarPath);
+        fs.rmSync(stagedPath, { force: true });
+        return { applied: true };
+      } catch (err) {
+        lastErr = err;
+        try {
+          if (fs.existsSync(tmpPrev)) {
+            fs.copyFileSync(tmpPrev, asarPath);
+            fs.rmSync(tmpPrev, { force: true });
+          }
+        } catch {}
+        const retryable = err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
+        if (attempt < maxAttempts && retryable) {
+          sleepSync(retryDelayMs);
+          continue;
         }
-      } catch {}
-      const retryable = err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES');
-      if (attempt < maxAttempts && retryable) {
-        sleepSync(200);
-        continue;
+        break;
       }
-      break;
     }
+  } finally {
+    try {
+      if (fs.existsSync(tmpPrev)) fs.rmSync(tmpPrev, { force: true });
+    } catch {}
   }
   return { applied: false, reason: (lastErr && (lastErr.code || lastErr.message)) || 'Swap failed', locked: true };
 }
@@ -341,6 +371,7 @@ function checkStatus(resourcesDir) {
   const pluginOk = fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json'));
   const sidecarOk =
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar.json')) &&
+    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar_entry.cjs')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'ui.html'));
   const frameCounts = {};
@@ -390,6 +421,7 @@ async function runDoctor(args, resourcesDir) {
       title: 'AGY Gemini-tan HUD Plugin & Widget Assets Sync',
       status:
         fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json')) &&
+        fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar_entry.cjs')) &&
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
         framesValid &&
@@ -463,6 +495,9 @@ async function main() {
         process.exitCode = 1;
         return;
       }
+      try {
+        fs.rmSync(path.join(resourcesDir, 'app.asar.geminitan.bak'), { force: true });
+      } catch {}
       if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
     }
     console.log('[agy-geminitan-hud] Uninstalled cleanly.');
@@ -505,6 +540,9 @@ async function main() {
     const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, allowKill);
     if (swap.applied) {
       console.log('[agy-geminitan-hud] Window HUD ASAR bridge applied!');
+      try {
+        fs.rmSync(path.join(resourcesDir, 'app.asar.geminitan.bak'), { force: true });
+      } catch {}
       if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
     } else if (allowKill) {
       console.error('[agy-geminitan-hud] Failed to apply ASAR bridge after stopping Antigravity:', swap.reason);

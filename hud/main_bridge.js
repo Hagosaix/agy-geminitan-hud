@@ -304,11 +304,13 @@
       return null;
     }
 
-    function httpJsonRequest({ host = '127.0.0.1', port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500 }) {
+    const MAX_HTTP_RESPONSE_BYTES = 5 * 1024 * 1024;
+
+    function httpJsonRequest({ port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500 }) {
       return new Promise((resolve) => {
         const mod = useHttps ? https : http;
         const opts = {
-          hostname: host,
+          hostname: '127.0.0.1',
           port: Number(port),
           path: reqPath,
           method,
@@ -318,8 +320,21 @@
         };
         const req = mod.request(opts, (res) => {
           const chunks = [];
-          res.on('data', (c) => chunks.push(c));
+          let totalBytes = 0;
+          let aborted = false;
+          res.on('data', (c) => {
+            if (aborted) return;
+            totalBytes += c.length;
+            if (totalBytes > MAX_HTTP_RESPONSE_BYTES) {
+              aborted = true;
+              req.destroy();
+              resolve({ ok: false, status: 0, error: 'Response too large' });
+              return;
+            }
+            chunks.push(c);
+          });
           res.on('end', () => {
+            if (aborted) return;
             const raw = Buffer.concat(chunks).toString('utf8').trim();
             if (res.statusCode < 200 || res.statusCode >= 300) {
               resolve({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
@@ -450,6 +465,68 @@
       return hasPerm ? { kind: 'permission', delayMs: maxDelayMs } : { kind: '', delayMs: 0 };
     }
 
+    const fallbackTranscriptCache = new Map();
+    const MAX_FALLBACK_TRANSCRIPT_CACHE = 32;
+
+    function createTranscriptAccum() {
+      return {
+        offsetBytes: 0,
+        fileSize: 0,
+        mtimeMs: 0,
+        rounds: 0,
+        steps: 0,
+        inputTokens: 0,
+        cacheReadTokens: 0,
+        outputTokens: 0,
+        contextTokens: 0,
+        compactions: 0,
+        lastStepType: '',
+        lastStepStatus: '',
+        lastToolCalls: [],
+        lastStepMs: 0,
+        lastPlannerCreatedMs: 0,
+        lastOut: 0
+      };
+    }
+
+    function applyTranscriptChunk(acc, rawChunk) {
+      const lines = rawChunk.split('\n');
+      for (const ln of lines) {
+        const s = ln.trim();
+        if (!s) continue;
+        try {
+          const obj = JSON.parse(s);
+          if (typeof obj.step_index === 'number' && obj.step_index + 1 > acc.steps) {
+            acc.steps = obj.step_index + 1;
+          }
+          const t = obj.type || '';
+          acc.lastStepType = t;
+          acc.lastStepStatus = obj.status || '';
+          acc.lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
+          if (obj.created_at) {
+            const ms = Date.parse(obj.created_at);
+            if (ms > 0) acc.lastStepMs = ms;
+          }
+          if (t === 'USER_INPUT') acc.rounds += 1;
+          else if (t === 'CHECKPOINT') acc.compactions += 1;
+          else if (t === 'PLANNER_RESPONSE') {
+            const i = Number(obj.input_tokens) || 0;
+            const c = Number(obj.cache_read_tokens) || 0;
+            const o = Number(obj.output_tokens) || 0;
+            acc.inputTokens += i;
+            acc.cacheReadTokens += c;
+            acc.outputTokens += o;
+            if (i + c > 0) acc.contextTokens = i + c;
+            if (obj.created_at) {
+              const ms = Date.parse(obj.created_at);
+              if (ms > 0) acc.lastPlannerCreatedMs = ms;
+            }
+            if (o > 0) acc.lastOut = o;
+          }
+        } catch {}
+      }
+    }
+
     function parseFallbackTranscript(convId) {
       const out = {
         id: convId,
@@ -470,63 +547,70 @@
         const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
         if (!fs.existsSync(tp)) return out;
         const st = fs.statSync(tp);
-        const raw = fs.readFileSync(tp, 'utf8');
-        const lines = raw.split('\n');
-        let lastStepType = '';
-        let lastStepStatus = '';
-        let lastToolCalls = [];
-        let lastStepMs = 0;
-        let lastPlannerCreatedMs = 0;
-        let lastOut = 0;
-        for (const ln of lines) {
-          const s = ln.trim();
-          if (!s) continue;
-          try {
-            const obj = JSON.parse(s);
-            if (typeof obj.step_index === 'number' && obj.step_index + 1 > out.steps) {
-              out.steps = obj.step_index + 1;
-            }
-            const t = obj.type || '';
-            lastStepType = t;
-            lastStepStatus = obj.status || '';
-            lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
-            if (obj.created_at) {
-              const ms = Date.parse(obj.created_at);
-              if (ms > 0) lastStepMs = ms;
-            }
-            if (t === 'USER_INPUT') out.rounds += 1;
-            else if (t === 'CHECKPOINT') out.compactions += 1;
-            else if (t === 'PLANNER_RESPONSE') {
-              const i = Number(obj.input_tokens) || 0;
-              const c = Number(obj.cache_read_tokens) || 0;
-              const o = Number(obj.output_tokens) || 0;
-              out.inputTokens += i;
-              out.cacheReadTokens += c;
-              out.outputTokens += o;
-              if (i + c > 0) out.contextTokens = i + c;
-              if (obj.created_at) {
-                const ms = Date.parse(obj.created_at);
-                if (ms > 0) lastPlannerCreatedMs = ms;
-              }
-              if (o > 0) lastOut = o;
-            }
-          } catch {}
+        let acc = fallbackTranscriptCache.get(convId);
+        if (!acc || st.size < acc.offsetBytes) {
+          acc = createTranscriptAccum();
         }
+        if (st.size > acc.offsetBytes || st.mtimeMs !== acc.mtimeMs) {
+          const toRead = st.size - acc.offsetBytes;
+          if (toRead > 0) {
+            const fd = fs.openSync(tp, 'r');
+            try {
+              const buf = Buffer.allocUnsafe(toRead);
+              const bytesRead = fs.readSync(fd, buf, 0, toRead, acc.offsetBytes);
+              if (bytesRead > 0) {
+                const slice = buf.subarray(0, bytesRead);
+                const lastNl = slice.lastIndexOf(0x0a);
+                if (lastNl !== -1) {
+                  applyTranscriptChunk(acc, slice.subarray(0, lastNl + 1).toString('utf8'));
+                  acc.offsetBytes += lastNl + 1;
+                } else if (acc.offsetBytes === 0 && bytesRead < 2 * 1024 * 1024) {
+                  const fullTxt = slice.toString('utf8').trim();
+                  if (fullTxt.startsWith('{') && fullTxt.endsWith('}')) {
+                    applyTranscriptChunk(acc, fullTxt);
+                    acc.offsetBytes += bytesRead;
+                  }
+                }
+              }
+            } finally {
+              try { fs.closeSync(fd); } catch {}
+            }
+          }
+          acc.fileSize = st.size;
+          acc.mtimeMs = st.mtimeMs;
+          if (fallbackTranscriptCache.has(convId)) fallbackTranscriptCache.delete(convId);
+          else if (fallbackTranscriptCache.size >= MAX_FALLBACK_TRANSCRIPT_CACHE) {
+            const oldest = fallbackTranscriptCache.keys().next().value;
+            if (oldest !== undefined) fallbackTranscriptCache.delete(oldest);
+          }
+          fallbackTranscriptCache.set(convId, acc);
+        }
+
+        out.rounds = acc.rounds;
+        out.steps = acc.steps;
+        out.inputTokens = acc.inputTokens;
+        out.cacheReadTokens = acc.cacheReadTokens;
+        out.outputTokens = acc.outputTokens;
+        out.contextTokens = acc.contextTokens;
+        out.compactions = acc.compactions;
         out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
         const denom = out.inputTokens + out.cacheReadTokens;
         out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
         if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-        if (lastOut > 0 && lastPlannerCreatedMs > 0) {
-          const dt = Math.max(0.5, (st.mtimeMs - lastPlannerCreatedMs) / 1000);
-          if (dt <= 120) out.tokPerSec = Math.round((lastOut / dt) * 10) / 10;
+        if (acc.lastOut > 0 && acc.lastPlannerCreatedMs > 0) {
+          const dt = Math.max(0.5, (st.mtimeMs - acc.lastPlannerCreatedMs) / 1000);
+          if (dt <= 120) {
+            const spd = Math.round((acc.lastOut / dt) * 10) / 10;
+            if (spd <= 1500) out.tokPerSec = spd;
+          }
         }
-        const lastHasTools = lastToolCalls.length > 0;
+        const lastHasTools = acc.lastToolCalls.length > 0;
         const nowMs = Date.now();
-        const lastActMs = Math.max(st.mtimeMs || 0, lastStepMs || 0);
+        const lastActMs = Math.max(st.mtimeMs || 0, acc.lastStepMs || 0);
         out.lastActMs = lastActMs;
         out.pendingWaitKind = '';
-        if (lastStepStatus !== 'CANCELED' && lastStepType === 'PLANNER_RESPONSE' && lastHasTools && lastActMs > 0) {
-          const waitInfo = classifyFallbackToolCallsWait(lastToolCalls);
+        if (acc.lastStepStatus !== 'CANCELED' && acc.lastStepType === 'PLANNER_RESPONSE' && lastHasTools && lastActMs > 0) {
+          const waitInfo = classifyFallbackToolCallsWait(acc.lastToolCalls);
           out.pendingWaitKind = waitInfo.kind || '';
           const elapsed = nowMs - lastActMs;
           if (waitInfo.kind && elapsed >= waitInfo.delayMs && elapsed <= 12 * 60 * 60 * 1000) {
@@ -535,31 +619,98 @@
         }
         out.isThinking =
           !out.waitState &&
-          lastStepStatus !== 'CANCELED' &&
+          acc.lastStepStatus !== 'CANCELED' &&
           lastActMs > 0 &&
           nowMs - lastActMs <= 180000 &&
-          (lastStepStatus === 'RUNNING' ||
-            lastStepType === 'USER_INPUT' ||
-            lastStepType === 'GENERIC' ||
-            lastStepType === 'SYSTEM_MESSAGE' ||
-            (lastStepType === 'PLANNER_RESPONSE' && lastHasTools));
+          (acc.lastStepStatus === 'RUNNING' ||
+            acc.lastStepType === 'USER_INPUT' ||
+            acc.lastStepType === 'GENERIC' ||
+            acc.lastStepType === 'SYSTEM_MESSAGE' ||
+            (acc.lastStepType === 'PLANNER_RESPONSE' && lastHasTools));
       } catch {}
       return out;
     }
 
     let fallbackQuotaCache = { data: null, fetchedAt: 0 };
     let fallbackPlanCache = { data: null, fetchedAt: 0 };
+    let fallbackModelMapCache = { map: new Map(), fetchedAt: 0 };
+    let cachedLsSummaries = { summaries: null, fetchedAt: 0 };
     const fallbackMetaCache = new Map();
     const MAX_FALLBACK_META_CACHE = 64;
+
+    function classifyWaitingStep(ws) {
+      const stepObj = (ws && ws.step && typeof ws.step === 'object') ? ws.step : {};
+      if (stepObj.case === 'askQuestion' || stepObj.askQuestion) return 'question';
+      if (stepObj.case === 'runCommand' || stepObj.runCommand) return 'permission';
+      if (stepObj.case === 'openBrowserUrl' || stepObj.openBrowserUrl) return 'permission';
+      const ri =
+        stepObj.requestedInteraction ||
+        (stepObj.value && stepObj.value.requestedInteraction) ||
+        (ws && ws.requestedInteraction);
+      const inter = (ri && ri.interaction) || ri;
+      if (inter && (inter.case === 'permission' || inter.permission)) return 'permission';
+      return 'review';
+    }
+
+    function extractTrajectoryWaitKind(traj) {
+      if (!traj || typeof traj !== 'object') return '';
+      if (traj.killed || traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED') {
+        return '';
+      }
+      if (!Array.isArray(traj.waitingSteps) || traj.waitingSteps.length === 0) return '';
+      const st = String(traj.status || '');
+      if (
+        st === 'CASCADE_RUN_STATUS_RUNNING' ||
+        st === 'CASCADE_RUN_STATUS_BUSY' ||
+        st === 'CASCADE_RUN_STATUS_IDLE' ||
+        Boolean(traj.hasActiveChildren)
+      ) {
+        return classifyWaitingStep(traj.waitingSteps[0]);
+      }
+      return '';
+    }
+
+    async function fetchLsTrajectorySummaries(forceRefresh = false) {
+      const now = Date.now();
+      if (!forceRefresh && cachedLsSummaries.summaries && now - cachedLsSummaries.fetchedAt < 1200) {
+        return cachedLsSummaries.summaries;
+      }
+      const trajRes = await callLsFallback('GetAllCascadeTrajectories', { excludeSubtrajectories: true });
+      if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
+        cachedLsSummaries = { summaries: trajRes.trajectorySummaries, fetchedAt: now };
+        return cachedLsSummaries.summaries;
+      }
+      return cachedLsSummaries.summaries || {};
+    }
+
+    async function getFallbackModelLabelMap(forceRefresh = false) {
+      const now = Date.now();
+      if (!forceRefresh && fallbackModelMapCache.map.size > 0 && now - fallbackModelMapCache.fetchedAt < 300000) {
+        return fallbackModelMapCache.map;
+      }
+      try {
+        const mcRes = await callLsFallback('GetCascadeModelConfigData', {});
+        const configs = mcRes && Array.isArray(mcRes.clientModelConfigs) ? mcRes.clientModelConfigs : [];
+        if (configs.length > 0) {
+          const nextMap = new Map();
+          for (const cfg of configs) {
+            if (!cfg || !cfg.label) continue;
+            const label = String(cfg.label).trim();
+            const mId = cfg.modelOrAlias && (cfg.modelOrAlias.model || cfg.modelOrAlias.alias);
+            if (mId) nextMap.set(String(mId).trim(), label);
+            const slug = label.toLowerCase().replace(/\s*\([^)]*\)\s*/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            if (slug && !nextMap.has(slug)) nextMap.set(slug, label);
+          }
+          fallbackModelMapCache = { map: nextMap, fetchedAt: now };
+        }
+      } catch {}
+      return fallbackModelMapCache.map;
+    }
 
     async function getFallbackSummary(reqConvId, forceRefresh) {
       const now = Date.now();
       const convId = (reqConvId && UUID_RE.test(String(reqConvId).trim())) ? String(reqConvId).trim().toLowerCase() : '';
-      let summaries = {};
-      if (convId) {
-        const trajRes = await callLsFallback('GetAllCascadeTrajectories', { excludeSubtrajectories: true });
-        summaries = trajRes && trajRes.trajectorySummaries ? trajRes.trajectorySummaries : {};
-      }
+      const summaries = convId ? (await fetchLsTrajectorySummaries(Boolean(forceRefresh))) : {};
 
       if (forceRefresh || now - fallbackQuotaCache.fetchedAt > 20000 || !fallbackQuotaCache.data) {
         const qRes = await callLsFallback('RetrieveUserQuotaSummary', { metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' } });
@@ -612,23 +763,19 @@
         const traj = summaries[convId] || null;
         if (traj) {
           if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
-          if (traj.status === 'CASCADE_RUN_STATUS_RUNNING' && !parsed.waitState) {
+          const lsWaitKind = extractTrajectoryWaitKind(traj);
+          if (lsWaitKind) {
+            parsed.waitState = lsWaitKind;
+            parsed.isThinking = false;
+          } else if ((traj.status === 'CASCADE_RUN_STATUS_RUNNING' || traj.status === 'CASCADE_RUN_STATUS_BUSY') && !parsed.waitState) {
             parsed.isThinking = true;
           } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE') {
-            const hasWaitingSteps = Array.isArray(traj.waitingSteps) && traj.waitingSteps.length > 0;
-            if (hasWaitingSteps) {
+            const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 1500;
+            if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
               parsed.isThinking = false;
-              if (!parsed.waitState) {
-                parsed.waitState = parsed.pendingWaitKind || 'permission';
-              }
-            } else {
-              const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 1500;
-              if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
-                parsed.isThinking = false;
-                parsed.waitState = '';
-              }
+              parsed.waitState = '';
             }
-          } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING') {
+          } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING' || traj.killed) {
             parsed.isThinking = false;
             parsed.waitState = '';
           }
@@ -636,22 +783,31 @@
         const gmCached = fallbackMetaCache.get(convId);
         let gm = gmCached && (now - gmCached.ts < 3000) && gmCached.steps === parsed.steps ? gmCached.data : null;
         if (!gm) {
-          const gmRes = await callLsFallback('GetCascadeTrajectoryGeneratorMetadata', {
-            cascadeId: convId,
-            generatorMetadataOffset: 0,
-            includeMessages: false
-          });
+          const [gmRes, modelMap] = await Promise.all([
+            callLsFallback('GetCascadeTrajectoryGeneratorMetadata', {
+              cascadeId: convId,
+              generatorMetadataOffset: 0,
+              includeMessages: false
+            }),
+            getFallbackModelLabelMap(Boolean(forceRefresh))
+          ]);
           const list = gmRes && Array.isArray(gmRes.generatorMetadata) ? gmRes.generatorMetadata : [];
           let maxContextTokens = 0;
           let estimatedTokensUsed = 0;
           let modelLabel = '';
           let ttftMs = 0;
           let tokPerSec = 0;
+          let fallbackSpd = 0;
           let tokenBreakdown = null;
           for (let i = list.length - 1; i >= 0; i--) {
-            const cm = list[i] && list[i].chatModel;
+            const item = list[i];
+            const cm = item && item.chatModel;
             if (!cm) continue;
-            if (!modelLabel && cm.responseModel) modelLabel = cm.responseModel;
+            if (!modelLabel) {
+              const mEnum = (item.plannerConfig && item.plannerConfig.requestedModel && (item.plannerConfig.requestedModel.model || item.plannerConfig.requestedModel.alias)) || cm.model || '';
+              const rawLbl = cm.modelDisplayName || (item.plannerConfig && item.plannerConfig.modelName) || cm.responseModel || '';
+              modelLabel = (mEnum && modelMap.get(String(mEnum))) || (rawLbl && modelMap.get(String(rawLbl).toLowerCase())) || rawLbl || mEnum || '';
+            }
             const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
             if (cwm) {
               if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) maxContextTokens = Number(cwm.maxContextTokens);
@@ -672,10 +828,17 @@
             }
             const sm = parseDurationMs(cm.streamingDuration);
             const ot = Number(cm.usage && (cm.usage.responseOutputTokens || cm.usage.outputTokens)) || 0;
-            if (!tokPerSec && sm >= 80 && ot > 0) tokPerSec = Math.round((ot / (sm / 1000)) * 10) / 10;
+            if (sm > 0 && ot > 0) {
+              const spd = Math.round((ot / (sm / 1000)) * 10) / 10;
+              if (spd <= 1500) {
+                if (!tokPerSec && sm >= 450) tokPerSec = spd;
+                else if (!fallbackSpd && sm >= 150) fallbackSpd = spd;
+              }
+            }
             if (!ttftMs) ttftMs = parseDurationMs(cm.timeToFirstToken);
-            if (maxContextTokens > 0 && tokPerSec > 0) break;
+            if (maxContextTokens > 0 && tokPerSec > 0 && modelLabel) break;
           }
+          if (!tokPerSec && fallbackSpd) tokPerSec = fallbackSpd;
           gm = { maxContextTokens, estimatedTokensUsed, modelLabel, ttftMs, tokPerSec, tokenBreakdown };
           if (fallbackMetaCache.has(convId)) fallbackMetaCache.delete(convId);
           else if (fallbackMetaCache.size >= MAX_FALLBACK_META_CACHE) {
@@ -740,7 +903,9 @@
     });
 
     ipcMain.handle('geminitan-hud:save-prefs', async (_event, patch) => {
-      return savePrefs(patch);
+      const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
+      delete safePatch.customAudioPath;
+      return savePrefs(safePatch);
     });
 
     ipcMain.handle('geminitan-hud:pick-audio', async (event) => {
@@ -782,7 +947,7 @@
     });
 
     ipcMain.handle('geminitan-hud:get-state', async (_event, convId, forceRefresh) => {
-      const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
+      const normalizedConvId = (typeof convId === 'string' && UUID_RE.test(convId.trim())) ? convId.trim().toLowerCase() : '';
       const info = findSidecarServerInfo();
       if (info && info.port) {
         const qs = new URLSearchParams();
@@ -790,10 +955,8 @@
         qs.set('strict', '1');
         if (forceRefresh) qs.set('refresh', '1');
         if (info.token) qs.set('token', info.token);
-        const host = info.host || '127.0.0.1';
         const headers = info.token ? { 'X-Sidecar-Token': info.token } : {};
         const summaryPromise = httpJsonRequest({
-          host,
           port: info.port,
           path: `/api/hud-summary?${qs.toString()}`,
           headers,
@@ -805,19 +968,33 @@
           qQs.set('refresh', '1');
           if (info.token) qQs.set('token', info.token);
           quotaPromise = httpJsonRequest({
-            host,
             port: info.port,
             path: `/api/quota?${qQs.toString()}`,
             headers,
             timeoutMs: 2200
           });
         }
-        const [res, qRes] = await Promise.all([summaryPromise, quotaPromise]);
+        const lsSummariesPromise = normalizedConvId
+          ? fetchLsTrajectorySummaries(Boolean(forceRefresh))
+          : Promise.resolve(null);
+        const [res, qRes, lsSummaries] = await Promise.all([summaryPromise, quotaPromise, lsSummariesPromise]);
         if (res.ok && res.data) {
           if (qRes && qRes.ok && qRes.data && qRes.data.quota) {
             res.data.quota = qRes.data.quota;
           }
-          if (!normalizedConvId) res.data.conv = null;
+          if (!normalizedConvId) {
+            res.data.conv = null;
+          } else if (res.data.conv) {
+            const traj = lsSummaries && lsSummaries[normalizedConvId];
+            const lsWaitKind = extractTrajectoryWaitKind(traj);
+            if (lsWaitKind) {
+              res.data.conv.waitState = lsWaitKind;
+              res.data.conv.isThinking = false;
+            }
+            if (typeof res.data.conv.tokPerSec === 'number' && res.data.conv.tokPerSec > 1500) {
+              res.data.conv.tokPerSec = 0;
+            }
+          }
           return res.data;
         }
       }
@@ -854,7 +1031,6 @@
         const qs = new URLSearchParams({ id: normalizedConvId });
         if (info.token) qs.set('token', info.token);
         const res = await httpJsonRequest({
-          host: info.host || '127.0.0.1',
           port: info.port,
           path: `/api/context-breakdown?${qs.toString()}`,
           headers: info.token ? { 'X-Sidecar-Token': info.token } : {},
@@ -891,7 +1067,6 @@
       if (info && info.port) {
         const qs = info.token ? `?token=${encodeURIComponent(info.token)}` : '';
         const res = await httpJsonRequest({
-          host: info.host || '127.0.0.1',
           port: info.port,
           path: `/api/status${qs}`,
           headers: info.token ? { 'X-Sidecar-Token': info.token } : {},

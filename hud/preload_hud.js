@@ -157,6 +157,29 @@
   box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
+#${IDS.petRoot},
+#${IDS.petRoot}:focus,
+#${IDS.petRoot}:focus-visible,
+#${IDS.petRoot}:focus-within,
+#${IDS.petRoot} *,
+#${IDS.petRoot} *:focus,
+#${IDS.petRoot} *:focus-visible,
+#${IDS.petRoot} *:focus-within {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-style: none !important;
+  outline-color: transparent !important;
+  -webkit-focus-ring-color: transparent !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+#${IDS.petRoot} .agt-stage,
+#${IDS.petRoot} .agt-avatar-btn,
+#${IDS.petRoot} .agt-avatar-btn:focus,
+#${IDS.petRoot} .agt-avatar-btn:focus-visible,
+#${IDS.petRoot} .agt-frame {
+  border: 0 !important;
+  box-shadow: none !important;
+}
 #${IDS.petRoot} .agt-stage {
   position: relative;
   pointer-events: auto;
@@ -907,7 +930,9 @@
       turnSummary: null,
       curPose: 'idle',
       curFrameSrc: '',
-      rotateTimer: null
+      rotateTimer: null,
+      patSaveTimer: null,
+      waitClearGraceUntil: 0
     };
 
     // ---- Web Audio Engine (Pre-decoded IPC buffers + IME guard + Idle Suspend) ----
@@ -1148,6 +1173,7 @@
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
       hud.turnBaseline = null;
+      hud.waitClearGraceUntil = 0;
       exitDoneState();
       updateStatsBar();
       updatePetWidget();
@@ -1349,10 +1375,79 @@
       setPetLeftTop(pos.left, pos.top);
     }
 
+    const VALID_WAIT_KINDS = new Set(['question', 'permission', 'command', 'browser', 'review']);
+
+    function detectDomWaitKind() {
+      if (findVisibleEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]')) {
+        return 'question';
+      }
+      if (
+        findVisibleEl(
+          '[data-testid="inline-permission-card"], [data-testid="subagent-approve"], ' +
+          '[data-testid="webview-prompt-card"], [data-testid="declared-permissions-modal"], ' +
+          '[data-testid="computer-permissions-card"], [data-testid="external-link-confirm-modal"], ' +
+          '[data-testid="toast-permission"]'
+        )
+      ) {
+        return 'permission';
+      }
+      if (findVisibleEl('[data-testid="interaction-takeover-card"]')) {
+        return 'review';
+      }
+      const inlineCards = queryVisibleAll('[data-testid="inline-card"]');
+      for (const card of inlineCards) {
+        if (findVisibleEl('[data-testid="inline-card-submit"], [data-testid="inline-card-next"]', card)) {
+          return 'review';
+        }
+      }
+      const reviewContainers = queryVisibleAll('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]');
+      for (const box of reviewContainers) {
+        const btns = queryVisibleAll('button', box);
+        for (const btn of btns) {
+          const txt = String(btn.textContent || '').trim();
+          if (/^(Proceed|Approve|Allow|继续|批准|允许|确认)(\s*•.*)?$/i.test(txt)) {
+            return 'review';
+          }
+        }
+      }
+      return '';
+    }
+
+    function isConfirmControlTarget(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      if (target.closest(
+        '[data-testid="inline-permission-allow"], [data-testid="inline-permission-deny"], ' +
+        '[data-testid="inline-card-submit"], [data-testid="inline-card-skip"], ' +
+        '[data-testid="subagent-approve"], [data-testid="subagent-deny"], ' +
+        '[data-testid="interaction-continue-button"], [data-testid="interaction-skip-button"], ' +
+        '[data-testid="ask-question-option"], [data-testid="ask-question-dismiss-button"], ' +
+        '[data-testid="webview-prompt-ok"], [data-testid="webview-prompt-cancel"], ' +
+        '[data-testid="declared-permissions-confirm"], [data-testid="computer-permissions-continue"], ' +
+        '[data-testid="external-link-confirm-open"], [data-testid="external-link-confirm-cancel"]'
+      )) {
+        return true;
+      }
+      const btn = target.closest('button');
+      if (btn && typeof btn.closest === 'function' && btn.closest('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]')) {
+        const txt = String(btn.textContent || '').trim();
+        if (/^(Proceed|Approve|Allow|Reject|Deny|Skip|继续|批准|允许|拒绝|跳过|确认)(\s*•.*)?$/i.test(txt)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     function getWaitKindNow() {
+      const now = Date.now();
+      const inGrace = now < hud.waitClearGraceUntil;
+      if (!inGrace) {
+        const domKind = detectDomWaitKind();
+        if (domKind) return domKind;
+      }
+      if (inGrace) return '';
       const conv = hud.state && hud.state.conv;
       const w = conv && conv.waitState;
-      return (w === 'question' || w === 'permission') ? w : '';
+      return (typeof w === 'string' && VALID_WAIT_KINDS.has(w)) ? w : '';
     }
 
     function isWaitingNow() {
@@ -1825,6 +1920,21 @@
       }
     }
 
+    function flushPendingPatSave() {
+      if (!hud.patSaveTimer) return;
+      clearTimeout(hud.patSaveTimer);
+      hud.patSaveTimer = null;
+      ipcRenderer.invoke('geminitan-hud:save-prefs', { patCount: hud.prefs.patCount || 0 }).catch(() => {});
+    }
+
+    function schedulePatSave() {
+      if (hud.patSaveTimer) clearTimeout(hud.patSaveTimer);
+      hud.patSaveTimer = setTimeout(() => {
+        hud.patSaveTimer = null;
+        ipcRenderer.invoke('geminitan-hud:save-prefs', { patCount: hud.prefs.patCount || 0 }).catch(() => {});
+      }, 1500);
+    }
+
     function spawnParticles(clientX, clientY, isCombo) {
       if (!document.body) return;
       const glyphs = isCombo ? ['✦', '♥', '✨', '♪', '★'] : ['><', '✦', '♥'];
@@ -1881,7 +1991,7 @@
 
       const nextPat = (hud.prefs.patCount || 0) + 1;
       hud.prefs.patCount = nextPat;
-      ipcRenderer.invoke('geminitan-hud:save-prefs', { patCount: nextPat }).catch(() => {});
+      schedulePatSave();
 
       const root = document.getElementById(IDS.petRoot);
       const rect = root ? root.getBoundingClientRect() : null;
@@ -1952,7 +2062,12 @@
       const poseMap = {
         think_light: { cls: 'is-eat', txt: '思考中(浅)…' },
         think_deep: { cls: 'is-eat', txt: '深度思考中…' },
-        ask: { cls: 'is-ask', txt: waitKind === 'permission' ? '等待权限审批…' : '等待你的回复…' },
+        ask: {
+          cls: 'is-ask',
+          txt: (waitKind === 'permission' || waitKind === 'command' || waitKind === 'browser')
+            ? '等待权限审批…'
+            : (waitKind === 'review' ? '等待审查确认…' : '等待你的回复…')
+        },
         poke: { cls: 'is-xd', txt: '被戳啦 ><' },
         easter: { cls: 'is-grin', txt: '三连彩蛋 ✦' },
         done_light: { cls: 'is-grin', txt: '对话完成(浅)' },
@@ -2250,13 +2365,13 @@
 
           <div class="agt-panel"></div>
 
-          <button type="button" class="agt-avatar-btn" aria-label="Gemini-tan 挂件" title="">
+          <div class="agt-avatar-btn" role="button" aria-label="Gemini-tan 挂件" title="">
             <div class="agt-avatar-flip">
               <div class="agt-avatar-anim">
                 ${framesHtml}
               </div>
             </div>
-          </button>
+          </div>
         </div>
       `;
 
@@ -2289,8 +2404,13 @@
       // Pointer drag + quarter-edge snap (flush 0px!) + Q-elastic press/poke
       let drag = null;
 
+      avatarBtn.addEventListener('focus', () => {
+        try { avatarBtn.blur(); } catch {}
+      });
+
       avatarBtn.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
         e.stopPropagation();
         const r = root.getBoundingClientRect();
         drag = {
@@ -2901,6 +3021,7 @@
 
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) {
+            flushPendingPatSave();
             suspendAudioNow();
             clearPoseRotationTimer();
           } else {
@@ -2908,6 +3029,7 @@
             refreshTelemetry(false);
           }
         });
+        window.addEventListener('beforeunload', flushPendingPatSave);
 
         let rafScheduled = false;
         const obs = new MutationObserver(() => {
@@ -2959,6 +3081,12 @@
           }
           if ((petRoot && petRoot.contains(e.target)) || (modalEl && modalEl.contains(e.target))) {
             return;
+          }
+          if (isWaitingNow() && isConfirmControlTarget(e.target)) {
+            hud.waitClearGraceUntil = Date.now() + 2200;
+            syncThinkingTransition();
+            updatePetPoseDom();
+            setTimeout(() => refreshTelemetry(true), 350);
           }
           if (e.target && typeof e.target.closest === 'function') {
             if (e.target.closest('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], a[href="/"], a[href^="/c/"], button')) {
