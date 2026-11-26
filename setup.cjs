@@ -164,7 +164,7 @@ function installSidecarPlugin() {
     fs.copyFileSync(path.join(REPO_ROOT, 'README.md'), path.join(PLUGIN_DEST_DIR, 'README.md'));
   }
 
-  for (const f of ['logo.png']) {
+  for (const f of ['logo.png', 'quota_dialogues.json', 'thinking_dialogues.json']) {
     const src = path.join(REPO_ROOT, 'assets', f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ASSETS_DEST_DIR, f));
   }
@@ -383,6 +383,8 @@ function checkStatus(resourcesDir) {
   }
   const assetsOk =
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json')) &&
+    fs.existsSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json')) &&
     allFrameDirsExist &&
     frameCounts.idle > 0 &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_press.wav')) &&
@@ -424,6 +426,8 @@ async function runDoctor(args, resourcesDir) {
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar_entry.cjs')) &&
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json')) &&
+        fs.existsSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json')) &&
         framesValid &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'))
           ? 'pass'

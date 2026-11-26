@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.7.1+1126';
+    const FALLBACK_PLUGIN_VERSION = '0.8.0-rc.1+1127';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
@@ -45,14 +45,16 @@
       size: 112,
       bubbleScale: 1,
       opacity: 1,
-      idleRotateSec: 10,
-      thinkRotateSec: 4,
+      idleRotateSec: 30,
+      thinkRotateSec: 5,
       soundEnabled: true,
       soundSet: 'boing',
       volume: 0.78,
       customAudioPath: '',
       completionSound: false,
       turnCostBubble: true,
+      thinkingBubble: true,
+      thinkingBubbleAutoPop: true,
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0
     };
@@ -132,6 +134,8 @@
         customAudioPath: typeof src.customAudioPath === 'string' ? src.customAudioPath.trim() : '',
         completionSound: Boolean(src.completionSound),
         turnCostBubble: src.turnCostBubble !== false,
+        thinkingBubble: src.thinkingBubble !== false,
+        thinkingBubbleAutoPop: src.thinkingBubbleAutoPop !== false,
         anchor: normalizeAnchor(src.anchor, rawVer),
         patCount: Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0
       };
@@ -206,9 +210,9 @@
       }
     }
 
-    let cachedStaticAssets = { sig: '', frames: null, sounds: null };
+    let cachedStaticAssets = { sig: '', frames: null, sounds: null, quotaDialogues: null, thinkingDialogues: null };
 
-    function computeStaticAssetsSig(framesRoot, soundsRoot) {
+    function computeStaticAssetsSig(framesRoot, soundsRoot, dialoguesPath, thinkingDialoguesPath) {
       const parts = [];
       for (const name of FRAME_KEYS) {
         const stateDir = path.join(framesRoot, name);
@@ -229,16 +233,36 @@
           }
         } catch {}
       }
+      if (dialoguesPath) {
+        try {
+          if (fs.existsSync(dialoguesPath)) {
+            const st = fs.statSync(dialoguesPath);
+            parts.push(`d:quota_dialogues:${st.size}:${Math.trunc(st.mtimeMs)}`);
+          }
+        } catch {}
+      }
+      if (thinkingDialoguesPath) {
+        try {
+          if (fs.existsSync(thinkingDialoguesPath)) {
+            const st = fs.statSync(thinkingDialoguesPath);
+            parts.push(`d:thinking_dialogues:${st.size}:${Math.trunc(st.mtimeMs)}`);
+          }
+        } catch {}
+      }
       return parts.join('|');
     }
 
     function loadBootAssets(prefs) {
       const framesRoot = path.join(PLUGIN_DIR, 'assets', 'frames');
       const soundsRoot = path.join(PLUGIN_DIR, 'assets', 'sounds');
-      const sig = computeStaticAssetsSig(framesRoot, soundsRoot);
+      const dialoguesPath = path.join(PLUGIN_DIR, 'assets', 'quota_dialogues.json');
+      const thinkingDialoguesPath = path.join(PLUGIN_DIR, 'assets', 'thinking_dialogues.json');
+      const sig = computeStaticAssetsSig(framesRoot, soundsRoot, dialoguesPath, thinkingDialoguesPath);
 
       let frames = cachedStaticAssets.frames;
       let sounds = cachedStaticAssets.sounds;
+      let quotaDialogues = cachedStaticAssets.quotaDialogues;
+      let thinkingDialogues = cachedStaticAssets.thinkingDialogues;
       if (!frames || !sounds || cachedStaticAssets.sig !== sig) {
         frames = {};
         for (const name of FRAME_KEYS) {
@@ -260,7 +284,15 @@
             sounds[name] = b64;
           }
         }
-        cachedStaticAssets = { sig, frames, sounds };
+        const parsedDialogues = readJsonSafe(dialoguesPath);
+        quotaDialogues = (parsedDialogues && typeof parsedDialogues === 'object' && parsedDialogues.pools)
+          ? parsedDialogues
+          : null;
+        const parsedThinking = readJsonSafe(thinkingDialoguesPath);
+        thinkingDialogues = (parsedThinking && typeof parsedThinking === 'object' && parsedThinking.pools)
+          ? parsedThinking
+          : null;
+        cachedStaticAssets = { sig, frames, sounds, quotaDialogues, thinkingDialogues };
       }
 
       let customAudio = null;
@@ -278,7 +310,7 @@
         }
       }
 
-      return { frames, sounds, customAudio };
+      return { frames, sounds, quotaDialogues, thinkingDialogues, customAudio };
     }
 
     function isPidAlive(pid) {
@@ -797,6 +829,7 @@
           let maxContextTokens = 0;
           let estimatedTokensUsed = 0;
           let modelLabel = '';
+          let modelEnum = '';
           let ttftMs = 0;
           let tokPerSec = 0;
           let fallbackSpd = 0;
@@ -808,6 +841,7 @@
             if (!modelLabel) {
               const mEnum = (item.plannerConfig && item.plannerConfig.requestedModel && (item.plannerConfig.requestedModel.model || item.plannerConfig.requestedModel.alias)) || cm.model || '';
               const rawLbl = cm.modelDisplayName || (item.plannerConfig && item.plannerConfig.modelName) || cm.responseModel || '';
+              if (!modelEnum && mEnum) modelEnum = String(mEnum);
               modelLabel = (mEnum && modelMap.get(String(mEnum))) || (rawLbl && modelMap.get(String(rawLbl).toLowerCase())) || rawLbl || mEnum || '';
             }
             const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
@@ -841,7 +875,7 @@
             if (maxContextTokens > 0 && tokPerSec > 0 && modelLabel) break;
           }
           if (!tokPerSec && fallbackSpd) tokPerSec = fallbackSpd;
-          gm = { maxContextTokens, estimatedTokensUsed, modelLabel, ttftMs, tokPerSec, tokenBreakdown };
+          gm = { maxContextTokens, estimatedTokensUsed, modelLabel, modelEnum, ttftMs, tokPerSec, tokenBreakdown };
           if (fallbackMetaCache.has(convId)) fallbackMetaCache.delete(convId);
           else if (fallbackMetaCache.size >= MAX_FALLBACK_META_CACHE) {
             const oldestKey = fallbackMetaCache.keys().next().value;
@@ -851,13 +885,18 @@
         }
 
         const ctxTok = Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
-        const ctxMax = gm.maxContextTokens || 0;
+        const modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
+        const rawSrvMax = gm.maxContextTokens || 0;
+        const ctxMax = (modelHint && /claude|anthropic|opus|sonnet|haiku/i.test(modelHint))
+          ? rawSrvMax
+          : ((modelHint && /gemini|google|argon/i.test(modelHint)) ? 512000 : rawSrvMax);
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
         conv = {
           id: convId,
           title: (traj && traj.summary) || (parsed.steps > 0 ? `对话 ${convId.slice(0, 8)}` : '新对话'),
           isThinking: parsed.isThinking,
           waitState: parsed.waitState || '',
+          modelEnum: gm.modelEnum || '',
           modelLabel: gm.modelLabel || '',
           rounds: parsed.rounds,
           steps: parsed.steps,
@@ -906,6 +945,8 @@
         prefs,
         frames: assets.frames,
         sounds: assets.sounds,
+        quotaDialogues: assets.quotaDialogues || null,
+        thinkingDialogues: assets.thinkingDialogues || null,
         customAudio: assets.customAudio,
         sidecarInfo: findSidecarServerInfo()
       };

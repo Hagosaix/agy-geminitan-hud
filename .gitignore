@@ -9,3 +9,4 @@ server_info.json
 *.geminitan-staged
 *.prev.*
 .geminitan-hud-build-*/
+workspace/

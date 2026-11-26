@@ -2063,8 +2063,8 @@
 
       function formatTokens(tok) {
         if (!tok || tok <= 0) return '0';
-        if (tok >= 1000000) return (tok / 1000000).toFixed(2) + 'M';
-        if (tok >= 1000) return (tok / 1000).toFixed(1) + 'k';
+        if (tok >= 999950) return (tok / 1000000).toFixed(2).replace(/\.?0+$/, '') + 'M';
+        if (tok >= 1000) return (tok / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
         return String(tok);
       }
 

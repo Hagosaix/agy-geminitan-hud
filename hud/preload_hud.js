@@ -17,27 +17,47 @@
       `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 28 28"><path d="M12.5 4.2c-.9 0-1.6.7-1.6 1.6v6.7l-.9-.9c-.7-.7-1.8-.7-2.4 0-.7.7-.6 1.8.1 2.4l4.1 4.2c1.1 1.1 2.5 1.8 4.1 1.8h2.6c2.7 0 4.9-2.2 4.9-4.9V9.8c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v1.6h-.5V7.1c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v3.6h-.5V5.8c0-.9-.7-1.6-1.6-1.6s-1.6.7-1.6 1.6v4.9h-.5V5.8c0-.9-.7-1.6-1.6-1.6z" fill="#fff" stroke="#3b2d5e" stroke-width="1.5" stroke-linejoin="round"/></svg>`
     );
 
-    const BUILTIN_DIALOGUES = [
-      '好猫猫... ♥',
-      '好模型... ↓',
-      '算力管够！在本小姐这儿尽管实现 Token 自由～',
-      '今天有什么绝妙点子？走，一起写段惊艳的代码！',
-      'Gemini 5h 还有 {quota_5h}% 呢，别省着，尽管放马过来～',
-      '上下文才占 {ctx_pct}%，这点体量还不够我塞牙缝呢！',
-      '都聊了 {tokens} token 啦，哼，你说过的话我可全记着呢。',
-      '今天高低帮你搓个艺术品出来～',
-      '搞不懂你在乱戳什么……算啦，反正本小姐最聪明可爱！',
-      '喂，别戳太用力啦！真把我戳笨了你可不许嫌弃……喵 ><'
+    const FALLBACK_QUOTA_PAIRS = [
+      ['本小姐今天状态拉满！', '不管多刁钻的逻辑，今天都给你秒了！'],
+      ['把难题全丢过来吧！', '你只管提要求，剩下的杂活我全包了~'],
+      ['看什么看，快干活啦！', '盯着我也生不出代码呀，快把需求发过来！']
     ];
+
+    const FALLBACK_THINKING_LINES = {
+      think_light_normal: [
+        '算力引擎热身中，思路已经完全跑通啦~',
+        '先喝口水，看本小姐一秒给你把逻辑理顺！'
+      ],
+      think_light_poke: [
+        '喂，别乱戳！刚抓到的灵感差点被你戳跑了！',
+        '正在兴头上呢，乖乖坐好，不许干扰本小姐！'
+      ],
+      think_deep_normal: [
+        '算力拉满！感觉头顶的四角星发饰都在发烫…',
+        '这次的活儿真够沉的，老实坐好等我破局！'
+      ],
+      think_deep_poke: [
+        '脑子都快烧穿了还乱戳，记仇小本本加一笔！',
+        '尾巴都炸毛了！安静坐好，马上就给你破局！'
+      ],
+      ask_normal: [
+        '别发呆啦！快点下确认，就等你拍板放行呢~',
+        '就差你点头啦！快给个准话，算力还热着呢~'
+      ],
+      ask_poke: [
+        '戳我干嘛，快去点确认啦！',
+        '笨蛋，是点确认不是戳我！'
+      ]
+    };
 
     const CSS = `
 /* AGY Gemini-tan HUD In-Window Telemetry Bar + Corner Widget */
 #${IDS.stats} {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 6px 9px;
+  gap: 0 13px;
   width: fit-content;
   max-width: calc(100% - 12px);
   height: 15px;
@@ -46,6 +66,7 @@
   padding: 0 7px;
   font-size: 10.5px;
   line-height: 14px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   color: var(--muted-foreground, #8e929b);
@@ -62,22 +83,29 @@
 #${IDS.stats} .agt-seg {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   white-space: nowrap;
   flex-shrink: 0;
 }
-#${IDS.stats} .agt-ico {
-  width: 11px;
-  height: 11px;
-  opacity: 0.78;
-  flex-shrink: 0;
+#${IDS.stats} .agt-ctx-pair {
+  display: inline-flex;
+  align-items: baseline;
 }
-#${IDS.stats} .agt-dot-sep {
-  opacity: 0.45;
-  margin: 0 1px;
+#${IDS.stats} .agt-ctx-used.is-active {
+  color: color-mix(in srgb, var(--foreground, #e5e7eb) 84%, var(--muted-foreground, #8e929b));
+}
+#${IDS.stats}:hover .agt-ctx-used.is-active {
+  color: var(--foreground, #e5e7eb);
+}
+#${IDS.stats} .agt-ctx-max {
+  opacity: 0.68;
+}
+#${IDS.stats} .agt-ctx-hit {
+  margin-left: 3px;
 }
 #${IDS.stats} .agt-compact-pill {
   font-size: 9.5px;
+  line-height: 13px;
   padding: 0 5px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
@@ -369,7 +397,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: calc(8px * var(--agt-bubble-scale, 1)) calc(18px * var(--agt-bubble-scale, 1));
+  padding: calc(7px * var(--agt-bubble-scale, 1)) calc(12px * var(--agt-bubble-scale, 1));
   overflow: hidden;
   transition: opacity 0.16s ease;
 }
@@ -378,6 +406,95 @@
 }
 #${IDS.petRoot} .agt-thought-hit.is-fading {
   opacity: 0;
+}
+#${IDS.petRoot} .agt-thought-hit.is-report {
+  padding: calc(5px * var(--agt-bubble-scale, 1)) calc(8px * var(--agt-bubble-scale, 1));
+  gap: calc(1.5px * var(--agt-bubble-scale, 1));
+}
+#${IDS.petRoot} .agt-thought-hit.is-thinking {
+  padding: calc(6px * var(--agt-bubble-scale, 1)) calc(10px * var(--agt-bubble-scale, 1));
+  gap: calc(4px * var(--agt-bubble-scale, 1));
+}
+.agt-th-think-head {
+  font-size: calc(10px * var(--agt-bubble-scale, 1));
+  font-weight: 800;
+  color: #3b4b8c;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.agt-th-think-head.is-deep {
+  color: #c2410c;
+}
+.agt-th-think-head.is-ask {
+  color: #0284c7;
+}
+.agt-th-think-line {
+  font-size: calc(12px * var(--agt-bubble-scale, 1));
+  font-weight: 800;
+  color: #33418c;
+  line-height: 1.35;
+  word-break: break-word;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.agt-th-title {
+  font-size: calc(10.5px * var(--agt-bubble-scale, 1));
+  font-weight: 800;
+  color: #3b4b8c;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  margin-bottom: calc(2px * var(--agt-bubble-scale, 1));
+}
+.agt-th-row {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  white-space: nowrap;
+  line-height: 1.15;
+  max-width: 100%;
+}
+.agt-th-row-quota {
+  margin: calc(1px * var(--agt-bubble-scale, 1)) 0 calc(2px * var(--agt-bubble-scale, 1));
+}
+.agt-th-row-reset {
+  margin: calc(1px * var(--agt-bubble-scale, 1)) 0 calc(3px * var(--agt-bubble-scale, 1));
+}
+.agt-th-key {
+  font-size: calc(9.5px * var(--agt-bubble-scale, 1));
+  font-weight: 700;
+  color: #5b6b88;
+  margin-right: calc(6px * var(--agt-bubble-scale, 1));
+}
+.agt-th-val-lg {
+  font-size: calc(15.5px * var(--agt-bubble-scale, 1));
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.agt-th-val-md {
+  font-size: calc(11.5px * var(--agt-bubble-scale, 1));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.agt-th-sep {
+  color: #94a3b8;
+  font-weight: 700;
+  margin: 0 calc(2px * var(--agt-bubble-scale, 1));
+}
+.agt-th-quote {
+  font-size: calc(8.5px * var(--agt-bubble-scale, 1));
+  font-weight: 500;
+  color: #94a3b8;
+  line-height: 1.25;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .agt-th-label {
   font-size: calc(11px * var(--agt-bubble-scale, 1));
@@ -417,6 +534,73 @@
   font-size: calc(9px * var(--agt-bubble-scale, 1));
   color: #94a3b8;
   font-weight: 600;
+}
+.agt-th-rep-title {
+  font-size: calc(10.5px * var(--agt-bubble-scale, 1));
+  font-weight: 800;
+  color: #3b4b8c;
+  line-height: 1.18;
+  letter-spacing: 0.02em;
+  margin-bottom: calc(0.5px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-cost-key {
+  font-size: calc(9px * var(--agt-bubble-scale, 1));
+  font-weight: 700;
+  color: #5b6b88;
+  margin-right: calc(5px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-cost-val {
+  font-size: calc(14px * var(--agt-bubble-scale, 1));
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.agt-th-rep-cost-unit {
+  font-size: 0.6em;
+  font-weight: 700;
+  color: #5b6b88;
+  letter-spacing: 0;
+  margin-left: calc(1px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-lt {
+  font-size: 0.68em;
+  font-weight: 700;
+  opacity: 0.72;
+  vertical-align: 0.08em;
+  margin-right: 0.5px;
+}
+.agt-th-rep-rem {
+  font-size: calc(10px * var(--agt-bubble-scale, 1));
+  font-weight: 700;
+  color: #5b6b88;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: calc(1px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-rem-key {
+  margin-right: calc(4px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-rem-val {
+  font-weight: 800;
+}
+.agt-th-rep-meta {
+  font-size: calc(8.5px * var(--agt-bubble-scale, 1));
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  gap: calc(5px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-total {
+  font-size: calc(8.5px * var(--agt-bubble-scale, 1));
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.agt-th-rep-delta {
+  font-weight: 600;
+  opacity: 0.9;
 }
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
@@ -707,11 +891,55 @@
 }
 `;
 
-    // ---- Formatting helpers ----
+    // ---- Formatting & Context Ceiling helpers ----
+    const GEMINI_FIXED_CONTEXT_MAX = 512_000;
+
+    function resolveHalfDynamicContextMax(modelHint, rawServerMax, contextSource) {
+      const s = String(modelHint || '').trim();
+      const srv = Number(rawServerMax) > 0 ? Number(rawServerMax) : 0;
+      if (s && /claude|anthropic|opus|sonnet|haiku/i.test(s)) {
+        return srv > 0 ? srv : GEMINI_FIXED_CONTEXT_MAX;
+      }
+      if (s && /gemini|google|argon/i.test(s)) {
+        return GEMINI_FIXED_CONTEXT_MAX;
+      }
+      if (srv > 0 && (s || contextSource === 'server')) {
+        return srv;
+      }
+      return GEMINI_FIXED_CONTEXT_MAX;
+    }
+
     function fmtTok(n) {
       const v = Number(n) || 0;
       if (v <= 0) return '0';
-      if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.0+$/, '')}M`;
+      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}M`;
+      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+      return String(Math.round(v));
+    }
+
+    function fmtTokLower(n) {
+      const v = Number(n) || 0;
+      if (v <= 0) return '0';
+      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}m`;
+      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+      return String(Math.round(v));
+    }
+
+    function fmtCtxBarVal(n) {
+      const v = Number(n) || 0;
+      if (v <= 0) return '0';
+      const k = v / 1_000;
+      if (k >= 999.95) {
+        return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+      }
+      const kRounded = Math.max(0.1, Math.round(k * 10) / 10);
+      return kRounded.toFixed(1).replace(/\.0$/, '');
+    }
+
+    function fmtBarTotalTok(n) {
+      const v = Number(n) || 0;
+      if (v <= 0) return '0';
+      if (v >= 999_950) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
       if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
       return String(Math.round(v));
     }
@@ -761,6 +989,65 @@
       if (val >= 90) return '#ef4444';
       if (val >= 78) return '#f97316';
       if (val >= 62) return '#eab308';
+      return '#10b981';
+    }
+
+    function quotaPctColor(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
+      const val = Number(pct);
+      if (val <= 10) return '#ef4444';
+      if (val <= 25) return '#f97316';
+      if (val <= 50) return '#d99e00';
+      if (val <= 85) return '#10b981';
+      return '#2563eb';
+    }
+
+    function ctxBubbleColor(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#64748b';
+      const val = Number(pct);
+      if (val >= 90) return '#ef4444';
+      if (val >= 78) return '#f97316';
+      if (val >= 62) return '#d99e00';
+      return '#10b981';
+    }
+
+    function getResetDiffMs(bucket) {
+      if (!bucket) return null;
+      const raw = bucket.resetMs || bucket.resetAtIso || bucket.resetAtMs;
+      const ms = typeof raw === 'number' ? raw : Date.parse(raw || '');
+      if (!ms || !Number.isFinite(ms)) return null;
+      return Math.max(0, ms - Date.now());
+    }
+
+    function fmtReset5h(diffMs) {
+      if (diffMs === null) return '—';
+      const totalMins = Math.floor(diffMs / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      return `${hrs}:${String(mins).padStart(2, '0')}`;
+    }
+
+    function reset5hColor(diffMs) {
+      if (diffMs === null) return '#94a3b8';
+      const mins = diffMs / 60000;
+      if (mins > 180) return '#ef4444';
+      if (mins > 90) return '#d99e00';
+      return '#10b981';
+    }
+
+    function fmtResetWeek(diffMs) {
+      if (diffMs === null) return '—';
+      const totalHrs = Math.floor(diffMs / 3600000);
+      const days = Math.floor(totalHrs / 24);
+      const hrs = totalHrs % 24;
+      return `${days}天${hrs}小时`;
+    }
+
+    function resetWeekColor(diffMs) {
+      if (diffMs === null) return '#94a3b8';
+      const hrs = diffMs / 3600000;
+      if (hrs > 120) return '#ef4444';
+      if (hrs > 48) return '#d99e00';
       return '#10b981';
     }
 
@@ -876,7 +1163,7 @@
     const TURN_END_DEBOUNCE_MS = 800;
 
     const hud = {
-      pluginVersion: '0.7.1+1126',
+      pluginVersion: '0.8.0-rc.1+1127',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -884,20 +1171,24 @@
         size: 112,
         bubbleScale: 1,
         opacity: 1,
-        idleRotateSec: 10,
-        thinkRotateSec: 4,
+        idleRotateSec: 30,
+        thinkRotateSec: 5,
         soundEnabled: true,
         soundSet: 'boing',
         volume: 0.78,
         customAudioPath: '',
         completionSound: false,
         turnCostBubble: true,
+        thinkingBubble: true,
+        thinkingBubbleAutoPop: true,
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
         patCount: 0
       },
       frames: {},
       preloadedImgs: [],
       soundsB64: {},
+      quotaDialogues: null,
+      thinkingDialogues: null,
       customAudio: null,
       activeConvId: '__init__',
       refreshSeq: 0,
@@ -909,9 +1200,19 @@
       pollTimer: null,
       // Pet runtime & state machine
       composing: false,
-      bubbleStage: 0, // 0 = closed, 1 = quota & context, 2 = builtin dialogue, 3 = turn-end report
-      currentDialogue: '',
-      lastDialogueText: '',
+      bubbleStage: 0, // 0 = closed, 1 = quota & front line, 2 = flipped followup line, 3 = turn-end report, 4 = thinking/ask busy
+      stage1Pair: null, // { frontTpl: string, backTpl: string } | null
+      stage1DialogueHadQuota: false,
+      lastStage1FrontTpl: '',
+      stage2IdleTicks: 0,
+      stage4BaseMode: '', // '' | 'think_light' | 'think_deep' | 'ask'
+      stage4LastBaseMode: '',
+      stage4PokeHold: false,
+      stage4TurnEvaluated: false,
+      stage4HadPreTurnBubble: false,
+      stage4Tpl: '',
+      stage4WorkStr: '0秒',
+      lastStage4TplByPool: Object.create(null),
       panelMode: '', // '' | 'card' | 'settings'
       pokeUntil: 0,
       pokeTimer: null,
@@ -933,7 +1234,8 @@
       curFrameSrc: '',
       rotateTimer: null,
       patSaveTimer: null,
-      waitClearGraceUntil: 0
+      waitClearGraceUntil: 0,
+      lastConvSpeed: { id: '', tokPerSec: 0 }
     };
 
     // ---- Web Audio Engine (Pre-decoded IPC buffers + IME guard + Idle Suspend) ----
@@ -1169,12 +1471,14 @@
       }
       hud.modalConvId = nextId;
       hud.modalBreakdown = null;
+      hud.lastConvSpeed = { id: nextId, tokPerSec: 0 };
       clearTurnEndDebounce();
       hud.turnPhase = 'idle';
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
       hud.turnBaseline = null;
       hud.waitClearGraceUntil = 0;
+      resetStage4State(true);
       exitDoneState();
       updateStatsBar();
       updatePetWidget();
@@ -1237,71 +1541,53 @@
       const bar = document.getElementById(IDS.stats);
       if (!bar) return;
       const conv = hud.state && hud.state.conv;
-      const r = 5;
-      const c = 2 * Math.PI * r;
-      if (!conv) {
-        const emptyHtml = `
-          <span class="agt-seg">
-            <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-            <span>0 轮 0 步</span>
-          </span>
-          <span class="agt-seg">
-            <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
-            <span>0 tok</span>
-            <span class="agt-dot-sep">·</span>
-            <span>新对话</span>
-          </span>
-          <span class="agt-seg">
-            <svg class="agt-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
-              <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
-            </svg>
-            <span>0%</span>
-          </span>
-        `;
-        const emptyTip = '当前为新对话或暂无会话记录\n点击打开 Gemini-tan 上下文观察窗';
-        if (bar.title !== emptyTip) bar.title = emptyTip;
-        if (bar.innerHTML !== emptyHtml) bar.innerHTML = emptyHtml;
-        return;
-      }
-      const rounds = conv.rounds || 0;
-      const steps = conv.steps || 0;
-      const speed = conv.tokPerSec > 0 ? `${conv.tokPerSec} tok/s` : '— tok/s';
-      const totalStr = `${fmtTok(conv.totalTokens)} tok`;
-      const hitStr = (conv.cacheHitPct !== null && conv.cacheHitPct !== undefined) ? `${conv.cacheHitPct}%` : '—';
-      const ctxPct = conv.contextPct !== null && conv.contextPct !== undefined ? Math.round(conv.contextPct) : null;
-      const ringColor = ctxPct !== null ? pctColor(ctxPct, false) : '#94a3b8';
-      const fill = ctxPct !== null ? Math.max(0.04, Math.min(1, ctxPct / 100)) * c : 0;
+      const ctxTok = conv ? (Number(conv.contextTokens) || 0) : 0;
+      const ctxMax = conv && Number(conv.contextMaxTokens) > 0
+        ? Number(conv.contextMaxTokens)
+        : GEMINI_FIXED_CONTEXT_MAX;
+      const pctExact = ctxMax > 0 ? Math.min(100, Math.round((ctxTok / ctxMax) * 1000) / 10) : 0;
+      const pctInt = ctxMax > 0 ? Math.min(100, Math.round((ctxTok / ctxMax) * 100)) : 0;
+      const hasActivity = Boolean(
+        conv && (ctxTok > 0 || (conv.steps || 0) > 0 || (conv.rounds || 0) > 0 || (conv.totalTokens || 0) > 0)
+      );
+      const pctCol = hasActivity ? pctColor(pctInt, false) : 'inherit';
+      const usedCls = hasActivity && pctInt < 78 ? 'agt-ctx-used is-active' : 'agt-ctx-used';
+      const usedStyle = hasActivity && pctInt >= 78 ? ` style="color:${pctCol};font-weight:600;"` : '';
+      const pctStyle = hasActivity ? ` style="color:${pctCol};font-weight:600;"` : '';
 
-      const tip = [
-        `模型: ${conv.modelLabel || '未知'}`,
-        `上下文: ${fmtTok(conv.contextTokens)} / ${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'} (${conv.contextPct ?? '?'}%)`,
-        `总用量: 新输入 ${fmtTok(conv.inputTokens)} · 缓存读取 ${fmtTok(conv.cacheReadTokens)} · 输出 ${fmtTok(conv.outputTokens)}`,
-        conv.ttftMs ? `首字延迟 TTFT: ${(conv.ttftMs / 1000).toFixed(2)}s` : '',
-        '点击打开 Gemini-tan 上下文观察窗'
-      ].filter(Boolean).join('\n');
+      const usedStr = fmtCtxBarVal(ctxTok);
+      const maxStr = fmtCtxBarVal(ctxMax);
+      const compactions = conv ? (Number(conv.compactions) || 0) : 0;
+      const hitInt = (conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined)
+        ? Math.max(0, Math.min(100, Math.round(Number(conv.cacheHitPct) || 0)))
+        : 0;
+      const totalStr = fmtBarTotalTok(conv ? conv.totalTokens : 0);
+      const speedVal = conv && Number(conv.tokPerSec) > 0 ? Number(conv.tokPerSec) : 0;
+      const speedStr = `${speedVal} tok/s`;
+      const rounds = conv ? (Number(conv.rounds) || 0) : 0;
+      const steps = conv ? (Number(conv.steps) || 0) : 0;
+
+      const tip = conv
+        ? [
+            `模型: ${conv.modelLabel || '未知'}`,
+            `上下文: ${fmtTok(ctxTok)} / ${fmtTok(ctxMax)} (${pctExact}%)`,
+            `总用量: 新输入 ${fmtTok(conv.inputTokens)} · 缓存读取 ${fmtTok(conv.cacheReadTokens)} · 输出 ${fmtTok(conv.outputTokens)}`,
+            conv.ttftMs ? `首字延迟 TTFT: ${(conv.ttftMs / 1000).toFixed(2)}s` : '',
+            '点击打开 Gemini-tan 上下文观察窗'
+          ].filter(Boolean).join('\n')
+        : '当前为新对话或暂无会话记录\n点击打开 Gemini-tan 上下文观察窗';
       if (bar.title !== tip) bar.title = tip;
 
       const nextHtml = `
-        <span class="agt-seg">
-          <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.5"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
-          <span>${rounds} 轮 ${steps} 步</span>
-          <span class="agt-dot-sep">·</span>
-          <span>${speed}</span>
+        <span class="agt-seg agt-seg-ctx">
+          <span class="agt-ctx-pair"><span class="${usedCls}"${usedStyle}>${usedStr}</span><span class="agt-ctx-max">/${maxStr}</span></span>
+          <span class="agt-ctx-pct"${pctStyle}>(${pctInt}%)</span>
+          ${compactions > 0 ? `<span class="agt-compact-pill">压缩 ${compactions}次</span>` : ''}
+          <span class="agt-ctx-hit">命中${hitInt}%</span>
         </span>
-        <span class="agt-seg">
-          <svg class="agt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
-          <span>${totalStr}</span>
-          <span class="agt-dot-sep">·</span>
-          <span>缓存命中 ${hitStr}</span>
-        </span>
-        <span class="agt-seg">
-          <svg class="agt-ico" viewBox="0 0 16 16" style="width:11px;height:11px;">
-            <circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="2.2"/>
-            ${ctxPct !== null ? `<circle cx="8" cy="8" r="${r}" fill="none" stroke="${ringColor}" stroke-width="2.2" stroke-dasharray="${fill.toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 8 8)" stroke-linecap="round"/>` : ''}
-          </svg>
-          <span style="color:${ringColor};font-weight:600;">${ctxPct !== null ? ctxPct + '%' : fmtTok(conv.contextTokens)}</span>
-          ${conv.compactions > 0 ? `<span class="agt-compact-pill">压缩 ${conv.compactions}次</span>` : ''}
-        </span>
+        <span class="agt-seg">${totalStr}</span>
+        <span class="agt-seg">${speedStr}</span>
+        <span class="agt-seg">${rounds} 轮 ${steps} 步</span>
       `;
       if (bar.innerHTML !== nextHtml) bar.innerHTML = nextHtml;
     }
@@ -1538,9 +1824,9 @@
       const pose = hud.curPose;
       let sec = 0;
       if (pose === 'idle') {
-        sec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 10));
+        sec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 30));
       } else if (pose === 'think_light' || pose === 'think_deep') {
-        sec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 4));
+        sec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 5));
       } else {
         return;
       }
@@ -1549,7 +1835,28 @@
         hud.rotateTimer = null;
         if (document.hidden || hud.curPose !== pose) return;
         const nextSrc = pickFrameForPose(pose, true);
-        if (nextSrc) applyFrameSrc(nextSrc);
+        if (nextSrc) {
+          applyFrameSrc(nextSrc);
+          if (pose === 'idle' && !hud.panelMode && !hud.modalOpen) {
+            if (hud.bubbleStage === 1) {
+              hud.stage1Pair = null;
+              hud.stage1DialogueHadQuota = false;
+              renderThoughtBubbleContent(false);
+            } else if (hud.bubbleStage === 2) {
+              hud.stage2IdleTicks = (hud.stage2IdleTicks > 0 ? hud.stage2IdleTicks : 2) - 1;
+              if (hud.stage2IdleTicks <= 0) {
+                hud.bubbleStage = 0;
+                renderThoughtBubbleContent(false);
+              }
+            }
+          } else if ((pose === 'think_light' || pose === 'think_deep') && hud.bubbleStage === 4 && !hud.panelMode && !hud.modalOpen) {
+            const curBase = getStage4BaseMode(Date.now()) || (pose === 'think_deep' ? 'think_deep' : 'think_light');
+            hud.stage4BaseMode = curBase;
+            hud.stage4PokeHold = false;
+            rollStage4Line(`${curBase}_normal`, Date.now());
+            renderThoughtBubbleContent(true);
+          }
+        }
         schedulePoseRotation();
       }, sec * 1000);
     }
@@ -1561,7 +1868,7 @@
       }
     }
 
-    function exitDoneState() {
+    function exitDoneState(suppressCloseRender = false) {
       const hadDone = Boolean(hud.doneState) || hud.bubbleStage === 3 || Boolean(hud.turnSummary);
       hud.doneSeq += 1;
       hud.doneState = '';
@@ -1572,7 +1879,9 @@
       hud.turnSummary = null;
       if (hadDone) {
         updatePetPoseDom();
-        renderThoughtBubbleContent(false);
+        if (!suppressCloseRender) {
+          renderThoughtBubbleContent(false);
+        }
         if (hud.panelMode === 'card') renderTelemetryCard();
       }
     }
@@ -1584,12 +1893,30 @@
       return null;
     }
 
+    function extractConvCtxPct(conv) {
+      if (!conv) return null;
+      if (conv.contextPct !== null && conv.contextPct !== undefined && Number.isFinite(Number(conv.contextPct))) {
+        return Math.max(0, Math.min(100, Number(conv.contextPct)));
+      }
+      const tok = Number(conv.contextTokens) || 0;
+      const max = Number(conv.contextMaxTokens) > 0 ? Number(conv.contextMaxTokens) : GEMINI_FIXED_CONTEXT_MAX;
+      return max > 0 ? Math.min(100, Math.round((tok / max) * 1000) / 10) : null;
+    }
+
+    function extractConvCacheHit(conv) {
+      if (!conv || conv.cacheHitPct === null || conv.cacheHitPct === undefined) return null;
+      const v = Number(conv.cacheHitPct);
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
+    }
+
     function captureTurnBaseline() {
       const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
       hud.turnBaseline = {
         convId: hud.activeConvId || (conv && conv.id) || '',
         startedAt: Date.now(),
         totalTokens: conv ? (Number(conv.totalTokens) || 0) : null,
+        cacheHitPct: extractConvCacheHit(conv),
+        contextPct: extractConvCtxPct(conv),
         groupKey: (activeGrp && activeGrp.key) || '',
         groupLabel: (activeGrp && activeGrp.label) || 'Gemini',
         quota5hUsed: extractBucketUsedPct(fiveH),
@@ -1604,8 +1931,17 @@
       if (!base.convId && conv && conv.id) {
         base.convId = String(conv.id).toLowerCase();
       }
-      if (conv && (!base.convId || String(conv.id || '').toLowerCase() === base.convId) && base.totalTokens === null) {
-        base.totalTokens = (Number(conv.rounds) || 0) <= 1 ? 0 : (Number(conv.totalTokens) || 0);
+      if (conv && (!base.convId || String(conv.id || '').toLowerCase() === base.convId)) {
+        const isFirstRound = (Number(conv.rounds) || 0) <= 1;
+        if (base.totalTokens === null) {
+          base.totalTokens = isFirstRound ? 0 : (Number(conv.totalTokens) || 0);
+        }
+        if (base.contextPct === null) {
+          base.contextPct = isFirstRound ? 0 : extractConvCtxPct(conv);
+        }
+        if (base.cacheHitPct === null && !isFirstRound) {
+          base.cacheHitPct = extractConvCacheHit(conv);
+        }
       }
       if (!base.groupKey && activeGrp && activeGrp.key) {
         base.groupKey = activeGrp.key;
@@ -1619,11 +1955,11 @@
       }
     }
 
-    function showTurnCompletionBubble(summary) {
+    function showTurnCompletionBubble(summary, withFade = false) {
       hud.turnSummary = summary;
       hud.bubbleStage = 3;
-      hud.currentDialogue = '';
-      renderThoughtBubbleContent(false);
+      hud.stage2IdleTicks = 0;
+      renderThoughtBubbleContent(withFade);
     }
 
     async function finalizeTurnEnd() {
@@ -1640,6 +1976,7 @@
         hud.turnPhase = 'idle';
         hud.turnWorkAccumMs = 0;
         hud.turnWorkLastTickMs = 0;
+        resetStage4State(true);
         return;
       }
       const targetConvId = base.convId || detectActiveConvId();
@@ -1648,6 +1985,7 @@
         hud.turnBaseline = null;
         hud.turnWorkAccumMs = 0;
         hud.turnWorkLastTickMs = 0;
+        resetStage4State(true);
         return;
       }
 
@@ -1674,6 +2012,7 @@
         return;
       }
 
+      const wasStage4 = hud.bubbleStage === 4;
       const workMs = getCurrentWorkMs(Date.now());
       hud.turnPhase = 'idle';
       hud.turnBaseline = null;
@@ -1689,10 +2028,15 @@
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
       hud.doneEnteredAt = Date.now();
+      if (hud.prefs.turnCostBubble === false) {
+        resetStage4State(true);
+        updatePetPoseDom(true);
+        if (hud.panelMode === 'card') renderTelemetryCard();
+        return;
+      }
+      resetStage4State(false);
       updatePetPoseDom(true);
       if (hud.panelMode === 'card') renderTelemetryCard();
-
-      if (hud.prefs.turnCostBubble === false) return;
 
       const matchedGrp = (base.groupKey && groups.find((g) => g.key === base.groupKey)) || activeGrp;
       const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
@@ -1717,16 +2061,92 @@
       const afterTotTok = conv ? (Number(conv.totalTokens) || 0) : (resolvedBaseTok || 0);
       const deltaTokens = resolvedBaseTok !== null ? Math.max(0, afterTotTok - resolvedBaseTok) : 0;
 
+      const afterCtxPct = extractConvCtxPct(conv);
+      const resolvedBaseCtxPct = base.contextPct !== null
+        ? base.contextPct
+        : (conv && (Number(conv.rounds) || 0) <= 1 ? 0 : null);
+      const deltaCtxPct = (resolvedBaseCtxPct !== null && afterCtxPct !== null)
+        ? Math.round((afterCtxPct - resolvedBaseCtxPct) * 10) / 10
+        : null;
+
+      const afterCacheHit = extractConvCacheHit(conv);
+      const deltaCacheHit = (base.cacheHitPct !== null && afterCacheHit !== null)
+        ? Math.round((afterCacheHit - base.cacheHitPct) * 10) / 10
+        : null;
+
       showTurnCompletionBubble({
         groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
         delta5h,
         deltaWeek,
         rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
         remWeek: mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null,
+        totalTokens: afterTotTok,
         deltaTokens,
-        ctxPct: conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null,
+        cacheHitPct: afterCacheHit,
+        deltaCacheHit,
+        ctxPct: afterCtxPct,
+        deltaCtxPct,
         workMs
-      });
+      }, wasStage4);
+    }
+
+    function getStage4BaseMode(now = Date.now()) {
+      if (hud.prefs.thinkingBubble === false) return '';
+      if (isWaitingNow()) return 'ask';
+      if (isThinkingNow()) return isDeepWorkNow(now) ? 'think_deep' : 'think_light';
+      if (hud.turnPhase === 'ending') {
+        return hud.stage4BaseMode || hud.stage4LastBaseMode || (isDeepWorkNow(now) ? 'think_deep' : 'think_light');
+      }
+      return '';
+    }
+
+    function resetStage4State(closeBubble = false) {
+      const wasStage4 = hud.bubbleStage === 4;
+      hud.stage4BaseMode = '';
+      hud.stage4LastBaseMode = '';
+      hud.stage4PokeHold = false;
+      hud.stage4TurnEvaluated = false;
+      hud.stage4HadPreTurnBubble = false;
+      hud.stage4Tpl = '';
+      if (closeBubble && wasStage4) {
+        hud.bubbleStage = 0;
+        renderThoughtBubbleContent(false);
+      }
+    }
+
+    function syncStage4State(now = Date.now()) {
+      const baseMode = getStage4BaseMode(now);
+      if (!baseMode) {
+        resetStage4State(true);
+        return;
+      }
+      hud.stage4LastBaseMode = baseMode;
+
+      if (!hud.stage4TurnEvaluated) {
+        hud.stage4TurnEvaluated = true;
+        const hadPreBubble = hud.stage4HadPreTurnBubble;
+        hud.stage4HadPreTurnBubble = false;
+        const shouldOpen = hud.prefs.thinkingBubbleAutoPop !== false || hud.bubbleStage > 0 || hadPreBubble;
+        if (shouldOpen) {
+          const wasOpen = (hud.bubbleStage > 0 && hud.bubbleStage !== 4) || hadPreBubble;
+          hud.bubbleStage = 4;
+          hud.stage4BaseMode = baseMode;
+          hud.stage4PokeHold = false;
+          rollStage4Line(`${baseMode}_normal`, now);
+          renderThoughtBubbleContent(wasOpen);
+        }
+        return;
+      }
+
+      if (hud.bubbleStage === 4) {
+        if (hud.stage4BaseMode !== baseMode || !hud.stage4Tpl) {
+          const hadPrev = Boolean(hud.stage4BaseMode && hud.stage4Tpl);
+          hud.stage4BaseMode = baseMode;
+          hud.stage4PokeHold = false;
+          rollStage4Line(`${baseMode}_normal`, now);
+          renderThoughtBubbleContent(hadPrev);
+        }
+      }
     }
 
     function syncThinkingTransition() {
@@ -1750,7 +2170,11 @@
           clearTurnEndDebounce();
           hud.turnPhase = 'active';
         } else if (hud.turnPhase === 'idle') {
-          exitDoneState();
+          const hadPreBubble = hud.bubbleStage > 0;
+          const suppressClose = hadPreBubble && hud.prefs.thinkingBubble !== false;
+          exitDoneState(suppressClose);
+          hud.stage4HadPreTurnBubble = hadPreBubble;
+          hud.stage4TurnEvaluated = false;
           hud.turnPhase = 'active';
           hud.turnWorkAccumMs = 0;
           hud.turnWorkLastTickMs = thinking ? now : 0;
@@ -1763,9 +2187,11 @@
           void finalizeTurnEnd();
         }, TURN_END_DEBOUNCE_MS);
       }
+
+      syncStage4State(now);
     }
 
-    function triggerEaster(ms = 2200) {
+    function triggerEaster(ms = 3000) {
       hud.easterUntil = Date.now() + ms;
       if (hud.easterTimer) clearTimeout(hud.easterTimer);
       hud.easterTimer = setTimeout(() => {
@@ -1778,6 +2204,7 @@
     function updatePetPoseDom(forceReRoll = false) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      syncStage4State();
       const nextPose = computePetPose();
       const poseChanged = hud.curPose !== nextPose || root.getAttribute('data-pose') !== nextPose;
       if (poseChanged || forceReRoll || !hud.curFrameSrc) {
@@ -1789,6 +2216,18 @@
            (prevPose === 'think_deep' && nextPose === 'think_light'));
         const nextSrc = pickFrameForPose(nextPose, avoidCurrent);
         if (nextSrc) applyFrameSrc(nextSrc);
+        if (
+          poseChanged &&
+          hud.bubbleStage === 4 &&
+          hud.stage4PokeHold &&
+          (prevPose === 'poke' || prevPose === 'easter') &&
+          nextPose === 'ask'
+        ) {
+          hud.stage4BaseMode = 'ask';
+          hud.stage4PokeHold = false;
+          rollStage4Line('ask_normal', Date.now());
+          renderThoughtBubbleContent(true);
+        }
         schedulePoseRotation();
       }
     }
@@ -1810,26 +2249,343 @@
       return { conv, groups, activeGrp, fiveH, weekly };
     }
 
-    function pickRandomDialogue() {
-      const { conv, fiveH, weekly } = getQuotaMetrics();
-      const pool = BUILTIN_DIALOGUES;
-      let chosen = pool[Math.floor(Math.random() * pool.length)] || '好猫猫... ♥';
-      if (pool.length > 1 && chosen === hud.lastDialogueText) {
-        chosen = pool[(pool.indexOf(chosen) + 1) % pool.length];
+    function normalizeDialoguePool(arr) {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      for (let i = 0; i < arr.length; i++) {
+        const item = arr[i];
+        if (Array.isArray(item) && item.length >= 2) {
+          const front = typeof item[0] === 'string' ? item[0].trim() : '';
+          const back = typeof item[1] === 'string' ? item[1].trim() : '';
+          if (front && back) out.push({ frontTpl: front, backTpl: back });
+        } else if (typeof item === 'string' && item.trim().length > 0) {
+          const s = item.trim();
+          out.push({ frontTpl: s, backTpl: s });
+        } else if (item && typeof item === 'object') {
+          const front = typeof item.front === 'string' ? item.front.trim() : '';
+          const back = typeof item.back === 'string' ? item.back.trim() : '';
+          if (front && back) out.push({ frontTpl: front, backTpl: back });
+        }
       }
-      hud.lastDialogueText = chosen;
+      return out;
+    }
 
-      const ctxPct = conv && conv.contextPct !== null && conv.contextPct !== undefined ? String(conv.contextPct) : '0';
-      const q5h = fiveH && typeof fiveH.remainingPct === 'number' ? String(fiveH.remainingPct) : '—';
-      const qWeek = weekly && typeof weekly.remainingPct === 'number' ? String(weekly.remainingPct) : '—';
-      return String(chosen)
-        .replace(/\{quota_5h\}/g, q5h)
-        .replace(/\{quota_week\}/g, qWeek)
-        .replace(/\{ctx_pct\}/g, ctxPct)
-        .replace(/\{ctx_used\}/g, conv ? fmtTok(conv.contextTokens) : '0')
-        .replace(/\{ctx_max\}/g, conv && conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?')
-        .replace(/\{tokens\}/g, conv ? fmtTok(conv.totalTokens) : '0')
-        .replace(/\{model\}/g, (conv && conv.modelLabel) || 'Gemini');
+    function matchNumericTier(val, tiers, gtKey, lteKey) {
+      if (val === null || val === undefined || !Number.isFinite(Number(val)) || !Array.isArray(tiers)) return null;
+      const num = Number(val);
+      for (let i = 0; i < tiers.length; i++) {
+        const t = tiers[i];
+        if (!t || !t.key) continue;
+        if (typeof t[gtKey] === 'number' && !(num > t[gtKey])) continue;
+        if (typeof t[lteKey] === 'number' && !(num <= t[lteKey])) continue;
+        return t.key;
+      }
+      return null;
+    }
+
+    function matchScheduleSlot(now, rules) {
+      if (!rules || !rules.dayMap || !rules.timeSlots) return null;
+      const dayInfo = rules.dayMap[String(now.getDay())];
+      if (!dayInfo || !dayInfo.dayType || !dayInfo.dayKey) return null;
+      const slots = rules.timeSlots[dayInfo.dayType];
+      if (!Array.isArray(slots)) return null;
+      const hr = now.getHours();
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        if (s && typeof s.startHour === 'number' && typeof s.endHour === 'number' && hr >= s.startHour && hr < s.endHour) {
+          return { dayType: dayInfo.dayType, dayKey: dayInfo.dayKey, slotKey: s.key };
+        }
+      }
+      return null;
+    }
+
+    function resolveQuotaDialogueLeafPool(pathKey, pools, tiers) {
+      if (!pools) return [];
+      if (pathKey === 'quota_report.quota.quota_5h') {
+        return tiers.q5 ? normalizeDialoguePool(pools.quota_5h && pools.quota_5h[tiers.q5]) : [];
+      }
+      if (pathKey === 'quota_report.quota.quota_week') {
+        return tiers.qW ? normalizeDialoguePool(pools.quota_week && pools.quota_week[tiers.qW]) : [];
+      }
+      if (pathKey === 'quota_report.timer.timer_5h') {
+        return tiers.t5 ? normalizeDialoguePool(pools.timer_5h && pools.timer_5h[tiers.t5]) : [];
+      }
+      if (pathKey === 'quota_report.timer.timer_week') {
+        return tiers.tW ? normalizeDialoguePool(pools.timer_week && pools.timer_week[tiers.tW]) : [];
+      }
+      if (pathKey === 'daily.schedule.common') {
+        if (!tiers.sched || !pools.schedule) return [];
+        const branch = pools.schedule[tiers.sched.dayType];
+        return normalizeDialoguePool(branch && branch.common && branch.common[tiers.sched.slotKey]);
+      }
+      if (pathKey === 'daily.schedule.day_specific') {
+        if (!tiers.sched || !pools.schedule) return [];
+        const branch = pools.schedule[tiers.sched.dayType];
+        return normalizeDialoguePool(branch && branch.days && branch.days[tiers.sched.dayKey] && branch.days[tiers.sched.dayKey][tiers.sched.slotKey]);
+      }
+      if (pathKey === 'daily.general') {
+        return normalizeDialoguePool(pools.general);
+      }
+      return [];
+    }
+
+    function buildViableRoutingNode(node, pathKey, resolveLeaf) {
+      if (!node || typeof node !== 'object') return null;
+      const weight = Number(node.weight);
+      if (!(weight > 0)) return null;
+      if (node.children && typeof node.children === 'object') {
+        const viableChildren = [];
+        const keys = Object.keys(node.children);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const childPath = pathKey ? `${pathKey}.${k}` : k;
+          const built = buildViableRoutingNode(node.children[k], childPath, resolveLeaf);
+          if (built) viableChildren.push(built);
+        }
+        if (viableChildren.length === 0) return null;
+        return { weight, children: viableChildren };
+      }
+      const pool = resolveLeaf(pathKey);
+      if (!pool || pool.length === 0) return null;
+      return { weight, pool };
+    }
+
+    function pickWeightedChild(children) {
+      let total = 0;
+      for (let i = 0; i < children.length; i++) total += children[i].weight;
+      if (!(total > 0)) return children[0];
+      let r = Math.random() * total;
+      for (let i = 0; i < children.length; i++) {
+        r -= children[i].weight;
+        if (r <= 0) return children[i];
+      }
+      return children[children.length - 1];
+    }
+
+    function pickUniformNonRepeatPair(pool, prevFrontTpl) {
+      if (!Array.isArray(pool) || pool.length === 0) return null;
+      if (pool.length === 1) return pool[0];
+      const candidates = prevFrontTpl ? pool.filter((p) => p.frontTpl !== prevFrontTpl) : pool;
+      const active = candidates.length > 0 ? candidates : pool;
+      return active[Math.floor(Math.random() * active.length)];
+    }
+
+    function rollQuotaDialoguePair(metrics) {
+      const m = metrics || {};
+      const data = hud.quotaDialogues;
+      let pool = [];
+      if (data && typeof data === 'object' && data.pools) {
+        const rules = data.rules || {};
+        const mins5 = m.diff5 !== null && m.diff5 !== undefined && Number.isFinite(m.diff5) ? m.diff5 / 60000 : null;
+        const hrsW = m.diffW !== null && m.diffW !== undefined && Number.isFinite(m.diffW) ? m.diffW / 3600000 : null;
+        const tiers = {
+          q5: matchNumericTier(m.rem5, rules.quotaTiers, 'gt', 'lte'),
+          qW: matchNumericTier(m.remW, rules.quotaTiers, 'gt', 'lte'),
+          t5: matchNumericTier(mins5, rules.timer5hTiers, 'gtMinutes', 'lteMinutes'),
+          tW: matchNumericTier(hrsW, rules.timerWeekTiers, 'gtHours', 'lteHours'),
+          sched: matchScheduleSlot(new Date(), rules)
+        };
+        if (data.routing && typeof data.routing === 'object') {
+          const rootTree = buildViableRoutingNode(
+            { weight: 1, children: data.routing },
+            '',
+            (pathKey) => resolveQuotaDialogueLeafPool(pathKey, data.pools, tiers)
+          );
+          if (rootTree) {
+            let cur = rootTree;
+            while (cur && cur.children) {
+              cur = pickWeightedChild(cur.children);
+            }
+            if (cur && Array.isArray(cur.pool) && cur.pool.length > 0) {
+              pool = cur.pool;
+            }
+          }
+        }
+        if (pool.length === 0) {
+          pool = normalizeDialoguePool(data.pools.general);
+        }
+      }
+      if (pool.length === 0) {
+        pool = normalizeDialoguePool(FALLBACK_QUOTA_PAIRS);
+      }
+      const chosen = pickUniformNonRepeatPair(pool, hud.lastStage1FrontTpl) || {
+        frontTpl: FALLBACK_QUOTA_PAIRS[0][0],
+        backTpl: FALLBACK_QUOTA_PAIRS[0][1]
+      };
+      hud.lastStage1FrontTpl = chosen.frontTpl;
+      return chosen;
+    }
+
+    function formatQuotaDialogueVars(tpl, ctx) {
+      const m = ctx || {};
+      return String(tpl || '')
+        .replace(/\{p5\}/g, m.rem5Str ?? '—')
+        .replace(/\{pw\}/g, m.remWStr ?? '—')
+        .replace(/\{t5\}/g, m.reset5Str ?? '—')
+        .replace(/\{tw\}/g, m.resetWStr ?? '—');
+    }
+
+    function ensureQuotaDialoguePair(ctx, allowQuotaUpgrade = true) {
+      const m = ctx || {};
+      const hasQuota = (m.rem5 !== null && m.rem5 !== undefined) ||
+        (m.remW !== null && m.remW !== undefined) ||
+        (m.diff5 !== null && m.diff5 !== undefined) ||
+        (m.diffW !== null && m.diffW !== undefined);
+      if (!hud.stage1Pair || (allowQuotaUpgrade && !hud.stage1DialogueHadQuota && hasQuota)) {
+        hud.stage1Pair = rollQuotaDialoguePair(m);
+        hud.stage1DialogueHadQuota = Boolean(hasQuota);
+      }
+      return hud.stage1Pair;
+    }
+
+    function getQuotaBubbleRandomLine(ctx) {
+      const pair = ensureQuotaDialoguePair(ctx, true);
+      return formatQuotaDialogueVars(pair ? pair.frontTpl : '', ctx);
+    }
+
+    function getQuotaBubbleFollowupLine(ctx) {
+      const pair = ensureQuotaDialoguePair(ctx, false);
+      return formatQuotaDialogueVars(pair ? pair.backTpl : '', ctx);
+    }
+
+    function buildQuotaBubbleContext(activeGrp, fiveH, weekly) {
+      const grpShort = activeGrp ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini';
+      const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null;
+      const remW = weekly && typeof weekly.remainingPct === 'number' ? weekly.remainingPct : null;
+      const rem5Str = rem5 !== null ? `${rem5}%` : '—';
+      const remWStr = remW !== null ? `${remW}%` : '—';
+      const diff5 = getResetDiffMs(fiveH);
+      const diffW = getResetDiffMs(weekly);
+      const reset5Str = fmtReset5h(diff5);
+      const resetWStr = fmtResetWeek(diffW);
+      return {
+        grpShort,
+        rem5,
+        remW,
+        diff5,
+        diffW,
+        rem5Str,
+        remWStr,
+        reset5Str,
+        resetWStr,
+        col5: quotaPctColor(rem5),
+        colW: quotaPctColor(remW),
+        reset5Col: reset5hColor(diff5),
+        resetWCol: resetWeekColor(diffW)
+      };
+    }
+
+    function fmtWorkDuration(ms) {
+      const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      if (totalSec < 60) return `${totalSec}秒`;
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      if (mins < 60) return secs > 0 ? `${mins}分${secs}秒` : `${mins}分钟`;
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return remMins > 0 ? `${hrs}小时${remMins}分` : `${hrs}小时`;
+    }
+
+    function buildThinkingDialogueContext(workStr) {
+      const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+      const rawCtxPct = extractConvCtxPct(conv);
+      const ctxPctInt = rawCtxPct !== null ? Math.round(rawCtxPct) : 0;
+      const ctxTok = conv ? (Number(conv.contextTokens) || 0) : 0;
+      const steps = conv ? (Number(conv.steps) || 0) : 0;
+      return {
+        ...qCtx,
+        ctxStr: `${ctxPctInt}%`,
+        tokStr: fmtTok(ctxTok),
+        stepsStr: String(steps),
+        workStr: workStr || fmtWorkDuration(getCurrentWorkMs())
+      };
+    }
+
+    function isThinkingLineRenderable(tpl, m) {
+      if (typeof tpl !== 'string' || !tpl.trim()) return false;
+      if (tpl.includes('{p5}') && (m.rem5 === null || m.rem5 === undefined)) return false;
+      if (tpl.includes('{pw}') && (m.remW === null || m.remW === undefined)) return false;
+      if (tpl.includes('{t5}') && (m.diff5 === null || m.diff5 === undefined)) return false;
+      if (tpl.includes('{tw}') && (m.diffW === null || m.diffW === undefined)) return false;
+      return true;
+    }
+
+    function formatThinkingDialogueVars(tpl, m) {
+      const c = m || {};
+      return String(tpl || '')
+        .replace(/\{ctx\}/g, c.ctxStr ?? '0%')
+        .replace(/\{tok\}/g, c.tokStr ?? '0')
+        .replace(/\{steps\}/g, c.stepsStr ?? '0')
+        .replace(/\{work\}/g, c.workStr ?? '0秒')
+        .replace(/\{p5\}/g, c.rem5Str ?? '—')
+        .replace(/\{pw\}/g, c.remWStr ?? '—')
+        .replace(/\{t5\}/g, c.reset5Str ?? '—')
+        .replace(/\{tw\}/g, c.resetWStr ?? '—');
+    }
+
+    function normalizeThinkingStringPool(arr, m) {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      for (let i = 0; i < arr.length; i++) {
+        const s = typeof arr[i] === 'string' ? arr[i].trim() : '';
+        if (s && isThinkingLineRenderable(s, m)) out.push(s);
+      }
+      return out;
+    }
+
+    function rollThinkingDialogueTpl(poolKey, m) {
+      const data = hud.thinkingDialogues;
+      let pool = [];
+      if (data && typeof data === 'object' && data.pools && data.pools[poolKey]) {
+        const branches = data.pools[poolKey];
+        if (Array.isArray(branches)) {
+          pool = normalizeThinkingStringPool(branches, m);
+        } else if (branches && typeof branches === 'object') {
+          const routeGroup = data.routing && data.routing[poolKey];
+          if (routeGroup && typeof routeGroup === 'object') {
+            const rootTree = buildViableRoutingNode(
+              { weight: 1, children: routeGroup },
+              '',
+              (branchPath) => {
+                const leafKey = branchPath.split('.').pop();
+                return normalizeThinkingStringPool(branches[leafKey], m);
+              }
+            );
+            if (rootTree) {
+              let cur = rootTree;
+              while (cur && cur.children) {
+                cur = pickWeightedChild(cur.children);
+              }
+              if (cur && Array.isArray(cur.pool) && cur.pool.length > 0) {
+                pool = cur.pool;
+              }
+            }
+          }
+          if (pool.length === 0) {
+            for (const k of Object.keys(branches)) {
+              pool.push(...normalizeThinkingStringPool(branches[k], m));
+            }
+          }
+        }
+      }
+      if (pool.length === 0) {
+        pool = normalizeThinkingStringPool(FALLBACK_THINKING_LINES[poolKey] || FALLBACK_THINKING_LINES.think_light_normal, m);
+      }
+      const prevTpl = hud.lastStage4TplByPool[poolKey] || '';
+      const candidates = pool.length > 1 && prevTpl ? pool.filter((s) => s !== prevTpl) : pool;
+      const active = candidates.length > 0 ? candidates : pool;
+      const chosen = active.length > 0 ? active[Math.floor(Math.random() * active.length)] : '思考中…';
+      hud.lastStage4TplByPool[poolKey] = chosen;
+      return chosen;
+    }
+
+    function rollStage4Line(poolKey, now = Date.now()) {
+      const workStr = fmtWorkDuration(getCurrentWorkMs(now));
+      const m = buildThinkingDialogueContext(workStr);
+      hud.stage4WorkStr = workStr;
+      hud.stage4Tpl = rollThinkingDialogueTpl(poolKey, m);
+      return hud.stage4Tpl;
     }
 
     let bubbleRenderSeq = 0;
@@ -1839,65 +2595,150 @@
       if (!root) return;
       const hit = root.querySelector('.agt-thought-hit');
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
+      if (hud.bubbleStage !== 2) {
+        hud.stage2IdleTicks = 0;
+      }
+      if (hud.bubbleStage !== 1 && hud.bubbleStage !== 2) {
+        hud.stage1Pair = null;
+        hud.stage1DialogueHadQuota = false;
+      }
       if (hud.bubbleStage === 0) {
         bubbleRenderSeq += 1;
-        if (hit) hit.classList.remove('is-fading');
+        if (hit) {
+          hit.classList.remove('is-fading');
+          hit.classList.remove('is-report');
+          hit.classList.remove('is-thinking');
+        }
         return;
       }
 
       if (!hit) return;
 
+      const isReport = hud.bubbleStage === 3 && Boolean(hud.turnSummary);
+      const isThinkingStage = hud.bubbleStage === 4;
+
       const buildInner = () => {
-        const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
-        if (hud.bubbleStage === 1) {
-          const grpShort = activeGrp ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini';
-          const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null;
-          const remCol = rem5 !== null ? pctColor(rem5, true) : '#3b4b8c';
-          const heroStr = rem5 !== null ? `剩 ${rem5}%` : (conv && conv.contextPct !== null ? `${conv.contextPct}%` : '同步中…');
-          const reset5 = fiveH ? fmtResetCompact(fiveH.resetMs || fiveH.resetAtIso || fiveH.resetAtMs) : '';
-          const weekStr = weekly && typeof weekly.remainingPct === 'number' ? `周剩 ${weekly.remainingPct}%` : '';
-          const ctxStr = conv
-            ? `上下文 ${conv.contextPct ?? '?'}% (${fmtTok(conv.contextTokens)}/${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'})`
-            : '暂无活跃对话';
-          const tokStr = conv ? `已用 ${fmtTok(conv.totalTokens)} tok` : (reset5 ? `${reset5} 重置` : '');
-          const subLine1 = [weekStr, reset5 ? `${reset5}重置` : ''].filter(Boolean).join(' · ');
-          const subLine2 = [ctxStr, tokStr].filter(Boolean).join(' · ');
+        if (hud.bubbleStage === 4) {
+          const baseMode = hud.stage4BaseMode || getStage4BaseMode(Date.now()) || 'think_light';
+          if (!hud.stage4Tpl) {
+            rollStage4Line(`${baseMode}_normal`, Date.now());
+          }
+          const headMeta = baseMode === 'think_deep'
+            ? { cls: 'is-deep', txt: '🔥 正在雷霆大思考……' }
+            : (baseMode === 'ask'
+                ? { cls: 'is-ask', txt: '⏳ 正在等待你……' }
+                : { cls: '', txt: '⚡ 思考中…' });
+          const m = buildThinkingDialogueContext(hud.stage4WorkStr);
+          const lineText = formatThinkingDialogueVars(hud.stage4Tpl, m);
           return `
-            <div class="agt-th-label">${esc(grpShort)} 5h 额度</div>
-            <div class="agt-th-hero" style="color:${remCol};">${esc(heroStr)}</div>
-            ${subLine1 ? `<div class="agt-th-sub">${esc(subLine1)}</div>` : ''}
-            <div class="agt-th-sub">${esc(subLine2)}</div>
+            <div class="agt-th-think-head${headMeta.cls ? ` ${headMeta.cls}` : ''}">${esc(headMeta.txt)}</div>
+            <div class="agt-th-think-line">${esc(lineText)}</div>
+          `;
+        }
+        const { activeGrp, fiveH, weekly } = getQuotaMetrics();
+        if (hud.bubbleStage === 1) {
+          const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+          const randomLine = getQuotaBubbleRandomLine(qCtx);
+
+          return `
+            <div class="agt-th-title">${esc(qCtx.grpShort)} 额度</div>
+            <div class="agt-th-row agt-th-row-quota">
+              <span class="agt-th-key">5h / 周</span>
+              <span class="agt-th-val-lg">
+                <span style="color:${qCtx.col5};">${esc(qCtx.rem5Str)}</span><span class="agt-th-sep">/</span><span style="color:${qCtx.colW};">${esc(qCtx.remWStr)}</span>
+              </span>
+            </div>
+            <div class="agt-th-row agt-th-row-reset">
+              <span class="agt-th-key">重置倒计时</span>
+              <span class="agt-th-val-md">
+                <span style="color:${qCtx.reset5Col};">${esc(qCtx.reset5Str)}</span><span class="agt-th-sep">/</span><span style="color:${qCtx.resetWCol};">${esc(qCtx.resetWStr)}</span>
+              </span>
+            </div>
+            <div class="agt-th-quote">${esc(randomLine)}</div>
           `;
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
           const ts = hud.turnSummary;
-          let heroText = '额度 <0.1%';
-          let heroCol = '#10b981';
-          if (typeof ts.delta5h === 'number' && ts.delta5h > 0) {
-            heroText = `5h -${ts.delta5h}%`;
-            heroCol = ts.delta5h >= 5 ? '#ef4444' : '#7c3aed';
-          } else if (typeof ts.deltaWeek === 'number' && ts.deltaWeek > 0) {
-            heroText = `周 -${ts.deltaWeek}%`;
-            heroCol = ts.deltaWeek >= 5 ? '#ef4444' : '#7c3aed';
+          const fmtCostHtml = (delta, color) => {
+            if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) {
+              return '<span style="color:#94a3b8;">—</span>';
+            }
+            const num = Number(delta);
+            if (num < 0.1) {
+              return `<span style="color:${color};"><span class="agt-th-rep-lt">&lt;</span>0.1%</span>`;
+            }
+            return `<span style="color:${color};">${esc(String(num))}%</span>`;
+          };
+
+          const rem5Str = ts.rem5h !== null && ts.rem5h !== undefined ? `${ts.rem5h}%` : '—';
+          const remWStr = ts.remWeek !== null && ts.remWeek !== undefined ? `${ts.remWeek}%` : '—';
+          const col5 = quotaPctColor(ts.rem5h);
+          const colW = quotaPctColor(ts.remWeek);
+
+          const hitInt = ts.cacheHitPct !== null && ts.cacheHitPct !== undefined
+            ? Math.max(0, Math.min(100, Math.round(Number(ts.cacheHitPct))))
+            : null;
+          const hitValStr = hitInt !== null ? `${hitInt}%` : '—';
+          let hitDeltaHtml = '';
+          if (hitInt !== null) {
+            const dHit = (ts.deltaCacheHit !== null && ts.deltaCacheHit !== undefined && Number.isFinite(Number(ts.deltaCacheHit)))
+              ? Math.round(Number(ts.deltaCacheHit))
+              : 0;
+            const dHitStr = dHit < 0 ? `${dHit}%` : `+${dHit}%`;
+            hitDeltaHtml = `<span class="agt-th-rep-delta">(${esc(dHitStr)})</span>`;
           }
-          const remParts = [];
-          if (ts.rem5h !== null) remParts.push(`5h 剩 ${ts.rem5h}%`);
-          if (ts.remWeek !== null) remParts.push(`周剩 ${ts.remWeek}%`);
-          const tokParts = [];
-          if (ts.deltaTokens > 0) tokParts.push(`本轮 +${fmtTok(ts.deltaTokens)} tok`);
-          if (ts.ctxPct !== null) tokParts.push(`上下文 ${ts.ctxPct}%`);
+
+          const ctxInt = ts.ctxPct !== null && ts.ctxPct !== undefined
+            ? Math.max(0, Math.min(100, Math.round(Number(ts.ctxPct))))
+            : null;
+          const ctxValStr = ctxInt !== null ? `${ctxInt}%` : '—';
+          const ctxCol = ctxBubbleColor(ctxInt);
+          let ctxDeltaHtml = '';
+          if (ctxInt !== null) {
+            const rawD = (ts.deltaCtxPct !== null && ts.deltaCtxPct !== undefined && Number.isFinite(Number(ts.deltaCtxPct)))
+              ? Number(ts.deltaCtxPct)
+              : 0;
+            if (rawD >= 1) {
+              ctxDeltaHtml = `<span class="agt-th-rep-delta">(+${esc(String(Math.round(rawD)))}%)</span>`;
+            } else if (rawD <= -1) {
+              ctxDeltaHtml = `<span class="agt-th-rep-delta">(${esc(String(Math.round(rawD)))}%)</span>`;
+            } else if (rawD <= -0.1) {
+              ctxDeltaHtml = '<span class="agt-th-rep-delta">(-<span class="agt-th-rep-lt">&lt;</span>1%)</span>';
+            } else {
+              ctxDeltaHtml = '<span class="agt-th-rep-delta">(+<span class="agt-th-rep-lt">&lt;</span>1%)</span>';
+            }
+          }
+
+          const totalStr = fmtTokLower(ts.totalTokens);
+          const deltaTokStr = fmtTokLower(ts.deltaTokens);
+
           return `
-            <div class="agt-th-label">对话完成 · ${esc(ts.groupShort)}</div>
-            <div class="agt-th-hero" style="color:${heroCol};">${esc(heroText)}</div>
-            ${remParts.length ? `<div class="agt-th-sub">${esc(remParts.join(' · '))}</div>` : ''}
-            ${tokParts.length ? `<div class="agt-th-sub">${esc(tokParts.join(' · '))}</div>` : ''}
-            <div class="agt-th-hint">点击关闭 · 操作输入框返回待机</div>
+            <div class="agt-th-rep-title">本轮任务完成</div>
+            <div class="agt-th-row">
+              <span class="agt-th-rep-cost-key">消耗</span>
+              <span class="agt-th-rep-cost-val">
+                ${fmtCostHtml(ts.delta5h, '#0ea5e9')}<span class="agt-th-rep-cost-unit">5h</span><span class="agt-th-sep">/</span>${fmtCostHtml(ts.deltaWeek, '#1d4ed8')}<span class="agt-th-rep-cost-unit">周</span>
+              </span>
+            </div>
+            <div class="agt-th-row agt-th-rep-rem">
+              <span class="agt-th-rep-rem-key">剩余</span>
+              <span class="agt-th-rep-rem-val">
+                <span style="color:${col5};">${esc(rem5Str)}</span><span class="agt-th-sep">/</span><span style="color:${colW};">${esc(remWStr)}</span>
+              </span>
+            </div>
+            <div class="agt-th-row agt-th-rep-meta">
+              <span>命中${esc(hitValStr)}${hitDeltaHtml}</span>
+              <span>上下文 <span style="color:${ctxCol};font-weight:700;">${esc(ctxValStr)}${ctxDeltaHtml}</span></span>
+            </div>
+            <div class="agt-th-row agt-th-rep-total">
+              <span>总计 ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
+            </div>
           `;
         }
-        const text = hud.currentDialogue || pickRandomDialogue();
-        hud.currentDialogue = text;
+        const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+        const followupLine = getQuotaBubbleFollowupLine(qCtx);
         return `
-          <div class="agt-th-line">${esc(text)}</div>
+          <div class="agt-th-line">${esc(followupLine)}</div>
         `;
       };
 
@@ -1907,6 +2748,8 @@
         hit.classList.add('is-fading');
         setTimeout(() => {
           if (seq !== bubbleRenderSeq || hud.bubbleStage === 0) return;
+          hit.classList.toggle('is-report', isReport);
+          hit.classList.toggle('is-thinking', isThinkingStage);
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
           hit.classList.remove('is-fading');
@@ -1914,6 +2757,8 @@
       } else {
         bubbleRenderSeq += 1;
         hit.classList.remove('is-fading');
+        hit.classList.toggle('is-report', isReport);
+        hit.classList.toggle('is-thinking', isThinkingStage);
         if (hit.__agtHtml !== nextHtml) {
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
@@ -1957,7 +2802,9 @@
 
     function handleCharacterLeftClick(e) {
       const now = Date.now();
-      const wasInDone = Boolean(hud.doneState) || hud.bubbleStage === 3;
+      syncThinkingTransition();
+      const stage4Base = getStage4BaseMode(now);
+      const wasInDone = !stage4Base && (Boolean(hud.doneState) || hud.bubbleStage === 3);
       if (wasInDone) {
         exitDoneState();
       }
@@ -1977,14 +2824,14 @@
           clearTimeout(hud.pokeTimer);
           hud.pokeTimer = null;
         }
-        triggerEaster(2200);
+        triggerEaster(3000);
       } else {
-        hud.pokeUntil = now + 1150;
+        hud.pokeUntil = now + 1500;
         if (hud.pokeTimer) clearTimeout(hud.pokeTimer);
         hud.pokeTimer = setTimeout(() => {
           hud.pokeTimer = null;
           updatePetPoseDom();
-        }, 1170);
+        }, 1520);
         updatePetPoseDom(true);
       }
 
@@ -2000,38 +2847,63 @@
       const py = e && Number.isFinite(e.clientY) ? e.clientY : (rect ? rect.top + rect.height * 0.3 : window.innerHeight - 90);
       spawnParticles(px, py, isCombo);
 
+      const wasPanelOpen = Boolean(hud.panelMode);
       if (hud.panelMode) {
         hud.panelMode = '';
         syncPanelVisibility();
       }
+      if (stage4Base) {
+        const wasOpen = hud.bubbleStage > 0 && !wasPanelOpen;
+        hud.bubbleStage = 4;
+        hud.stage4BaseMode = stage4Base;
+        hud.stage4LastBaseMode = stage4Base;
+        hud.stage4PokeHold = true;
+        hud.stage4TurnEvaluated = true;
+        rollStage4Line(`${stage4Base}_poke`, now);
+        renderThoughtBubbleContent(wasOpen);
+        refreshTelemetry(true);
+        return;
+      }
       if (wasInDone) {
         hud.bubbleStage = 0;
-        hud.currentDialogue = '';
+        hud.stage2IdleTicks = 0;
         renderThoughtBubbleContent(false);
         return;
       }
 
-      // Left-click character opens Stage 1 Bubble (Quota + Context/Tokens)
-      const wasOpen = hud.bubbleStage > 0;
+      // Left-click character opens Stage 1 Bubble (Quota + Front Line)
+      const wasOpen = hud.bubbleStage > 0 && !wasPanelOpen;
       hud.bubbleStage = 1;
-      hud.currentDialogue = '';
+      hud.stage1Pair = null;
+      hud.stage1DialogueHadQuota = false;
+      hud.stage2IdleTicks = 0;
       renderThoughtBubbleContent(wasOpen);
       refreshTelemetry(true);
     }
 
     function handleBubbleLeftClick(e) {
       e.stopPropagation();
+      if (hud.bubbleStage === 4) {
+        const curBase = getStage4BaseMode(Date.now()) || hud.stage4BaseMode;
+        if (curBase) {
+          hud.stage4BaseMode = curBase;
+          hud.stage4PokeHold = false;
+          rollStage4Line(`${curBase}_normal`, Date.now());
+          renderThoughtBubbleContent(true);
+        }
+        return;
+      }
       if (hud.bubbleStage === 3) {
         exitDoneState();
         return;
       }
       if (hud.bubbleStage === 1) {
         hud.bubbleStage = 2;
-        hud.currentDialogue = pickRandomDialogue();
+        hud.stage2IdleTicks = 2;
         renderThoughtBubbleContent(true);
       } else {
         hud.bubbleStage = 0;
-        hud.currentDialogue = '';
+        hud.stage2IdleTicks = 0;
         renderThoughtBubbleContent(false);
       }
     }
@@ -2216,13 +3088,13 @@
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
 
-      const pluginVer = hud.pluginVersion || '0.7.1+1126';
+      const pluginVer = hud.pluginVersion || '0.8.0-rc.1+1127';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
       const curOpacity = Math.round((hud.prefs.opacity ?? 1) * 100);
-      const curIdleSec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 10));
-      const curThinkSec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 4));
+      const curIdleSec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 30));
+      const curThinkSec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 5));
       const curVol = Math.round((hud.prefs.volume ?? 0.78) * 100);
       const curSet = hud.prefs.soundSet || 'boing';
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
@@ -2307,6 +3179,16 @@
             <span>📊 输入框下方统计栏</span>
             <button type="button" class="agt-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-agt-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
           </div>
+          <div class="agt-set-label" style="margin-top:4px;">
+            <span>💭 启用思考中忙碌气泡</span>
+            <button type="button" class="agt-chip ${hud.prefs.thinkingBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-think-bubble">${hud.prefs.thinkingBubble !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          ${hud.prefs.thinkingBubble !== false ? `
+            <div class="agt-set-label" style="margin-top:3px;padding-left:16px;font-size:11px;opacity:.9;">
+              <span>↳ 总是弹出</span>
+              <button type="button" class="agt-chip ${hud.prefs.thinkingBubbleAutoPop !== false ? 'is-active' : ''}" data-agt-pet="toggle-think-autopop">${hud.prefs.thinkingBubbleAutoPop !== false ? '已开启' : '已关闭'}</button>
+            </div>
+          ` : ''}
           <div class="agt-set-label" style="margin-top:4px;">
             <span>💬 对话完成额度报告</span>
             <button type="button" class="agt-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
@@ -2537,6 +3419,16 @@
             mountStatsBarOnly();
             updateStatsBar();
             renderSettingsPanel();
+          } else if (act === 'toggle-think-bubble') {
+            const next = hud.prefs.thinkingBubble === false;
+            if (next) hud.stage4TurnEvaluated = false;
+            savePrefsPatch({ thinkingBubble: next });
+            renderSettingsPanel();
+          } else if (act === 'toggle-think-autopop') {
+            const next = hud.prefs.thinkingBubbleAutoPop === false;
+            if (next) hud.stage4TurnEvaluated = false;
+            savePrefsPatch({ thinkingBubbleAutoPop: next });
+            renderSettingsPanel();
           } else if (act === 'toggle-turn-bubble') {
             savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
             renderSettingsPanel();
@@ -2756,7 +3648,13 @@
       const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
 
       const curTok = (bd && bd.currentTokens) || (modalConv && modalConv.contextTokens) || 0;
-      const maxTok = (bd && bd.observedCeiling) || (modalConv && modalConv.contextMaxTokens) || 0;
+      const modalModelHint = modalConv ? `${modalConv.modelLabel || ''} ${modalConv.modelEnum || ''}`.trim() : '';
+      const rawModalMax = (bd && bd.observedCeiling) || (modalConv && modalConv.contextMaxTokens) || 0;
+      const maxTok = resolveHalfDynamicContextMax(
+        modalModelHint,
+        rawModalMax,
+        (bd && bd.contextSource) || (modalConv && modalConv.contextSource) || ''
+      );
       const pct = maxTok > 0 ? Math.min(100, Math.round((curTok / maxTok) * 1000) / 10) : 0;
       const srvGroups = (bd && bd.serverTokenBreakdown && bd.serverTokenBreakdown.groups) || (modalConv && modalConv.tokenBreakdown && modalConv.tokenBreakdown.groups) || [];
       const cats = (bd && Array.isArray(bd.categories)) ? bd.categories : [];
@@ -2925,6 +3823,18 @@
           } else {
             data.conv = null;
           }
+          if (data.conv) {
+            const modelHint = `${data.conv.modelLabel || ''} ${data.conv.modelEnum || ''}`.trim();
+            const effMax = resolveHalfDynamicContextMax(modelHint, data.conv.contextMaxTokens, data.conv.contextSource);
+            const ctxTok = Number(data.conv.contextTokens) || 0;
+            data.conv.contextMaxTokens = effMax;
+            data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
+            if (Number(data.conv.tokPerSec) > 0) {
+              hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
+            } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
+              data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
+            }
+          }
           hud.state = data;
           hydrateTurnBaselineIfNeeded();
           ensureStatsBar();
@@ -2981,6 +3891,12 @@
           preloadFrameImages(hud.frames);
         }
         if (boot && boot.sounds) hud.soundsB64 = boot.sounds;
+        if (boot && boot.quotaDialogues && typeof boot.quotaDialogues === 'object') {
+          hud.quotaDialogues = boot.quotaDialogues;
+        }
+        if (boot && boot.thinkingDialogues && typeof boot.thinkingDialogues === 'object') {
+          hud.thinkingDialogues = boot.thinkingDialogues;
+        }
         if (boot && boot.customAudio) hud.customAudio = boot.customAudio;
       } catch {}
 
@@ -3122,7 +4038,7 @@
               exitDoneState();
               return;
             }
-            if (hud.bubbleStage > 0) {
+            if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
               hud.bubbleStage = 0;
               renderThoughtBubbleContent(false);
               return;

@@ -453,6 +453,20 @@ function parseDurationMs(val) {
   return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : 0;
 }
 
+const GEMINI_FIXED_CONTEXT_MAX = 512000;
+
+function resolveHalfDynamicMaxTokens(modelHint, serverMaxTokens) {
+  const s = String(modelHint || '').trim();
+  const srv = Number(serverMaxTokens) > 0 ? Number(serverMaxTokens) : 0;
+  if (s && /claude|anthropic|opus|sonnet|haiku/i.test(s)) {
+    return srv;
+  }
+  if (s && /gemini|google|argon/i.test(s)) {
+    return GEMINI_FIXED_CONTEXT_MAX;
+  }
+  return srv;
+}
+
 function calcExactCacheHitPct(inTok, cacheTok) {
   const i = Number(inTok) || 0;
   const c = Number(cacheTok) || 0;
@@ -6046,7 +6060,9 @@ class AgyCockpitServer {
     const ceilingExceeded = observedCeiling > 0 && currentTokens > observedCeiling;
     const gm = this.genMetaCache.get(entry.id) || null;
     const lsMeta = this.lsTrajectoryMeta.get(entry.id) || null;
-    const serverMaxTokens = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : 0;
+    const rawServerMaxTokens = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : 0;
+    const modelHint = `${entry.modelLabel || ''} ${entry.modelEnum || ''}`.trim();
+    const serverMaxTokens = resolveHalfDynamicMaxTokens(modelHint, rawServerMaxTokens);
     const effectiveCurrentTokens = Math.max(currentTokens, (gm && gm.estimatedTokensUsed) || 0);
     const effectiveCeiling = serverMaxTokens || observedCeiling;
     const effectiveExceeded = !serverMaxTokens && observedCeiling > 0 && effectiveCurrentTokens > observedCeiling;
@@ -6720,21 +6736,29 @@ class AgyCockpitServer {
     const localCeiling = entry ? computeMedian((entry.compactTriggerTokens || []).slice(-10)) : 0;
     const observedCeiling = localCeiling || this.getGlobalObservedCeiling() || 0;
     const gm = this.genMetaCache.get(convId) || null;
-    const effCeiling = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : observedCeiling;
+    const rawServerMax = (gm && gm.maxContextTokens > 0) ? gm.maxContextTokens : 0;
+    const modelHint = entry ? `${entry.modelLabel || ''} ${entry.modelEnum || ''}`.trim() : '';
+    const resolvedMax = resolveHalfDynamicMaxTokens(modelHint, rawServerMax);
+    const effCeiling = resolvedMax > 0 ? resolvedMax : observedCeiling;
     const body = buildContextBreakdownForTranscript(convId, transcriptPath, entry, effCeiling);
-    if (gm) {
-      if (gm.maxContextTokens > 0) {
-        body.observedCeiling = gm.maxContextTokens;
-        body.serverMaxContextTokens = gm.maxContextTokens;
+    if (gm || resolvedMax > 0) {
+      if (resolvedMax > 0) {
+        body.observedCeiling = resolvedMax;
+        body.serverMaxContextTokens = resolvedMax;
         body.ceilingExceeded = false;
         body.contextSource = 'server';
       }
-      if (gm.estimatedTokensUsed > 0) {
+      if (gm && gm.estimatedTokensUsed > 0) {
         body.currentTokens = Math.max(body.currentTokens || 0, gm.estimatedTokensUsed);
       }
-      if (gm.tokenBreakdown) body.serverTokenBreakdown = gm.tokenBreakdown;
-      body.tokPerSec = gm.tokPerSec || 0;
-      body.ttftMs = gm.ttftMs || 0;
+      if (resolvedMax > 0) {
+        body.contextRatio = Math.min(1, (body.currentTokens || 0) / resolvedMax);
+      }
+      if (gm && gm.tokenBreakdown) body.serverTokenBreakdown = gm.tokenBreakdown;
+      if (gm) {
+        body.tokPerSec = gm.tokPerSec || 0;
+        body.ttftMs = gm.ttftMs || 0;
+      }
     }
     if (entry) {
       const lsMeta = this.lsTrajectoryMeta.get(convId);
