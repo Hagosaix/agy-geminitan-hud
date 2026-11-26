@@ -876,6 +876,7 @@
     const TURN_END_DEBOUNCE_MS = 800;
 
     const hud = {
+      pluginVersion: '0.7.1+1126',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2215,6 +2216,7 @@
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
 
+      const pluginVer = hud.pluginVersion || '0.7.1+1126';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -2241,6 +2243,13 @@
         </div>
 
         <div class="agt-set-row" style="border-top:0;padding-top:4px;">
+          <div class="agt-set-label" style="margin-bottom:0;">
+            <span>🏷️ 当前版本</span>
+            <span class="agt-mono" data-agt-val="version" style="opacity:.88;">${esc(pluginVer)}</span>
+          </div>
+        </div>
+
+        <div class="agt-set-row">
           <div class="agt-set-label"><span>📏 挂件大小</span><span class="agt-mono" data-agt-val="size">${curSize}px</span></div>
           <input type="range" class="agt-range" min="64" max="200" step="2" value="${curSize}" data-agt-range="size" />
         </div>
@@ -2963,6 +2972,9 @@
     async function bootHud() {
       try {
         const boot = await ipcRenderer.invoke('geminitan-hud:get-boot');
+        if (boot && typeof boot.pluginVersion === 'string' && boot.pluginVersion.trim()) {
+          hud.pluginVersion = boot.pluginVersion.trim();
+        }
         if (boot && boot.prefs) hud.prefs = { ...hud.prefs, ...boot.prefs };
         if (boot && boot.frames) {
           hud.frames = boot.frames;

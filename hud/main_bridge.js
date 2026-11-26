@@ -19,6 +19,8 @@
       ? path.resolve(process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR)
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
+    const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
+    const FALLBACK_PLUGIN_VERSION = '0.7.1+1126';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
@@ -889,11 +891,18 @@
       };
     }
 
+    function loadPluginVersion() {
+      const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);
+      const raw = manifest && typeof manifest.version === 'string' ? manifest.version.trim() : '';
+      return raw || FALLBACK_PLUGIN_VERSION;
+    }
+
     ipcMain.handle('geminitan-hud:get-boot', async () => {
       const prefs = loadPrefs();
       const assets = loadBootAssets(prefs);
       return {
         ok: true,
+        pluginVersion: loadPluginVersion(),
         prefs,
         frames: assets.frames,
         sounds: assets.sounds,

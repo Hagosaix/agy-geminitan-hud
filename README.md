@@ -2,7 +2,7 @@
 
 > Google Antigravity 应用内 Gemini-tan 8 状态伴生挂件、输入框紧凑遥测栏与上下文 / 模型额度观察窗（含原生 Sidecar 侧栏）。
 
-[![Version](https://img.shields.io/badge/version-0.7.0%2B1125-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
+[![Version](https://img.shields.io/badge/version-0.7.1%2B1126-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8b5cf6.svg)](#快速上手)
 
