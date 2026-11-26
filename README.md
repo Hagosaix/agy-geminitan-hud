@@ -39,9 +39,13 @@
 
 ### 安装 / 更新 / 卸载
 
-**Windows 一键脚本**（推荐，自动处理进程、同步资产、无损写入 `app.asar` 并重启客户端）：
-- 安装 / 更新：双击 [`install-hud.bat`](./install-hud.bat)
-- 安全卸载：双击 [`uninstall-hud.bat`](./uninstall-hud.bat)
+1. **获取文件**：前往 [GitHub Releases](https://github.com/Hagosaix/agy-geminitan-hud/releases) 下载最新版本压缩包并解压（或使用 `git clone https://github.com/Hagosaix/agy-geminitan-hud.git` 拉取）。
+2. **执行安装**：
+  **Windows 一键脚本**（推荐，自动处理进程、同步资产、无损写入 `app.asar` 并重启客户端）：
+
+  - 安装 / 更新：双击 [`install-hud.bat`](./install-hud.bat)
+
+  - 安全卸载：双击 [`uninstall-hud.bat`](./uninstall-hud.bat)
 
 **命令行（Windows / macOS / Linux）**：
 ```bash
