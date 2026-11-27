@@ -688,6 +688,32 @@
   color: color-mix(in srgb, #10b981 65%, var(--foreground, #d1fae5));
   border-color: rgba(16, 185, 129, 0.42);
 }
+.agt-card-model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.08)) 85%, transparent);
+  font-size: 11px;
+  min-width: 0;
+}
+.agt-card-model-lbl {
+  color: var(--muted-foreground, #94a3b8);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.agt-card-model-val {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  text-align: right;
+}
 .agt-card-sec {
   margin-top: 9px;
 }
@@ -1019,12 +1045,16 @@
       return Math.max(0, ms - Date.now());
     }
 
-    function fmtReset5h(diffMs) {
-      if (diffMs === null) return '—';
+    function splitReset5h(diffMs) {
+      if (diffMs === null) return null;
       const totalMins = Math.floor(diffMs / 60000);
-      const hrs = Math.floor(totalMins / 60);
-      const mins = totalMins % 60;
-      return `${hrs}:${String(mins).padStart(2, '0')}`;
+      return { hrs: Math.floor(totalMins / 60), mins: totalMins % 60 };
+    }
+
+    function fmtReset5h(diffMs) {
+      const p = splitReset5h(diffMs);
+      if (!p) return '—';
+      return `${p.hrs}时${String(p.mins).padStart(2, '0')}分`;
     }
 
     function reset5hColor(diffMs) {
@@ -1035,12 +1065,16 @@
       return '#10b981';
     }
 
-    function fmtResetWeek(diffMs) {
-      if (diffMs === null) return '—';
+    function splitResetWeek(diffMs) {
+      if (diffMs === null) return null;
       const totalHrs = Math.floor(diffMs / 3600000);
-      const days = Math.floor(totalHrs / 24);
-      const hrs = totalHrs % 24;
-      return `${days}天${hrs}小时`;
+      return { days: Math.floor(totalHrs / 24), hrs: totalHrs % 24 };
+    }
+
+    function fmtResetWeek(diffMs) {
+      const p = splitResetWeek(diffMs);
+      if (!p) return '—';
+      return `${p.days}天${p.hrs}时`;
     }
 
     function resetWeekColor(diffMs) {
@@ -2639,19 +2673,29 @@
         if (hud.bubbleStage === 1) {
           const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
           const randomLine = getQuotaBubbleRandomLine(qCtx);
+          const fmtResetUnitsHtml = (v1, u1, v2, u2, color) =>
+            `<span style="color:${color};">${v1}</span><span class="agt-th-rep-cost-unit">${u1}</span><span style="color:${color};">${v2}</span><span class="agt-th-rep-cost-unit">${u2}</span>`;
+          const p5 = splitReset5h(qCtx.diff5);
+          const pW = splitResetWeek(qCtx.diffW);
+          const reset5Html = p5
+            ? fmtResetUnitsHtml(p5.hrs, '时', String(p5.mins).padStart(2, '0'), '分', qCtx.reset5Col)
+            : `<span style="color:${qCtx.reset5Col};">—</span>`;
+          const resetWHtml = pW
+            ? fmtResetUnitsHtml(pW.days, '天', pW.hrs, '时', qCtx.resetWCol)
+            : `<span style="color:${qCtx.resetWCol};">—</span>`;
 
           return `
             <div class="agt-th-title">${esc(qCtx.grpShort)} 额度</div>
             <div class="agt-th-row agt-th-row-quota">
-              <span class="agt-th-key">5h / 周</span>
+              <span class="agt-th-key">剩余</span>
               <span class="agt-th-val-lg">
-                <span style="color:${qCtx.col5};">${esc(qCtx.rem5Str)}</span><span class="agt-th-sep">/</span><span style="color:${qCtx.colW};">${esc(qCtx.remWStr)}</span>
+                <span style="color:${qCtx.col5};">${esc(qCtx.rem5Str)}</span><span class="agt-th-rep-cost-unit">5h</span><span class="agt-th-sep">/</span><span style="color:${qCtx.colW};">${esc(qCtx.remWStr)}</span><span class="agt-th-rep-cost-unit">周</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-row-reset">
-              <span class="agt-th-key">重置倒计时</span>
+              <span class="agt-th-key">离重置</span>
               <span class="agt-th-val-md">
-                <span style="color:${qCtx.reset5Col};">${esc(qCtx.reset5Str)}</span><span class="agt-th-sep">/</span><span style="color:${qCtx.resetWCol};">${esc(qCtx.resetWStr)}</span>
+                ${reset5Html}<span class="agt-th-sep">/</span>${resetWHtml}
               </span>
             </div>
             <div class="agt-th-quote">${esc(randomLine)}</div>
@@ -3004,16 +3048,18 @@
         }).join('');
       }
 
+      const modelDisplay = (conv && conv.modelLabel) || '待命';
       const html = `
         <div class="agt-card-head">
           <div class="agt-card-title">
             <span>✦ Gemini-tan</span>
-            <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span class="agt-mono" style="font-size:10px;opacity:.75;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc((conv && conv.modelLabel) || '待命')}</span>
-            <button type="button" class="agt-chip" data-agt-pet="close-panel" title="关闭" style="padding:1px 6px;">×</button>
-          </div>
+          <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
+        </div>
+
+        <div class="agt-card-model-row" title="${esc(modelDisplay)}">
+          <span class="agt-card-model-lbl">🤖 当前模型</span>
+          <span class="agt-card-model-val agt-mono">${esc(modelDisplay)}</span>
         </div>
 
         <div class="agt-card-sec">
