@@ -650,11 +650,15 @@
   padding-bottom: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
 }
+.agt-card-head.is-borderless {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 .agt-card-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 800;
   min-width: 0;
 }
@@ -688,34 +692,101 @@
   color: color-mix(in srgb, #10b981 65%, var(--foreground, #d1fae5));
   border-color: rgba(16, 185, 129, 0.42);
 }
-.agt-card-model-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 7px;
-  padding: 4px 7px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--foreground, #fff) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.08)) 85%, transparent);
-  font-size: 11px;
-  min-width: 0;
-}
-.agt-card-model-lbl {
-  color: var(--muted-foreground, #94a3b8);
+.agt-card-pat-count {
+  font-size: 10px;
   font-weight: 600;
+  color: var(--muted-foreground, #94a3b8);
+  opacity: 0.72;
+  white-space: nowrap;
   flex-shrink: 0;
 }
+.agt-card-divider {
+  margin: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
+}
+.agt-card-model-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.agt-card-sec-heading {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--foreground, #f8fafc);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.agt-card-tri-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--muted-foreground, #94a3b8);
+  margin-top: 4px;
+  white-space: nowrap;
+}
+.agt-card-tri-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agt-card-tri-row > :first-child { justify-self: start; }
+.agt-card-tri-row > :nth-child(2):last-child { grid-column: 3; justify-self: end; }
+.agt-card-tri-row > :nth-child(2):not(:last-child) { justify-self: center; }
+.agt-card-tri-row > :nth-child(3) { justify-self: end; }
+.agt-card-plan-val {
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.agt-plan-free { color: #94a3b8; }
+/* TODO:未作白色适配 */
+.agt-plan-plus { color: #ffffff; }
+.agt-plan-pro { color: #60a5fa; }
+.agt-plan-ultra { color: #a78bfa; }
 .agt-card-model-val {
+  font-size: 13.5px;
+  font-style: italic;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  flex: 1;
+  padding-right: 2px;
   text-align: right;
 }
+.agt-model-paren { color: rgba(148, 163, 184, 0.45); font-weight: 600; }
+.agt-mt-gemini { color: #60A5FA; }
+.agt-mt-hydrogen { color: #22D3EE; }
+.agt-mt-carbon { color: #818CF8; }
+.agt-mt-orch { color: #E879F9; }
+.agt-mt-claude { color: #FB923C; }
+.agt-mt-opus { color: #F8643F; }
+.agt-mt-fallback { color: #94A3B8; }
+.agt-tl-low { color: #8592A6; }
+.agt-tl-medium { color: #34D399; }
+.agt-tl-high { color: #FACC15; }
+.agt-tl-extra-high { color: #FB7185; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-gemini { color: #2563EB; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-hydrogen { color: #0E7490; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-carbon { color: #4338CA; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-orch { color: #A21CAF; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-claude { color: #C2590A; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-opus { color: #B82E14; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-fallback { color: #475569; }
+#${IDS.petRoot} .agt-panel.is-light .agt-tl-low { color: #64748B; }
+#${IDS.petRoot} .agt-panel.is-light .agt-tl-medium { color: #047857; }
+#${IDS.petRoot} .agt-panel.is-light .agt-tl-high { color: #A16207; }
+#${IDS.petRoot} .agt-panel.is-light .agt-tl-extra-high { color: #E11D48; }
 .agt-card-sec {
-  margin-top: 9px;
+  margin-top: 6px;
 }
 .agt-card-sec-title {
   font-size: 11px;
@@ -951,6 +1022,22 @@
       return String(Math.round(v));
     }
 
+    function fmtCardTotalTok(n) {
+      const v = Number(n) || 0;
+      if (v <= 0) return '0 token';
+      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}M token`;
+      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}k token`;
+      return `${Math.round(v)} token`;
+    }
+
+    function fmtQuotaWindowLabel(b) {
+      if (!b) return 'Quota';
+      const lbl = String(b.windowLabel || '').trim();
+      if (b.windowKind === '5h' || /^5-?h(our)?$/i.test(lbl)) return '5h';
+      if (b.windowKind === 'weekly' || /^week(ly)?$/i.test(lbl)) return '周';
+      return lbl || 'Quota';
+    }
+
     function fmtCtxBarVal(n) {
       const v = Number(n) || 0;
       if (v <= 0) return '0';
@@ -970,7 +1057,7 @@
       return String(Math.round(v));
     }
 
-    function fmtResetCountdown(isoOrMs) {
+    function fmtResetCountdown(isoOrMs, shortUnits = false) {
       const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs || '');
       if (!ms || !Number.isFinite(ms)) return '';
       const diff = Math.max(0, ms - Date.now());
@@ -978,6 +1065,11 @@
       const mins = Math.floor(diff / 60000);
       const hrs = Math.floor(mins / 60);
       const days = Math.floor(hrs / 24);
+      if (shortUnits) {
+        if (days > 0) return `${days}天${hrs % 24}时`;
+        if (hrs > 0) return `${hrs}时${String(mins % 60).padStart(2, '0')}分`;
+        return `${Math.max(1, mins)}分`;
+      }
       if (days > 0) return `${days}天${hrs % 24}小时后重置`;
       if (hrs > 0) return `${hrs}小时${mins % 60}分后重置`;
       return `${Math.max(1, mins)}分钟后重置`;
@@ -1028,13 +1120,24 @@
       return '#2563eb';
     }
 
-    function ctxBubbleColor(pct) {
-      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#64748b';
+    function ctxPctColor(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
       const val = Number(pct);
       if (val >= 90) return '#ef4444';
-      if (val >= 78) return '#f97316';
-      if (val >= 62) return '#d99e00';
-      return '#10b981';
+      if (val > 75) return '#f97316';
+      if (val > DEEP_CTX_THRESHOLD_PCT) return '#d99e00';
+      if (val > 25) return '#10b981';
+      return '#2563eb';
+    }
+
+    function cacheHitColor(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
+      const val = Number(pct);
+      if (val >= 90) return '#2563eb';
+      if (val >= 75) return '#10b981';
+      if (val >= 50) return '#d99e00';
+      if (val >= 30) return '#f97316';
+      return '#ef4444';
     }
 
     function getResetDiffMs(bucket) {
@@ -1197,7 +1300,7 @@
     const TURN_END_DEBOUNCE_MS = 800;
 
     const hud = {
-      pluginVersion: '0.8.0-rc.1+1127',
+      pluginVersion: '0.8.1+1128',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1584,17 +1687,20 @@
       const hasActivity = Boolean(
         conv && (ctxTok > 0 || (conv.steps || 0) > 0 || (conv.rounds || 0) > 0 || (conv.totalTokens || 0) > 0)
       );
-      const pctCol = hasActivity ? pctColor(pctInt, false) : 'inherit';
-      const usedCls = hasActivity && pctInt < 78 ? 'agt-ctx-used is-active' : 'agt-ctx-used';
-      const usedStyle = hasActivity && pctInt >= 78 ? ` style="color:${pctCol};font-weight:600;"` : '';
+      const pctCol = hasActivity ? ctxPctColor(pctInt) : 'inherit';
+      const isDeepCtx = hasActivity && pctInt > DEEP_CTX_THRESHOLD_PCT;
+      const usedCls = hasActivity && !isDeepCtx ? 'agt-ctx-used is-active' : 'agt-ctx-used';
+      const usedStyle = isDeepCtx ? ` style="color:${pctCol};font-weight:600;"` : '';
       const pctStyle = hasActivity ? ` style="color:${pctCol};font-weight:600;"` : '';
 
       const usedStr = fmtCtxBarVal(ctxTok);
       const maxStr = fmtCtxBarVal(ctxMax);
       const compactions = conv ? (Number(conv.compactions) || 0) : 0;
+      const hasHitVal = Boolean(hasActivity && conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined);
       const hitInt = (conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined)
         ? Math.max(0, Math.min(100, Math.round(Number(conv.cacheHitPct) || 0)))
         : 0;
+      const hitStyle = hasHitVal ? ` style="color:${cacheHitColor(hitInt)};font-weight:600;"` : '';
       const totalStr = fmtBarTotalTok(conv ? conv.totalTokens : 0);
       const speedVal = conv && Number(conv.tokPerSec) > 0 ? Number(conv.tokPerSec) : 0;
       const speedStr = `${speedVal} tok/s`;
@@ -1617,7 +1723,7 @@
           <span class="agt-ctx-pair"><span class="${usedCls}"${usedStyle}>${usedStr}</span><span class="agt-ctx-max">/${maxStr}</span></span>
           <span class="agt-ctx-pct"${pctStyle}>(${pctInt}%)</span>
           ${compactions > 0 ? `<span class="agt-compact-pill">压缩 ${compactions}次</span>` : ''}
-          <span class="agt-ctx-hit">命中${hitInt}%</span>
+          <span class="agt-ctx-hit">命中 <span${hitStyle}>${hitInt}%</span></span>
         </span>
         <span class="agt-seg">${totalStr}</span>
         <span class="agt-seg">${speedStr}</span>
@@ -2723,34 +2829,43 @@
             ? Math.max(0, Math.min(100, Math.round(Number(ts.cacheHitPct))))
             : null;
           const hitValStr = hitInt !== null ? `${hitInt}%` : '—';
+          const hitCol = cacheHitColor(hitInt);
           let hitDeltaHtml = '';
           if (hitInt !== null) {
             const dHit = (ts.deltaCacheHit !== null && ts.deltaCacheHit !== undefined && Number.isFinite(Number(ts.deltaCacheHit)))
               ? Math.round(Number(ts.deltaCacheHit))
               : 0;
             const dHitStr = dHit < 0 ? `${dHit}%` : `+${dHit}%`;
-            hitDeltaHtml = `<span class="agt-th-rep-delta">(${esc(dHitStr)})</span>`;
+            const dHitCol = dHit > 0 ? '#10b981' : (dHit < 0 ? '#ef4444' : '#64748b');
+            hitDeltaHtml = `<span class="agt-th-rep-delta">(<span style="color:${dHitCol};">${esc(dHitStr)}</span>)</span>`;
           }
 
           const ctxInt = ts.ctxPct !== null && ts.ctxPct !== undefined
             ? Math.max(0, Math.min(100, Math.round(Number(ts.ctxPct))))
             : null;
           const ctxValStr = ctxInt !== null ? `${ctxInt}%` : '—';
-          const ctxCol = ctxBubbleColor(ctxInt);
+          const ctxCol = ctxPctColor(ctxInt);
           let ctxDeltaHtml = '';
           if (ctxInt !== null) {
             const rawD = (ts.deltaCtxPct !== null && ts.deltaCtxPct !== undefined && Number.isFinite(Number(ts.deltaCtxPct)))
               ? Number(ts.deltaCtxPct)
               : 0;
+            let ctxDeltaInner = '';
+            let ctxDeltaCol = '#64748b';
             if (rawD >= 1) {
-              ctxDeltaHtml = `<span class="agt-th-rep-delta">(+${esc(String(Math.round(rawD)))}%)</span>`;
+              ctxDeltaInner = `+${esc(String(Math.round(rawD)))}%`;
+              ctxDeltaCol = '#ef4444';
             } else if (rawD <= -1) {
-              ctxDeltaHtml = `<span class="agt-th-rep-delta">(${esc(String(Math.round(rawD)))}%)</span>`;
+              ctxDeltaInner = `${esc(String(Math.round(rawD)))}%`;
+              ctxDeltaCol = '#10b981';
             } else if (rawD <= -0.1) {
-              ctxDeltaHtml = '<span class="agt-th-rep-delta">(-<span class="agt-th-rep-lt">&lt;</span>1%)</span>';
+              ctxDeltaInner = '-<span class="agt-th-rep-lt">&lt;</span>1%';
+              ctxDeltaCol = '#10b981';
             } else {
-              ctxDeltaHtml = '<span class="agt-th-rep-delta">(+<span class="agt-th-rep-lt">&lt;</span>1%)</span>';
+              ctxDeltaInner = '+<span class="agt-th-rep-lt">&lt;</span>1%';
+              ctxDeltaCol = rawD > 0 ? '#ef4444' : '#64748b';
             }
+            ctxDeltaHtml = `<span class="agt-th-rep-delta">(<span style="color:${ctxDeltaCol};">${ctxDeltaInner}</span>)</span>`;
           }
 
           const totalStr = fmtTokLower(ts.totalTokens);
@@ -2771,8 +2886,8 @@
               </span>
             </div>
             <div class="agt-th-row agt-th-rep-meta">
-              <span>命中${esc(hitValStr)}${hitDeltaHtml}</span>
-              <span>上下文 <span style="color:${ctxCol};font-weight:700;">${esc(ctxValStr)}${ctxDeltaHtml}</span></span>
+              <span>命中 <span style="color:${hitCol};font-weight:700;">${esc(hitValStr)}</span>${hitDeltaHtml}</span>
+              <span>上下文 <span style="color:${ctxCol};font-weight:700;">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
             </div>
             <div class="agt-th-row agt-th-rep-total">
               <span>总计 ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
@@ -2964,6 +3079,112 @@
       renderThoughtBubbleContent(false);
     }
 
+    const CARD_MODEL_TOKEN_RULES = [
+      { re: /Gemini\s+4(?:\.\d+)?\b/gi, cls: 'agt-mt-gemini' },
+      { re: /Neon(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-gemini' },
+      { re: /Hydrogen(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-hydrogen' },
+      { re: /Carbon(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-carbon' },
+      { re: /Orchestrator\b/gi, cls: 'agt-mt-orch' },
+      { re: /Claude\b/gi, cls: 'agt-mt-claude' },
+      { re: /Sonnet(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-claude' },
+      { re: /Opus(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-opus' }
+    ];
+
+    const CARD_THINK_LEVEL_CLS = {
+      'low': 'agt-tl-low',
+      'medium': 'agt-tl-medium',
+      'high': 'agt-tl-high',
+      'extra high': 'agt-tl-extra-high'
+    };
+
+    function isPanelLightTheme(el) {
+      try {
+        const bg = el ? getComputedStyle(el).backgroundColor : '';
+        const m = bg && bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i);
+        if (m && (m[4] === undefined || Number(m[4]) > 0.1)) {
+          const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+          return lum > 0.5;
+        }
+      } catch (_) {}
+      const cls = `${document.documentElement.className || ''} ${document.body ? document.body.className || '' : ''}`;
+      if (/\b(vscode-light|light)\b/i.test(cls) && !/\b(vscode-dark|dark)\b/i.test(cls)) return true;
+      if (/\b(vscode-dark|dark)\b/i.test(cls)) return false;
+      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    }
+
+    function formatModelPlainSegment(seg) {
+      if (!seg) return '';
+      let out = '';
+      let pos = 0;
+      while (pos < seg.length) {
+        let best = null;
+        for (const rule of CARD_MODEL_TOKEN_RULES) {
+          rule.re.lastIndex = pos;
+          const m = rule.re.exec(seg);
+          if (m && (!best || m.index < best.index)) {
+            best = { index: m.index, text: m[0], cls: rule.cls };
+          }
+        }
+        if (!best) {
+          const rest = seg.slice(pos);
+          if (rest.trim()) out += `<span class="agt-mt-fallback">${esc(rest)}</span>`;
+          else out += esc(rest);
+          break;
+        }
+        if (best.index > pos) {
+          const gap = seg.slice(pos, best.index);
+          if (gap.trim()) out += `<span class="agt-mt-fallback">${esc(gap)}</span>`;
+          else out += esc(gap);
+        }
+        out += `<span class="${best.cls}">${esc(best.text)}</span>`;
+        pos = best.index + best.text.length;
+      }
+      return out;
+    }
+
+    function formatModelLabelHtml(text) {
+      const s = String(text || '');
+      let out = '';
+      let i = 0;
+      while (i < s.length) {
+        const openIdx = s.indexOf('(', i);
+        if (openIdx === -1) {
+          out += formatModelPlainSegment(s.slice(i));
+          break;
+        }
+        if (openIdx > i) out += formatModelPlainSegment(s.slice(i, openIdx));
+        let depth = 1;
+        let j = openIdx + 1;
+        while (j < s.length && depth > 0) {
+          if (s[j] === '(') depth += 1;
+          else if (s[j] === ')') depth -= 1;
+          j += 1;
+        }
+        if (depth !== 0) {
+          out += `<span class="agt-model-paren">(</span>${formatModelPlainSegment(s.slice(openIdx + 1))}`;
+          break;
+        }
+        const inner = s.slice(openIdx + 1, j - 1);
+        const tlKey = !inner.includes('(') ? inner.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+        const tlCls = CARD_THINK_LEVEL_CLS[tlKey];
+        const innerHtml = tlCls
+          ? `<span class="${tlCls}">${esc(inner)}</span>`
+          : formatModelLabelHtml(inner);
+        out += `<span class="agt-model-paren">(</span>${innerHtml}<span class="agt-model-paren">)</span>`;
+        i = j;
+      }
+      return out;
+    }
+
+    function getPlanTierCls(name) {
+      const s = String(name || '');
+      if (/\bultra\b/i.test(s)) return 'agt-plan-ultra';
+      if (/\bpro\b/i.test(s)) return 'agt-plan-pro';
+      if (/\bplus\b/i.test(s)) return 'agt-plan-plus';
+      if (/\bfree\b/i.test(s)) return 'agt-plan-free';
+      return 'agt-plan-free';
+    }
+
     function renderTelemetryCard() {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'card') return;
@@ -2996,15 +3217,19 @@
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
       const ctxPct = conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : 0;
-      const ctxCol = pctColor(ctxPct, false);
-      const srvGroups = (conv && conv.tokenBreakdown && Array.isArray(conv.tokenBreakdown.groups))
-        ? conv.tokenBreakdown.groups
-        : [];
-      const hitStr = conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined ? `${conv.cacheHitPct}%` : '—';
+      const hasActiveConv = Boolean(
+        conv && (ctxTok > 0 || (conv.steps || 0) > 0 || (conv.rounds || 0) > 0 || (conv.totalTokens || 0) > 0 || conv.isThinking)
+      );
+      const ctxCol = ctxPctColor(ctxPct);
+      const hitPct = conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined
+        ? Math.max(0, Math.min(100, Number(conv.cacheHitPct) || 0))
+        : null;
+      const hitStr = hitPct !== null ? `${conv.cacheHitPct}%` : '—';
+      const hitCol = cacheHitColor(hitPct);
 
       let quotaHtml = '<div style="font-size:11px;opacity:.65;">正在同步额度数据…</div>';
       if (groups.length > 0) {
-        const activeModel = (conv && conv.modelLabel) || '';
+        const activeModel = (hasActiveConv && conv && conv.modelLabel) || '';
         const sorted = [...groups].sort((a, b) => {
           const aMatch = activeModel && /claude|gpt/i.test(activeModel) ? /claude/i.test(a.label) : /gemini/i.test(a.label) && !/argon/i.test(a.label);
           const bMatch = activeModel && /claude|gpt/i.test(activeModel) ? /claude/i.test(b.label) : /gemini/i.test(b.label) && !/argon/i.test(b.label);
@@ -3016,98 +3241,93 @@
           if (idx === 0) {
             return `
               <div style="margin-bottom:6px;">
-                <div style="font-size:11px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;">
-                  <span>${esc(shortLbl)}</span>
-                  ${planName ? `<span style="font-size:10px;opacity:.7;">${esc(planName)}</span>` : ''}
-                </div>
                 ${buckets.map((b) => {
                   const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-                  const col = pctColor(rem, true);
-                  const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs);
+                  const col = quotaPctColor(rem);
+                  const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs, true);
                   return `
                     <div class="agt-bar-row" style="margin-bottom:4px;">
                       <div class="agt-bar-meta">
-                        <span>${esc(b.windowLabel || 'Quota')}</span>
-                        <span class="agt-mono" style="color:${col};font-weight:700;">剩 ${rem}%${reset ? ` · ${esc(reset)}` : ''}</span>
+                        <span style="color:var(--muted-foreground, #94a3b8);">${esc(fmtQuotaWindowLabel(b))}</span>
+                        <span class="agt-mono" style="color:${col};font-weight:700;">${rem}%${reset ? `<span style="margin-left:6px;">${esc(reset)}</span>` : ''}</span>
                       </div>
-                      <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                      <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;background:${col};"></div></div>
                     </div>`;
                 }).join('')}
               </div>`;
           }
           const summaryBits = buckets.map((b) => {
             const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-            const col = pctColor(rem, true);
-            return `<span class="agt-mono" style="color:${col};">${esc(b.windowLabel)} ${rem}%</span>`;
-          }).join(' · ');
+            const col = quotaPctColor(rem);
+            return `<span class="agt-mono" style="color:${col};">${esc(fmtQuotaWindowLabel(b))} ${rem}%</span>`;
+          }).join('<span style="color:var(--muted-foreground, #94a3b8);opacity:.6;"> / </span>');
           return `
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;opacity:.88;">
-              <span>${esc(shortLbl)}</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;">
+              <span style="color:var(--muted-foreground, #94a3b8);">${esc(shortLbl)}</span>
               <span>${summaryBits || '—'}</span>
             </div>`;
         }).join('');
       }
 
       const modelDisplay = (conv && conv.modelLabel) || '待命';
+      panel.classList.toggle('is-light', isPanelLightTheme(panel));
+      // 暂时移除 等待观察反馈是否有必要留存
+      // <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
+      void poseInfo;
       const html = `
-        <div class="agt-card-head">
+        <div class="agt-card-head is-borderless">
           <div class="agt-card-title">
             <span>✦ Gemini-tan</span>
           </div>
-          <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
+          <span class="agt-card-pat-count">已被戳 ${hud.prefs.patCount || 0} 次</span>
         </div>
 
-        <div class="agt-card-model-row" title="${esc(modelDisplay)}">
-          <span class="agt-card-model-lbl">🤖 当前模型</span>
-          <span class="agt-card-model-val agt-mono">${esc(modelDisplay)}</span>
-        </div>
+        <div class="agt-card-divider"></div>
 
-        <div class="agt-card-sec">
-          <div class="agt-card-sec-title">
-            <span>🧠 上下文长度</span>
-            <span class="agt-mono" style="color:${conv ? ctxCol : 'inherit'};font-weight:700;">
-              ${conv ? `${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)` : '暂无活跃对话'}
-            </span>
-          </div>
-          <div class="agt-bar-track" style="height:7px;">
-            <div class="agt-bar-fill" style="width:${conv ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
-          </div>
-          ${conv ? `
-            <div class="agt-sub-breakdown">
-              ${srvGroups.slice(0, 3).map((g) => `<span>${esc(g.name.replace('System Prompt', '系统').replace('Chat Messages', '对话').replace('Tools', '工具'))}: ${fmtTok(g.numTokens)}</span>`).join('')}
-              ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:700;">压缩 ${conv.compactions}次</span>` : ''}
+        ${hasActiveConv ? `
+          <div>
+            <div class="agt-card-model-row" title="${esc(modelDisplay)}">
+              <span class="agt-card-sec-heading">当前对话</span>
+              <span class="agt-card-model-val agt-mono">${formatModelLabelHtml(modelDisplay)}</span>
             </div>
-          ` : ''}
-        </div>
-
-        <div class="agt-card-sec">
-          <div class="agt-card-sec-title">
-            <span>📊 本对话已使用 Token</span>
-            <span class="agt-mono">${conv ? `${conv.rounds || 0}轮 ${conv.steps || 0}步${conv.tokPerSec > 0 ? ` · ${conv.tokPerSec} tok/s` : ''}` : '新对话'}</span>
           </div>
-          ${conv ? `
-            <div class="agt-kv-grid">
-              <div class="agt-kv">
-                <div class="agt-kv-k">累计总 Token</div>
-                <div class="agt-kv-v agt-mono">${fmtTok(conv.totalTokens)} tok</div>
+
+          <div class="agt-card-sec">
+            <div class="agt-bar-row" style="margin-bottom:7px;">
+              <div class="agt-card-sec-title" style="margin-bottom:4px;">
+                <span>缓存命中</span>
+                <span class="agt-mono" style="color:${hitCol};font-weight:700;">${hitStr}</span>
               </div>
-              <div class="agt-kv">
-                <div class="agt-kv-k">缓存命中率</div>
-                <div class="agt-kv-v agt-mono" style="color:#38bdf8;">${hitStr}</div>
+              <div class="agt-bar-track">
+                <div class="agt-bar-fill" style="width:${hitPct !== null && hitPct > 0 ? Math.max(2, hitPct) : 0}%;background:${hitCol};"></div>
               </div>
             </div>
-            <div class="agt-sub-breakdown agt-mono">
-              <span>新输入 ${fmtTok(conv.inputTokens)}</span>
-              <span>· 缓存读 ${fmtTok(conv.cacheReadTokens)}</span>
-              <span>· 输出 ${fmtTok(conv.outputTokens)}</span>
+            <div class="agt-card-sec-title" style="margin-bottom:4px;">
+              <span>上下文</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;">
+                ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:700;">压缩 ${conv.compactions}次</span>` : ''}
+                <span class="agt-mono" style="color:${ctxCol};font-weight:700;">
+                  ${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)
+                </span>
+              </span>
             </div>
-          ` : '<div style="font-size:11px;opacity:.65;">开始对话后实时统计 Token 用量</div>'}
-        </div>
+            <div class="agt-bar-track">
+              <div class="agt-bar-fill" style="width:${ctxPct > 0 ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
+            </div>
+            <div class="agt-card-tri-row agt-mono">
+              <span>${conv.rounds || 0}轮 ${conv.steps || 0}步</span>
+              <span>${conv.tokPerSec > 0 ? `${conv.tokPerSec} tok/s` : ''}</span>
+              <span style="font-weight:600;">${fmtCardTotalTok(conv.totalTokens)}</span>
+            </div>
+          </div>
 
-        <div class="agt-card-sec">
-          <div class="agt-card-sec-title">
-            <span>⚡ 模型剩余额度</span>
-            <span style="font-size:10px;opacity:.65;">已被戳 ${hud.prefs.patCount || 0} 次</span>
+          <div class="agt-card-divider"></div>
+        ` : ''}
+
+        <div>
+          <div class="agt-card-sec-title" style="margin-bottom:6px;">
+            <span class="agt-card-sec-heading">剩余额度</span>
+            ${planName ? `<span class="agt-card-plan-val ${getPlanTierCls(planName)}">${esc(planName)}</span>` : ''}
           </div>
           ${quotaHtml}
         </div>
@@ -3134,7 +3354,7 @@
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
 
-      const pluginVer = hud.pluginVersion || '0.8.0-rc.1+1127';
+      const pluginVer = hud.pluginVersion || '0.8.1+1128';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -3780,7 +4000,7 @@
                     const col = pctColor(rem, true);
                     return `
                       <div class="agt-bar-row">
-                        <div class="agt-bar-meta"><span>${esc(b.windowLabel)}</span><span class="agt-mono" style="color:${col};">${rem}%</span></div>
+                        <div class="agt-bar-meta"><span>${esc(fmtQuotaWindowLabel(b))}</span><span class="agt-mono" style="color:${col};">${rem}%</span></div>
                         <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
                         <div style="font-size:9.5px;opacity:.6;text-align:right;">${esc(fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs))}</div>
                       </div>`;

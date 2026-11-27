@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.8.0-rc.1+1127';
+    const FALLBACK_PLUGIN_VERSION = '0.8.1+1128';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
@@ -757,7 +757,7 @@
               return {
                 bucketId: b.bucketId || '',
                 windowKind: b.window || 'other',
-                windowLabel: b.window === '5h' ? '5-hour' : (b.window === 'weekly' ? 'Weekly' : (b.displayName || 'Quota')),
+                windowLabel: b.window === '5h' ? '5h' : (b.window === 'weekly' ? '周' : (b.displayName || 'Quota')),
                 remainingPct: Math.round(rem * 1000) / 10,
                 usedPct: Math.round((1 - rem) * 1000) / 10,
                 resetMs,
