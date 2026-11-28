@@ -26,3 +26,27 @@
 * 调整任务结束报告气泡中「上下文」与「命中」括号变动值的着色范围：外层括号统一保留常规灰蓝（`#64748b`），仅对内部增减数值与正负号应用语义色（上下文增量为红+ `#ef4444` / 绿- `#10b981` / 零值灰蓝，缓存命中增量为绿+ `#10b981` / 红- `#ef4444` / 零值灰蓝）。
 * 将 `CARD_MODEL_TOKEN_RULES`、`CARD_THINK_LEVEL_CLS`、`isPanelLightTheme`、`formatModelPlainSegment`、`formatModelLabelHtml`、`getPlanTierCls` 外提至 `renderTelemetryCard` 外部，避免每次轮询刷新重复创建辅助函数与正则规则。
 * 在 `workspace/TODO.md` 中补充右键信息卡浅色主题适配与 `poseInfo` 冗余计算/死样式清理两项待办。
+
+---
+
+# v0.8.2+1128 更新说明
+
+建立并落地全局配色规范（`workspace/AGY Gemini-tan HUD 全局配色规范.md`）：完成右键信息卡、底部遥测栏与设置弹窗的宿主亮/暗双态适配，并统一挂件头顶三大气泡的底板极性、倒计时回血语义与纯 class 化样式架构。
+
+### 新增与改动
+
+* **全局五档状态色与宿主亮/暗主题双态适配**：
+  * **CSS 变量驱动体系**：在 `hud/preload_hud.js` 中为底部遥测栏（`#agy-geminitan-stats-bar`）、右键信息卡（`.agt-panel`）、观察窗弹窗（`.agt-modal-card`）与头顶气泡容器（`.agt-thought-wrap`）引入统一的 `--agt-tier-1` ~ `--agt-tier-5` / `--agt-tier-na` 变量及 `.agt-t*` / `.agt-bg-t*` 工具类，确保数值文字、单位与进度条填充色同步切换，消除硬编码单套色值。
+  * **右键信息卡 & 底部遥测栏亮色适配（`.is-light`）**：
+    * 订阅方案 `.agt-plan-free` / `.agt-plan-plus` / `.agt-plan-pro` / `.agt-plan-ultra`、上下文压缩提示（`.agt-compact-pill` / `.agt-card-compact`）、模型括号 `.agt-model-paren` 与次级按钮 Hover 状态均按色相锁定原则补齐亮/暗双套色值（修复亮色白底下 `Plus` 档位隐形与括号过淡问题）。
+    * `.agt-panel.is-light` 移除混入的深蓝底色并收敛亮色边框与投影浓度，结合 `MutationObserver` 与 `prefers-color-scheme` 监听实时同步 `syncHostThemeClasses()`。
+* **头顶三大气泡配色统一与底板极性分离**：
+  * **内部亮底锁定 & SVG 外壳双态**：头顶气泡（额度、任务完成报告、思考/等待忙碌）内部永久锁定白底 `rgba(255, 255, 255, 0.96)` 与亮底状态色板；气泡 SVG 外壳通过 `.agt-thought-wrap.is-host-light` 在挂载、打开与主题变化时随宿主切换描边（暗底 `#4F5D95` / 亮底 `#293978`）与投影浓度。
+  * **文案与状态色对齐**：统一思考状态头（`#2563EB` / `#EA580C` / `#0E7490`）、气泡标题（`#3B4B8C`）、台词正文（`#33418C`）、行标签与附属单位（`#5B6B88`）、斜杠分隔符（`rgba(100, 116, 139, 0.65)`）及次要文本（`#64748B`）；移除 `.agt-th-rep-delta` 的 `opacity: 0.9`，避免冲淡括号内红/绿变动色。
+* **重置倒计时「绿 / 黄 / 橙」三段回血逻辑统一**：
+  * 升级 `quotaResetTier(bucketOrKind, diffMs)` 同时支持右键信息卡与额度气泡调用，将远期等待档位（5h `> 180 分钟` / 周 `> 120 小时`）由原 `'t5'` 红统一收敛为 `'t4'` 橙，按所在容器极性分别输出暗底或亮底色值。
+
+### 修复与清理
+
+* **DOM 渲染与 CSS 死代码清理**：重构 `buildQuotaBubbleContext` 与 `renderThoughtBubbleContent`，全面消除气泡内联 `style="color:..."` 拼接；移除 `BUBBLE_LIGHT_TIER_HEX`、`quotaPctColor`、`ctxPctColor`、`cacheHitColor`、`reset5hColor`、`resetWeekColor` 冗余映射，并清理 `.agt-th-hero`、`.agt-th-sub`、`.agt-th-hint` 等无引用遗留样式，合并归并 `.agt-th-title`、`.agt-th-label`、`.agt-th-unit` 等共用规则。
+* **版本号同步**：更新 `plugin.json`、`README.md`、`hud/main_bridge.js` 与 `hud/preload_hud.js` 至 `0.8.2+1128`。

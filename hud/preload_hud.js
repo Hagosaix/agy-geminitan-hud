@@ -103,14 +103,54 @@
 #${IDS.stats} .agt-ctx-hit {
   margin-left: 3px;
 }
+#${IDS.stats},
+#${IDS.petRoot} .agt-panel,
+.agt-modal-card {
+  --agt-tier-1: #60A5FA;
+  --agt-tier-2: #34D399;
+  --agt-tier-3: #FACC15;
+  --agt-tier-4: #FB923C;
+  --agt-tier-5: #F87171;
+  --agt-tier-na: #94A3B8;
+}
+#${IDS.stats}.is-light,
+#${IDS.petRoot} .agt-panel.is-light,
+.agt-modal-card.is-light,
+#${IDS.petRoot} .agt-thought-wrap {
+  --agt-tier-1: #2563EB;
+  --agt-tier-2: #059669;
+  --agt-tier-3: #CA8A04;
+  --agt-tier-4: #EA580C;
+  --agt-tier-5: #DC2626;
+  --agt-tier-na: #64748B;
+}
+.agt-t1 { color: var(--agt-tier-1); }
+.agt-t2 { color: var(--agt-tier-2); }
+.agt-t3 { color: var(--agt-tier-3); }
+.agt-t4 { color: var(--agt-tier-4); }
+.agt-t5 { color: var(--agt-tier-5); }
+.agt-t-na { color: var(--agt-tier-na); }
+.agt-bar-fill.agt-bg-t1 { background: var(--agt-tier-1); }
+.agt-bar-fill.agt-bg-t2 { background: var(--agt-tier-2); }
+.agt-bar-fill.agt-bg-t3 { background: var(--agt-tier-3); }
+.agt-bar-fill.agt-bg-t4 { background: var(--agt-tier-4); }
+.agt-bar-fill.agt-bg-t5 { background: var(--agt-tier-5); }
+.agt-bar-fill.agt-bg-t-na { background: var(--agt-tier-na); }
+.agt-fw-semi { font-weight: 600; }
+.agt-fw-bold { font-weight: 700; }
+
 #${IDS.stats} .agt-compact-pill {
   font-size: 9.5px;
   line-height: 13px;
   padding: 0 5px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.16);
-  color: #f59e0b;
+  color: #FBBF24;
   font-weight: 600;
+}
+#${IDS.stats}.is-light .agt-compact-pill {
+  background: rgba(217, 119, 6, 0.14);
+  color: #B45309;
 }
 
 .agt-bar-row {
@@ -372,8 +412,20 @@
   height: 100%;
   display: block;
   overflow: visible;
-  filter: drop-shadow(0 8px 20px rgba(15, 23, 42, 0.22));
-  transition: transform 0.25s ease;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.38));
+  transition: transform 0.25s ease, filter 0.2s ease;
+}
+#${IDS.petRoot} .agt-thought-svg ellipse {
+  fill: #FFFFFF;
+  fill-opacity: 0.96;
+  stroke: #4F5D95;
+  transition: stroke 0.2s ease;
+}
+#${IDS.petRoot} .agt-thought-wrap.is-host-light .agt-thought-svg {
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.14));
+}
+#${IDS.petRoot} .agt-thought-wrap.is-host-light .agt-thought-svg ellipse {
+  stroke: #293978;
 }
 #${IDS.petRoot}.is-left .agt-thought-svg {
   transform: scaleX(-1);
@@ -418,21 +470,21 @@
 .agt-th-think-head {
   font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 800;
-  color: #3b4b8c;
+  color: #2563EB;
   line-height: 1.2;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 .agt-th-think-head.is-deep {
-  color: #c2410c;
+  color: #EA580C;
 }
 .agt-th-think-head.is-ask {
-  color: #0284c7;
+  color: #0E7490;
 }
+.agt-th-line,
 .agt-th-think-line {
-  font-size: calc(12px * var(--agt-bubble-scale, 1));
   font-weight: 800;
-  color: #33418c;
+  color: #33418C;
   line-height: 1.35;
   word-break: break-word;
   max-width: 100%;
@@ -441,13 +493,23 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.agt-th-line {
+  font-size: calc(13px * var(--agt-bubble-scale, 1));
+}
+.agt-th-think-line {
+  font-size: calc(12px * var(--agt-bubble-scale, 1));
+}
 .agt-th-title {
   font-size: calc(10.5px * var(--agt-bubble-scale, 1));
   font-weight: 800;
-  color: #3b4b8c;
+  color: #3B4B8C;
   line-height: 1.2;
   letter-spacing: 0.02em;
   margin-bottom: calc(2px * var(--agt-bubble-scale, 1));
+}
+.agt-thought-hit.is-report .agt-th-title {
+  line-height: 1.18;
+  margin-bottom: calc(0.5px * var(--agt-bubble-scale, 1));
 }
 .agt-th-row {
   display: inline-flex;
@@ -463,11 +525,22 @@
 .agt-th-row-reset {
   margin: calc(1px * var(--agt-bubble-scale, 1)) 0 calc(3px * var(--agt-bubble-scale, 1));
 }
-.agt-th-key {
+.agt-th-label {
   font-size: calc(9.5px * var(--agt-bubble-scale, 1));
   font-weight: 700;
-  color: #5b6b88;
+  color: #5B6B88;
   margin-right: calc(6px * var(--agt-bubble-scale, 1));
+}
+.agt-th-label.is-cost {
+  font-size: calc(9px * var(--agt-bubble-scale, 1));
+  margin-right: calc(5px * var(--agt-bubble-scale, 1));
+}
+.agt-th-label.is-rem {
+  font-size: calc(10px * var(--agt-bubble-scale, 1));
+  margin-right: calc(4px * var(--agt-bubble-scale, 1));
+}
+.agt-th-rep-label {
+  color: #5B6B88;
 }
 .agt-th-val-lg {
   font-size: calc(15.5px * var(--agt-bubble-scale, 1));
@@ -481,86 +554,33 @@
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
+.agt-th-unit {
+  font-size: 0.6em;
+  font-weight: 700;
+  color: #5B6B88;
+  letter-spacing: 0;
+  margin-left: calc(1px * var(--agt-bubble-scale, 1));
+}
 .agt-th-sep {
-  color: #94a3b8;
+  color: rgba(100, 116, 139, 0.65);
   font-weight: 700;
   margin: 0 calc(2px * var(--agt-bubble-scale, 1));
 }
 .agt-th-quote {
   font-size: calc(8.5px * var(--agt-bubble-scale, 1));
   font-weight: 500;
-  color: #94a3b8;
+  color: #64748B;
   line-height: 1.25;
   max-width: 90%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agt-th-label {
-  font-size: calc(11px * var(--agt-bubble-scale, 1));
-  font-weight: 700;
-  color: #3b4b8c;
-  line-height: 1.2;
-}
-.agt-th-hero {
-  font-size: calc(21px * var(--agt-bubble-scale, 1));
-  font-weight: 900;
-  line-height: 1.1;
-  margin: 1px 0 2px;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.agt-th-sub {
-  font-size: calc(10px * var(--agt-bubble-scale, 1));
-  font-weight: 600;
-  color: #5b6b88;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-.agt-th-line {
-  font-size: calc(13px * var(--agt-bubble-scale, 1));
-  font-weight: 800;
-  color: #33418c;
-  line-height: 1.35;
-  word-break: break-word;
-  max-width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.agt-th-hint {
-  margin-top: 3px;
-  font-size: calc(9px * var(--agt-bubble-scale, 1));
-  color: #94a3b8;
-  font-weight: 600;
-}
-.agt-th-rep-title {
-  font-size: calc(10.5px * var(--agt-bubble-scale, 1));
-  font-weight: 800;
-  color: #3b4b8c;
-  line-height: 1.18;
-  letter-spacing: 0.02em;
-  margin-bottom: calc(0.5px * var(--agt-bubble-scale, 1));
-}
-.agt-th-rep-cost-key {
-  font-size: calc(9px * var(--agt-bubble-scale, 1));
-  font-weight: 700;
-  color: #5b6b88;
-  margin-right: calc(5px * var(--agt-bubble-scale, 1));
-}
 .agt-th-rep-cost-val {
   font-size: calc(14px * var(--agt-bubble-scale, 1));
   font-weight: 900;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-}
-.agt-th-rep-cost-unit {
-  font-size: 0.6em;
-  font-weight: 700;
-  color: #5b6b88;
-  letter-spacing: 0;
-  margin-left: calc(1px * var(--agt-bubble-scale, 1));
 }
 .agt-th-rep-lt {
   font-size: 0.68em;
@@ -572,35 +592,28 @@
 .agt-th-rep-rem {
   font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 700;
-  color: #5b6b88;
+  color: #5B6B88;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   margin-bottom: calc(1px * var(--agt-bubble-scale, 1));
 }
-.agt-th-rep-rem-key {
-  margin-right: calc(4px * var(--agt-bubble-scale, 1));
-}
 .agt-th-rep-rem-val {
   font-weight: 800;
 }
-.agt-th-rep-meta {
-  font-size: calc(8.5px * var(--agt-bubble-scale, 1));
-  font-weight: 600;
-  color: #64748b;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  gap: calc(5px * var(--agt-bubble-scale, 1));
-}
+.agt-th-rep-meta,
 .agt-th-rep-total {
   font-size: calc(8.5px * var(--agt-bubble-scale, 1));
   font-weight: 600;
-  color: #64748b;
+  color: #64748B;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
+.agt-th-rep-meta {
+  gap: calc(5px * var(--agt-bubble-scale, 1));
+}
 .agt-th-rep-delta {
+  color: #64748B;
   font-weight: 600;
-  opacity: 0.9;
 }
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
@@ -625,6 +638,11 @@
   pointer-events: none;
   transform: translateY(8px) scale(0.97);
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+}
+#${IDS.petRoot} .agt-panel.is-light {
+  background: color-mix(in srgb, var(--card, #ffffff) 96%, #f8fafc);
+  border: 1px solid rgba(124, 58, 237, 0.22);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
 }
 #${IDS.petRoot}.is-left .agt-panel {
   right: auto;
@@ -745,11 +763,14 @@
   color: #94a3b8;
   white-space: nowrap;
 }
-.agt-plan-free { color: #94a3b8; }
-/* TODO:未作白色适配 */
-.agt-plan-plus { color: #ffffff; }
-.agt-plan-pro { color: #60a5fa; }
-.agt-plan-ultra { color: #a78bfa; }
+.agt-plan-free { color: #94A3B8; }
+.agt-plan-plus { color: #FFFFFF; }
+.agt-plan-pro { color: #60A5FA; }
+.agt-plan-ultra { color: #A78BFA; }
+#${IDS.petRoot} .agt-panel.is-light .agt-plan-free { color: #64748B; }
+#${IDS.petRoot} .agt-panel.is-light .agt-plan-plus { color: #1E293B; }
+#${IDS.petRoot} .agt-panel.is-light .agt-plan-pro { color: #2563EB; }
+#${IDS.petRoot} .agt-panel.is-light .agt-plan-ultra { color: #7C3AED; }
 .agt-card-model-val {
   font-size: 13.5px;
   font-style: italic;
@@ -763,6 +784,7 @@
   text-align: right;
 }
 .agt-model-paren { color: rgba(148, 163, 184, 0.45); font-weight: 600; }
+#${IDS.petRoot} .agt-panel.is-light .agt-model-paren { color: rgba(100, 116, 139, 0.65); }
 .agt-mt-gemini { color: #60A5FA; }
 .agt-mt-hydrogen { color: #22D3EE; }
 .agt-mt-carbon { color: #818CF8; }
@@ -785,37 +807,63 @@
 #${IDS.petRoot} .agt-panel.is-light .agt-tl-medium { color: #047857; }
 #${IDS.petRoot} .agt-panel.is-light .agt-tl-high { color: #A16207; }
 #${IDS.petRoot} .agt-panel.is-light .agt-tl-extra-high { color: #E11D48; }
+.agt-card-compact {
+  color: #FBBF24;
+  font-weight: 700;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-card-compact {
+  color: #D97706;
+}
 .agt-card-sec {
   margin-top: 6px;
+}
+.agt-bar-row.is-hit-row {
+  margin-bottom: 7px;
 }
 .agt-card-sec-title {
   font-size: 11px;
   font-weight: 700;
   color: var(--muted-foreground, #94a3b8);
-  margin-bottom: 5px;
+  margin-bottom: 4px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
 }
-.agt-kv-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.agt-card-sec-title.is-quota-head {
+  margin-bottom: 6px;
+}
+.agt-card-ctx-meta {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
-.agt-kv {
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--foreground, #fff) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.1)) 85%, transparent);
+.agt-quota-sync {
+  font-size: 11px;
+  opacity: 0.65;
 }
-.agt-sub-breakdown {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 7px;
-  margin-top: 4px;
-  font-size: 10px;
+.agt-quota-primary {
+  margin-bottom: 6px;
+}
+.agt-quota-primary .agt-bar-row {
+  margin-bottom: 4px;
+}
+.agt-quota-muted {
   color: var(--muted-foreground, #94a3b8);
+}
+.agt-quota-reset {
+  margin-left: 6px;
+}
+.agt-quota-sub-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  padding: 2px 0;
+}
+.agt-quota-sep {
+  color: var(--muted-foreground, #94a3b8);
+  opacity: 0.6;
 }
 .agt-card-actions {
   display: flex;
@@ -840,6 +888,10 @@
 .agt-btn:hover {
   border-color: #8b5cf6;
   background: rgba(139, 92, 246, 0.16);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-btn:hover {
+  border-color: #7C3AED;
+  background: rgba(124, 58, 237, 0.10);
 }
 .agt-btn-primary {
   background: linear-gradient(135deg, #7c3aed, #2563eb);
@@ -1006,55 +1058,45 @@
       return GEMINI_FIXED_CONTEXT_MAX;
     }
 
-    function fmtTok(n) {
+    function formatTokCore(n, { kUnit = 'K', mUnit = 'M', mPrec2Under10M = true, suffix = '' } = {}) {
       const v = Number(n) || 0;
-      if (v <= 0) return '0';
-      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}M`;
-      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-      return String(Math.round(v));
+      if (v <= 0) return `0${suffix}`;
+      if (v >= 999_950) {
+        const dec = mPrec2Under10M && v < 10_000_000 ? 2 : 1;
+        return `${(v / 1_000_000).toFixed(dec).replace(/\.?0+$/, '')}${mUnit}${suffix}`;
+      }
+      if (v >= 1_000) {
+        return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}${kUnit}${suffix}`;
+      }
+      return `${Math.round(v)}${suffix}`;
     }
 
-    function fmtTokLower(n) {
-      const v = Number(n) || 0;
-      if (v <= 0) return '0';
-      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}m`;
-      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
-      return String(Math.round(v));
-    }
-
-    function fmtCardTotalTok(n) {
-      const v = Number(n) || 0;
-      if (v <= 0) return '0 token';
-      if (v >= 999_950) return `${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, '')}M token`;
-      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}k token`;
-      return `${Math.round(v)} token`;
-    }
-
-    function fmtQuotaWindowLabel(b) {
-      if (!b) return 'Quota';
-      const lbl = String(b.windowLabel || '').trim();
-      if (b.windowKind === '5h' || /^5-?h(our)?$/i.test(lbl)) return '5h';
-      if (b.windowKind === 'weekly' || /^week(ly)?$/i.test(lbl)) return '周';
-      return lbl || 'Quota';
-    }
+    const fmtTok = (n) => formatTokCore(n);
+    const fmtTokLower = (n) => formatTokCore(n, { kUnit: 'k', mUnit: 'm' });
+    const fmtCardTotalTok = (n) => formatTokCore(n, { kUnit: 'k', suffix: ' token' });
+    const fmtBarTotalTok = (n) => formatTokCore(n, { mPrec2Under10M: false });
 
     function fmtCtxBarVal(n) {
       const v = Number(n) || 0;
       if (v <= 0) return '0';
-      const k = v / 1_000;
-      if (k >= 999.95) {
-        return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-      }
-      const kRounded = Math.max(0.1, Math.round(k * 10) / 10);
+      if (v >= 999_950) return formatTokCore(v, { mPrec2Under10M: false });
+      const kRounded = Math.max(0.1, Math.round((v / 1_000) * 10) / 10);
       return kRounded.toFixed(1).replace(/\.0$/, '');
     }
 
-    function fmtBarTotalTok(n) {
-      const v = Number(n) || 0;
-      if (v <= 0) return '0';
-      if (v >= 999_950) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-      if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
-      return String(Math.round(v));
+    function getQuotaWindowKind(b) {
+      if (!b) return 'other';
+      const lbl = String(b.windowLabel || '').trim();
+      if (b.windowKind === '5h' || /^5-?h(our)?$/i.test(lbl)) return '5h';
+      if (b.windowKind === 'weekly' || /^week(ly)?$/i.test(lbl)) return 'weekly';
+      return 'other';
+    }
+
+    function fmtQuotaWindowLabel(b) {
+      const kind = getQuotaWindowKind(b);
+      if (kind === '5h') return '5h';
+      if (kind === 'weekly') return '周';
+      return (b && String(b.windowLabel || '').trim()) || 'Quota';
     }
 
     function fmtResetCountdown(isoOrMs, shortUnits = false) {
@@ -1075,19 +1117,6 @@
       return `${Math.max(1, mins)}分钟后重置`;
     }
 
-    function fmtResetCompact(isoOrMs) {
-      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs || '');
-      if (!ms || !Number.isFinite(ms)) return '';
-      const diff = Math.max(0, ms - Date.now());
-      if (diff <= 0) return '即将重置';
-      const mins = Math.floor(diff / 60000);
-      const hrs = Math.floor(mins / 60);
-      const days = Math.floor(hrs / 24);
-      if (days > 0) return `${days}d${hrs % 24}h`;
-      if (hrs > 0) return `${hrs}h${mins % 60}m`;
-      return `${Math.max(1, mins)}m`;
-    }
-
     function esc(s) {
       return String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -1097,47 +1126,67 @@
         .replace(/'/g, '&#39;');
     }
 
-    function pctColor(pct, invertForRemaining = false) {
-      const val = Number(pct) || 0;
-      if (invertForRemaining) {
-        if (val <= 15) return '#ef4444';
-        if (val <= 35) return '#f59e0b';
-        return '#10b981';
+    function quotaTier(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 't-na';
+      const val = Number(pct);
+      if (val <= 10) return 't5';
+      if (val <= 25) return 't4';
+      if (val <= 50) return 't3';
+      if (val <= 85) return 't2';
+      return 't1';
+    }
+
+    function ctxTier(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 't-na';
+      const val = Number(pct);
+      if (val >= 90) return 't5';
+      if (val > 75) return 't4';
+      if (val > DEEP_CTX_THRESHOLD_PCT) return 't3';
+      if (val > 25) return 't2';
+      return 't1';
+    }
+
+    function cacheHitTier(pct) {
+      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 't-na';
+      const val = Number(pct);
+      if (val >= 90) return 't1';
+      if (val >= 75) return 't2';
+      if (val >= 50) return 't3';
+      if (val >= 30) return 't4';
+      return 't5';
+    }
+
+    function quotaResetTier(bucketOrKind, diffMs) {
+      if (diffMs === null || diffMs === undefined || diffMs === '' || typeof diffMs === 'boolean' || !Number.isFinite(Number(diffMs))) return 't-na';
+      const kind = typeof bucketOrKind === 'string' ? bucketOrKind : getQuotaWindowKind(bucketOrKind);
+      if (kind === 'weekly') {
+        const hrs = diffMs / 3600000;
+        if (hrs > 120) return 't4';
+        if (hrs > 48) return 't3';
+        return 't2';
       }
-      if (val >= 90) return '#ef4444';
-      if (val >= 78) return '#f97316';
-      if (val >= 62) return '#eab308';
-      return '#10b981';
+      const mins = diffMs / 60000;
+      if (mins > 180) return 't4';
+      if (mins > 90) return 't3';
+      return 't2';
     }
 
-    function quotaPctColor(pct) {
-      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
-      const val = Number(pct);
-      if (val <= 10) return '#ef4444';
-      if (val <= 25) return '#f97316';
-      if (val <= 50) return '#d99e00';
-      if (val <= 85) return '#10b981';
-      return '#2563eb';
+    function hasActiveConversation(conv) {
+      return Boolean(
+        conv && (
+          (Number(conv.contextTokens) || 0) > 0 ||
+          (conv.steps || 0) > 0 ||
+          (conv.rounds || 0) > 0 ||
+          (conv.totalTokens || 0) > 0 ||
+          conv.isThinking
+        )
+      );
     }
 
-    function ctxPctColor(pct) {
-      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
-      const val = Number(pct);
-      if (val >= 90) return '#ef4444';
-      if (val > 75) return '#f97316';
-      if (val > DEEP_CTX_THRESHOLD_PCT) return '#d99e00';
-      if (val > 25) return '#10b981';
-      return '#2563eb';
-    }
-
-    function cacheHitColor(pct) {
-      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return '#94a3b8';
-      const val = Number(pct);
-      if (val >= 90) return '#2563eb';
-      if (val >= 75) return '#10b981';
-      if (val >= 50) return '#d99e00';
-      if (val >= 30) return '#f97316';
-      return '#ef4444';
+    function getConvContextPct(conv) {
+      return conv && conv.contextPct !== null && conv.contextPct !== undefined
+        ? (Number(conv.contextPct) || 0)
+        : 0;
     }
 
     function getResetDiffMs(bucket) {
@@ -1160,14 +1209,6 @@
       return `${p.hrs}时${String(p.mins).padStart(2, '0')}分`;
     }
 
-    function reset5hColor(diffMs) {
-      if (diffMs === null) return '#94a3b8';
-      const mins = diffMs / 60000;
-      if (mins > 180) return '#ef4444';
-      if (mins > 90) return '#d99e00';
-      return '#10b981';
-    }
-
     function splitResetWeek(diffMs) {
       if (diffMs === null) return null;
       const totalHrs = Math.floor(diffMs / 3600000);
@@ -1178,14 +1219,6 @@
       const p = splitResetWeek(diffMs);
       if (!p) return '—';
       return `${p.days}天${p.hrs}时`;
-    }
-
-    function resetWeekColor(diffMs) {
-      if (diffMs === null) return '#94a3b8';
-      const hrs = diffMs / 3600000;
-      if (hrs > 120) return '#ef4444';
-      if (hrs > 48) return '#d99e00';
-      return '#10b981';
     }
 
     function isVisibleEl(el) {
@@ -1300,7 +1333,7 @@
     const TURN_END_DEBOUNCE_MS = 800;
 
     const hud = {
-      pluginVersion: '0.8.1+1128',
+      pluginVersion: '0.8.2+1128',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1677,30 +1710,29 @@
     function updateStatsBar() {
       const bar = document.getElementById(IDS.stats);
       if (!bar) return;
+      bar.classList.toggle('is-light', isHostLightTheme(bar));
+
       const conv = hud.state && hud.state.conv;
       const ctxTok = conv ? (Number(conv.contextTokens) || 0) : 0;
       const ctxMax = conv && Number(conv.contextMaxTokens) > 0
         ? Number(conv.contextMaxTokens)
         : GEMINI_FIXED_CONTEXT_MAX;
-      const pctExact = ctxMax > 0 ? Math.min(100, Math.round((ctxTok / ctxMax) * 1000) / 10) : 0;
-      const pctInt = ctxMax > 0 ? Math.min(100, Math.round((ctxTok / ctxMax) * 100)) : 0;
-      const hasActivity = Boolean(
-        conv && (ctxTok > 0 || (conv.steps || 0) > 0 || (conv.rounds || 0) > 0 || (conv.totalTokens || 0) > 0)
-      );
-      const pctCol = hasActivity ? ctxPctColor(pctInt) : 'inherit';
-      const isDeepCtx = hasActivity && pctInt > DEEP_CTX_THRESHOLD_PCT;
-      const usedCls = hasActivity && !isDeepCtx ? 'agt-ctx-used is-active' : 'agt-ctx-used';
-      const usedStyle = isDeepCtx ? ` style="color:${pctCol};font-weight:600;"` : '';
-      const pctStyle = hasActivity ? ` style="color:${pctCol};font-weight:600;"` : '';
+      const ctxPct = getConvContextPct(conv);
+      const pctDisp = Math.min(100, Math.round(ctxPct));
+      const hasActivity = hasActiveConversation(conv);
+      const cTier = ctxTier(ctxPct);
+      const isDeepCtx = hasActivity && ctxPct > DEEP_CTX_THRESHOLD_PCT;
+      const usedCls = hasActivity ? (isDeepCtx ? `agt-fw-semi agt-${cTier}` : 'agt-ctx-used is-active') : '';
+      const pctCls = hasActivity ? `agt-fw-semi agt-${cTier}` : '';
 
       const usedStr = fmtCtxBarVal(ctxTok);
       const maxStr = fmtCtxBarVal(ctxMax);
       const compactions = conv ? (Number(conv.compactions) || 0) : 0;
       const hasHitVal = Boolean(hasActivity && conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined);
-      const hitInt = (conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined)
+      const hitInt = hasHitVal
         ? Math.max(0, Math.min(100, Math.round(Number(conv.cacheHitPct) || 0)))
         : 0;
-      const hitStyle = hasHitVal ? ` style="color:${cacheHitColor(hitInt)};font-weight:600;"` : '';
+      const hitCls = hasHitVal ? `agt-fw-semi agt-${cacheHitTier(conv.cacheHitPct)}` : '';
       const totalStr = fmtBarTotalTok(conv ? conv.totalTokens : 0);
       const speedVal = conv && Number(conv.tokPerSec) > 0 ? Number(conv.tokPerSec) : 0;
       const speedStr = `${speedVal} tok/s`;
@@ -1710,7 +1742,7 @@
       const tip = conv
         ? [
             `模型: ${conv.modelLabel || '未知'}`,
-            `上下文: ${fmtTok(ctxTok)} / ${fmtTok(ctxMax)} (${pctExact}%)`,
+            `上下文: ${fmtTok(ctxTok)} / ${fmtTok(ctxMax)} (${ctxPct}%)`,
             `总用量: 新输入 ${fmtTok(conv.inputTokens)} · 缓存读取 ${fmtTok(conv.cacheReadTokens)} · 输出 ${fmtTok(conv.outputTokens)}`,
             conv.ttftMs ? `首字延迟 TTFT: ${(conv.ttftMs / 1000).toFixed(2)}s` : '',
             '点击打开 Gemini-tan 上下文观察窗'
@@ -1719,11 +1751,11 @@
       if (bar.title !== tip) bar.title = tip;
 
       const nextHtml = `
-        <span class="agt-seg agt-seg-ctx">
-          <span class="agt-ctx-pair"><span class="${usedCls}"${usedStyle}>${usedStr}</span><span class="agt-ctx-max">/${maxStr}</span></span>
-          <span class="agt-ctx-pct"${pctStyle}>(${pctInt}%)</span>
+        <span class="agt-seg">
+          <span class="agt-ctx-pair"><span${usedCls ? ` class="${usedCls}"` : ''}>${usedStr}</span><span class="agt-ctx-max">/${maxStr}</span></span>
+          <span${pctCls ? ` class="${pctCls}"` : ''}>(${pctDisp}%)</span>
           ${compactions > 0 ? `<span class="agt-compact-pill">压缩 ${compactions}次</span>` : ''}
-          <span class="agt-ctx-hit">命中 <span${hitStyle}>${hitInt}%</span></span>
+          <span class="agt-ctx-hit">命中 <span${hitCls ? ` class="${hitCls}"` : ''}>${hitInt}%</span></span>
         </span>
         <span class="agt-seg">${totalStr}</span>
         <span class="agt-seg">${speedStr}</span>
@@ -2608,10 +2640,10 @@
         remWStr,
         reset5Str,
         resetWStr,
-        col5: quotaPctColor(rem5),
-        colW: quotaPctColor(remW),
-        reset5Col: reset5hColor(diff5),
-        resetWCol: resetWeekColor(diffW)
+        tier5: quotaTier(rem5),
+        tierW: quotaTier(remW),
+        reset5Tier: quotaResetTier('5h', diff5),
+        resetWTier: quotaResetTier('weekly', diffW)
       };
     }
 
@@ -2733,7 +2765,11 @@
     function renderThoughtBubbleContent(withFade = false) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      const wrap = root.querySelector('.agt-thought-wrap');
       const hit = root.querySelector('.agt-thought-hit');
+      if (wrap && hud.bubbleStage > 0) {
+        wrap.classList.toggle('is-host-light', isHostLightTheme(wrap));
+      }
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
       if (hud.bubbleStage !== 2) {
         hud.stage2IdleTicks = 0;
@@ -2779,27 +2815,27 @@
         if (hud.bubbleStage === 1) {
           const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
           const randomLine = getQuotaBubbleRandomLine(qCtx);
-          const fmtResetUnitsHtml = (v1, u1, v2, u2, color) =>
-            `<span style="color:${color};">${v1}</span><span class="agt-th-rep-cost-unit">${u1}</span><span style="color:${color};">${v2}</span><span class="agt-th-rep-cost-unit">${u2}</span>`;
+          const fmtResetUnitsHtml = (v1, u1, v2, u2, tier) =>
+            `<span class="agt-${tier}">${v1}</span><span class="agt-th-unit">${u1}</span><span class="agt-${tier}">${v2}</span><span class="agt-th-unit">${u2}</span>`;
           const p5 = splitReset5h(qCtx.diff5);
           const pW = splitResetWeek(qCtx.diffW);
           const reset5Html = p5
-            ? fmtResetUnitsHtml(p5.hrs, '时', String(p5.mins).padStart(2, '0'), '分', qCtx.reset5Col)
-            : `<span style="color:${qCtx.reset5Col};">—</span>`;
+            ? fmtResetUnitsHtml(p5.hrs, '时', String(p5.mins).padStart(2, '0'), '分', qCtx.reset5Tier)
+            : '<span class="agt-t-na">—</span>';
           const resetWHtml = pW
-            ? fmtResetUnitsHtml(pW.days, '天', pW.hrs, '时', qCtx.resetWCol)
-            : `<span style="color:${qCtx.resetWCol};">—</span>`;
+            ? fmtResetUnitsHtml(pW.days, '天', pW.hrs, '时', qCtx.resetWTier)
+            : '<span class="agt-t-na">—</span>';
 
           return `
             <div class="agt-th-title">${esc(qCtx.grpShort)} 额度</div>
             <div class="agt-th-row agt-th-row-quota">
-              <span class="agt-th-key">剩余</span>
+              <span class="agt-th-label">剩余</span>
               <span class="agt-th-val-lg">
-                <span style="color:${qCtx.col5};">${esc(qCtx.rem5Str)}</span><span class="agt-th-rep-cost-unit">5h</span><span class="agt-th-sep">/</span><span style="color:${qCtx.colW};">${esc(qCtx.remWStr)}</span><span class="agt-th-rep-cost-unit">周</span>
+                <span class="agt-${qCtx.tier5}">${esc(qCtx.rem5Str)}</span><span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span><span class="agt-${qCtx.tierW}">${esc(qCtx.remWStr)}</span><span class="agt-th-unit">周</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-row-reset">
-              <span class="agt-th-key">离重置</span>
+              <span class="agt-th-label">离重置</span>
               <span class="agt-th-val-md">
                 ${reset5Html}<span class="agt-th-sep">/</span>${resetWHtml}
               </span>
@@ -2809,88 +2845,84 @@
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
           const ts = hud.turnSummary;
-          const fmtCostHtml = (delta, color) => {
-            if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) {
-              return '<span style="color:#94a3b8;">—</span>';
+          const fmtCostHtml = (delta) => {
+            if (delta === null || delta === undefined || delta === '' || typeof delta === 'boolean' || !Number.isFinite(Number(delta))) {
+              return '<span class="agt-t-na">—</span>';
             }
             const num = Number(delta);
             if (num < 0.1) {
-              return `<span style="color:${color};"><span class="agt-th-rep-lt">&lt;</span>0.1%</span>`;
+              return '<span class="agt-t1"><span class="agt-th-rep-lt">&lt;</span>0.1%</span>';
             }
-            return `<span style="color:${color};">${esc(String(num))}%</span>`;
+            return `<span class="agt-t1">${esc(String(num))}%</span>`;
           };
 
           const rem5Str = ts.rem5h !== null && ts.rem5h !== undefined ? `${ts.rem5h}%` : '—';
           const remWStr = ts.remWeek !== null && ts.remWeek !== undefined ? `${ts.remWeek}%` : '—';
-          const col5 = quotaPctColor(ts.rem5h);
-          const colW = quotaPctColor(ts.remWeek);
 
           const hitInt = ts.cacheHitPct !== null && ts.cacheHitPct !== undefined
             ? Math.max(0, Math.min(100, Math.round(Number(ts.cacheHitPct))))
             : null;
           const hitValStr = hitInt !== null ? `${hitInt}%` : '—';
-          const hitCol = cacheHitColor(hitInt);
           let hitDeltaHtml = '';
           if (hitInt !== null) {
             const dHit = (ts.deltaCacheHit !== null && ts.deltaCacheHit !== undefined && Number.isFinite(Number(ts.deltaCacheHit)))
               ? Math.round(Number(ts.deltaCacheHit))
               : 0;
             const dHitStr = dHit < 0 ? `${dHit}%` : `+${dHit}%`;
-            const dHitCol = dHit > 0 ? '#10b981' : (dHit < 0 ? '#ef4444' : '#64748b');
-            hitDeltaHtml = `<span class="agt-th-rep-delta">(<span style="color:${dHitCol};">${esc(dHitStr)}</span>)</span>`;
+            const dHitCls = dHit > 0 ? 'agt-t2' : (dHit < 0 ? 'agt-t5' : '');
+            hitDeltaHtml = `<span class="agt-th-rep-delta">(${dHitCls ? `<span class="${dHitCls}">${esc(dHitStr)}</span>` : esc(dHitStr)})</span>`;
           }
 
           const ctxInt = ts.ctxPct !== null && ts.ctxPct !== undefined
             ? Math.max(0, Math.min(100, Math.round(Number(ts.ctxPct))))
             : null;
           const ctxValStr = ctxInt !== null ? `${ctxInt}%` : '—';
-          const ctxCol = ctxPctColor(ctxInt);
           let ctxDeltaHtml = '';
           if (ctxInt !== null) {
             const rawD = (ts.deltaCtxPct !== null && ts.deltaCtxPct !== undefined && Number.isFinite(Number(ts.deltaCtxPct)))
               ? Number(ts.deltaCtxPct)
               : 0;
             let ctxDeltaInner = '';
-            let ctxDeltaCol = '#64748b';
+            let ctxDeltaCls = '';
             if (rawD >= 1) {
               ctxDeltaInner = `+${esc(String(Math.round(rawD)))}%`;
-              ctxDeltaCol = '#ef4444';
+              ctxDeltaCls = 'agt-t5';
             } else if (rawD <= -1) {
               ctxDeltaInner = `${esc(String(Math.round(rawD)))}%`;
-              ctxDeltaCol = '#10b981';
+              ctxDeltaCls = 'agt-t2';
             } else if (rawD <= -0.1) {
               ctxDeltaInner = '-<span class="agt-th-rep-lt">&lt;</span>1%';
-              ctxDeltaCol = '#10b981';
+              ctxDeltaCls = 'agt-t2';
             } else {
               ctxDeltaInner = '+<span class="agt-th-rep-lt">&lt;</span>1%';
-              ctxDeltaCol = rawD > 0 ? '#ef4444' : '#64748b';
+              ctxDeltaCls = rawD > 0 ? 'agt-t5' : '';
             }
-            ctxDeltaHtml = `<span class="agt-th-rep-delta">(<span style="color:${ctxDeltaCol};">${ctxDeltaInner}</span>)</span>`;
+            ctxDeltaHtml = `<span class="agt-th-rep-delta">(${ctxDeltaCls ? `<span class="${ctxDeltaCls}">${ctxDeltaInner}</span>` : ctxDeltaInner})</span>`;
           }
 
           const totalStr = fmtTokLower(ts.totalTokens);
           const deltaTokStr = fmtTokLower(ts.deltaTokens);
 
           return `
-            <div class="agt-th-rep-title">本轮任务完成</div>
+            <div class="agt-th-title">本轮任务完成</div>
             <div class="agt-th-row">
-              <span class="agt-th-rep-cost-key">消耗</span>
+              <span class="agt-th-label is-cost">消耗</span>
               <span class="agt-th-rep-cost-val">
-                ${fmtCostHtml(ts.delta5h, '#0ea5e9')}<span class="agt-th-rep-cost-unit">5h</span><span class="agt-th-sep">/</span>${fmtCostHtml(ts.deltaWeek, '#1d4ed8')}<span class="agt-th-rep-cost-unit">周</span>
+                ${fmtCostHtml(ts.delta5h)}<span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span>${fmtCostHtml(ts.deltaWeek)}<span class="agt-th-unit">周</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-rep-rem">
-              <span class="agt-th-rep-rem-key">剩余</span>
+              <span class="agt-th-label is-rem">剩余</span>
               <span class="agt-th-rep-rem-val">
-                <span style="color:${col5};">${esc(rem5Str)}</span><span class="agt-th-sep">/</span><span style="color:${colW};">${esc(remWStr)}</span>
+                <span class="agt-${quotaTier(ts.rem5h)}">${esc(rem5Str)}</span><span class="agt-th-sep">/</span><span class="agt-${quotaTier(ts.remWeek)}">${esc(remWStr)}</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-rep-meta">
-              <span>命中 <span style="color:${hitCol};font-weight:700;">${esc(hitValStr)}</span>${hitDeltaHtml}</span>
-              <span>上下文 <span style="color:${ctxCol};font-weight:700;">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
+              <span><span class="agt-th-rep-label">命中</span> <span class="agt-fw-bold agt-${cacheHitTier(hitInt)}">${esc(hitValStr)}</span>${hitDeltaHtml}</span>
+              <span><span class="agt-th-rep-label">上下文</span> <span class="agt-fw-bold agt-${ctxTier(ctxInt)}">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
             </div>
             <div class="agt-th-row agt-th-rep-total">
-              <span>总计 ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
+              <span><span class="agt-th-rep-label">总计</span> ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
             </div>
           `;
         }
@@ -3067,9 +3099,64 @@
       }
     }
 
+    function parseCssRgbLum(cssColor) {
+      const m = cssColor && cssColor.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i);
+      if (!m || (m[4] !== undefined && Number(m[4]) <= 0.1)) return null;
+      return (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+    }
+
+    function isHostLightTheme(anchorEl) {
+      try {
+        let cur = anchorEl && typeof anchorEl.closest === 'function' && !anchorEl.closest(`#${IDS.petRoot}, #${IDS.modal}`)
+          ? anchorEl.parentElement
+          : null;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+          const lum = parseCssRgbLum(getComputedStyle(cur).backgroundColor);
+          if (lum !== null) return lum > 0.5;
+          cur = cur.parentElement;
+        }
+        const hostRoots = [
+          document.querySelector('.monaco-workbench, #root, #app, main'),
+          document.body,
+          document.documentElement
+        ];
+        for (const rootEl of hostRoots) {
+          if (!rootEl) continue;
+          const lum = parseCssRgbLum(getComputedStyle(rootEl).backgroundColor);
+          if (lum !== null) return lum > 0.5;
+        }
+      } catch (_) {}
+      const cls = `${document.documentElement.className || ''} ${document.body ? document.body.className || '' : ''}`;
+      if (/\b(vscode-light|light)\b/i.test(cls) && !/\b(vscode-dark|dark)\b/i.test(cls)) return true;
+      if (/\b(vscode-dark|dark)\b/i.test(cls)) return false;
+      try {
+        const fgEl = document.body || document.documentElement;
+        if (fgEl) {
+          const fgLum = parseCssRgbLum(getComputedStyle(fgEl).color);
+          if (fgLum !== null) return fgLum < 0.45;
+        }
+      } catch (_) {}
+      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    }
+
+    function syncHostThemeClasses() {
+      const bar = document.getElementById(IDS.stats);
+      if (bar) bar.classList.toggle('is-light', isHostLightTheme(bar));
+      const panel = document.querySelector(`#${IDS.petRoot} .agt-panel`);
+      if (panel) panel.classList.toggle('is-light', isHostLightTheme(panel));
+      const thoughtWrap = document.querySelector(`#${IDS.petRoot} .agt-thought-wrap`);
+      if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
+      const modalCard = document.querySelector(`#${IDS.modal} .agt-modal-card`);
+      if (modalCard) modalCard.classList.toggle('is-light', isHostLightTheme(modalCard));
+    }
+
     function syncPanelVisibility() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      const panel = root.querySelector('.agt-panel');
+      if (panel && hud.panelMode) {
+        panel.classList.toggle('is-light', isHostLightTheme(panel));
+      }
       root.classList.toggle('is-panel-open', Boolean(hud.panelMode));
       if (hud.panelMode === 'card') {
         renderTelemetryCard();
@@ -3079,16 +3166,18 @@
       renderThoughtBubbleContent(false);
     }
 
-    const CARD_MODEL_TOKEN_RULES = [
-      { re: /Gemini\s+4(?:\.\d+)?\b/gi, cls: 'agt-mt-gemini' },
-      { re: /Neon(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-gemini' },
-      { re: /Hydrogen(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-hydrogen' },
-      { re: /Carbon(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-carbon' },
-      { re: /Orchestrator\b/gi, cls: 'agt-mt-orch' },
-      { re: /Claude\b/gi, cls: 'agt-mt-claude' },
-      { re: /Sonnet(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-claude' },
-      { re: /Opus(?:\s+\d+(?:\.\d+)*)?\b/gi, cls: 'agt-mt-opus' }
+    const CARD_MODEL_TOKEN_GROUPS = [
+      ['agt-mt-gemini', '(?:Gemini\\s+4(?:\\.\\d+)?|Neon(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
+      ['agt-mt-hydrogen', 'Hydrogen(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
+      ['agt-mt-carbon', 'Carbon(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
+      ['agt-mt-orch', 'Orchestrator\\b'],
+      ['agt-mt-claude', '(?:Claude|Sonnet(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
+      ['agt-mt-opus', 'Opus(?:\\s+\\d+(?:\\.\\d+)*)?\\b']
     ];
+    const CARD_MODEL_COMBINED_RE = new RegExp(
+      CARD_MODEL_TOKEN_GROUPS.map(([, pat]) => `(${pat})`).join('|'),
+      'gi'
+    );
 
     const CARD_THINK_LEVEL_CLS = {
       'low': 'agt-tl-low',
@@ -3097,47 +3186,29 @@
       'extra high': 'agt-tl-extra-high'
     };
 
-    function isPanelLightTheme(el) {
-      try {
-        const bg = el ? getComputedStyle(el).backgroundColor : '';
-        const m = bg && bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?/i);
-        if (m && (m[4] === undefined || Number(m[4]) > 0.1)) {
-          const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
-          return lum > 0.5;
-        }
-      } catch (_) {}
-      const cls = `${document.documentElement.className || ''} ${document.body ? document.body.className || '' : ''}`;
-      if (/\b(vscode-light|light)\b/i.test(cls) && !/\b(vscode-dark|dark)\b/i.test(cls)) return true;
-      if (/\b(vscode-dark|dark)\b/i.test(cls)) return false;
-      return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
-    }
-
     function formatModelPlainSegment(seg) {
       if (!seg) return '';
       let out = '';
       let pos = 0;
-      while (pos < seg.length) {
-        let best = null;
-        for (const rule of CARD_MODEL_TOKEN_RULES) {
-          rule.re.lastIndex = pos;
-          const m = rule.re.exec(seg);
-          if (m && (!best || m.index < best.index)) {
-            best = { index: m.index, text: m[0], cls: rule.cls };
+      for (const m of seg.matchAll(CARD_MODEL_COMBINED_RE)) {
+        const idx = m.index ?? 0;
+        if (idx > pos) {
+          const gap = seg.slice(pos, idx);
+          out += gap.trim() ? `<span class="agt-mt-fallback">${esc(gap)}</span>` : esc(gap);
+        }
+        let cls = 'agt-mt-fallback';
+        for (let g = 0; g < CARD_MODEL_TOKEN_GROUPS.length; g += 1) {
+          if (m[g + 1] !== undefined) {
+            cls = CARD_MODEL_TOKEN_GROUPS[g][0];
+            break;
           }
         }
-        if (!best) {
-          const rest = seg.slice(pos);
-          if (rest.trim()) out += `<span class="agt-mt-fallback">${esc(rest)}</span>`;
-          else out += esc(rest);
-          break;
-        }
-        if (best.index > pos) {
-          const gap = seg.slice(pos, best.index);
-          if (gap.trim()) out += `<span class="agt-mt-fallback">${esc(gap)}</span>`;
-          else out += esc(gap);
-        }
-        out += `<span class="${best.cls}">${esc(best.text)}</span>`;
-        pos = best.index + best.text.length;
+        out += `<span class="${cls}">${esc(m[0])}</span>`;
+        pos = idx + m[0].length;
+      }
+      if (pos < seg.length) {
+        const rest = seg.slice(pos);
+        out += rest.trim() ? `<span class="agt-mt-fallback">${esc(rest)}</span>` : esc(rest);
       }
       return out;
     }
@@ -3216,18 +3287,16 @@
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
-      const ctxPct = conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : 0;
-      const hasActiveConv = Boolean(
-        conv && (ctxTok > 0 || (conv.steps || 0) > 0 || (conv.rounds || 0) > 0 || (conv.totalTokens || 0) > 0 || conv.isThinking)
-      );
-      const ctxCol = ctxPctColor(ctxPct);
+      const ctxPct = getConvContextPct(conv);
+      const hasActiveConv = hasActiveConversation(conv);
+      const cTier = ctxTier(ctxPct);
       const hitPct = conv && conv.cacheHitPct !== null && conv.cacheHitPct !== undefined
         ? Math.max(0, Math.min(100, Number(conv.cacheHitPct) || 0))
         : null;
       const hitStr = hitPct !== null ? `${conv.cacheHitPct}%` : '—';
-      const hitCol = cacheHitColor(hitPct);
+      const hTier = cacheHitTier(hitPct);
 
-      let quotaHtml = '<div style="font-size:11px;opacity:.65;">正在同步额度数据…</div>';
+      let quotaHtml = '<div class="agt-quota-sync">正在同步额度数据…</div>';
       if (groups.length > 0) {
         const activeModel = (hasActiveConv && conv && conv.modelLabel) || '';
         const sorted = [...groups].sort((a, b) => {
@@ -3240,37 +3309,38 @@
           const buckets = Array.isArray(g.buckets) ? g.buckets : [];
           if (idx === 0) {
             return `
-              <div style="margin-bottom:6px;">
+              <div class="agt-quota-primary">
                 ${buckets.map((b) => {
                   const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-                  const col = quotaPctColor(rem);
+                  const qTier = quotaTier(rem);
+                  const diffMs = getResetDiffMs(b);
                   const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs, true);
+                  const rTier = quotaResetTier(b, diffMs);
                   return `
-                    <div class="agt-bar-row" style="margin-bottom:4px;">
+                    <div class="agt-bar-row">
                       <div class="agt-bar-meta">
-                        <span style="color:var(--muted-foreground, #94a3b8);">${esc(fmtQuotaWindowLabel(b))}</span>
-                        <span class="agt-mono" style="color:${col};font-weight:700;">${rem}%${reset ? `<span style="margin-left:6px;">${esc(reset)}</span>` : ''}</span>
+                        <span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>
+                        <span class="agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
                       </div>
-                      <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;background:${col};"></div></div>
+                      <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
                     </div>`;
                 }).join('')}
               </div>`;
           }
           const summaryBits = buckets.map((b) => {
             const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-            const col = quotaPctColor(rem);
-            return `<span class="agt-mono" style="color:${col};">${esc(fmtQuotaWindowLabel(b))} ${rem}%</span>`;
-          }).join('<span style="color:var(--muted-foreground, #94a3b8);opacity:.6;"> / </span>');
+            return `<span class="agt-mono agt-${quotaTier(rem)}">${esc(fmtQuotaWindowLabel(b))} ${rem}%</span>`;
+          }).join('<span class="agt-quota-sep"> / </span>');
           return `
-            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;padding:2px 0;">
-              <span style="color:var(--muted-foreground, #94a3b8);">${esc(shortLbl)}</span>
+            <div class="agt-quota-sub-row">
+              <span class="agt-quota-muted">${esc(shortLbl)}</span>
               <span>${summaryBits || '—'}</span>
             </div>`;
         }).join('');
       }
 
       const modelDisplay = (conv && conv.modelLabel) || '待命';
-      panel.classList.toggle('is-light', isPanelLightTheme(panel));
+      panel.classList.toggle('is-light', isHostLightTheme(panel));
       // 暂时移除 等待观察反馈是否有必要留存
       // <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
       void poseInfo;
@@ -3285,39 +3355,37 @@
         <div class="agt-card-divider"></div>
 
         ${hasActiveConv ? `
-          <div>
-            <div class="agt-card-model-row" title="${esc(modelDisplay)}">
-              <span class="agt-card-sec-heading">当前对话</span>
-              <span class="agt-card-model-val agt-mono">${formatModelLabelHtml(modelDisplay)}</span>
-            </div>
+          <div class="agt-card-model-row" title="${esc(modelDisplay)}">
+            <span class="agt-card-sec-heading">当前对话</span>
+            <span class="agt-card-model-val agt-mono">${formatModelLabelHtml(modelDisplay)}</span>
           </div>
 
           <div class="agt-card-sec">
-            <div class="agt-bar-row" style="margin-bottom:7px;">
-              <div class="agt-card-sec-title" style="margin-bottom:4px;">
+            <div class="agt-bar-row is-hit-row">
+              <div class="agt-card-sec-title">
                 <span>缓存命中</span>
-                <span class="agt-mono" style="color:${hitCol};font-weight:700;">${hitStr}</span>
+                <span class="agt-mono agt-fw-bold agt-${hTier}">${hitStr}</span>
               </div>
               <div class="agt-bar-track">
-                <div class="agt-bar-fill" style="width:${hitPct !== null && hitPct > 0 ? Math.max(2, hitPct) : 0}%;background:${hitCol};"></div>
+                <div class="agt-bar-fill agt-bg-${hTier}" style="width:${hitPct !== null && hitPct > 0 ? Math.max(2, hitPct) : 0}%;"></div>
               </div>
             </div>
-            <div class="agt-card-sec-title" style="margin-bottom:4px;">
+            <div class="agt-card-sec-title">
               <span>上下文</span>
-              <span style="display:inline-flex;align-items:center;gap:6px;">
-                ${conv.compactions > 0 ? `<span style="color:#f59e0b;font-weight:700;">压缩 ${conv.compactions}次</span>` : ''}
-                <span class="agt-mono" style="color:${ctxCol};font-weight:700;">
+              <span class="agt-card-ctx-meta">
+                ${conv.compactions > 0 ? `<span class="agt-card-compact">压缩 ${conv.compactions}次</span>` : ''}
+                <span class="agt-mono agt-fw-bold agt-${cTier}">
                   ${fmtTok(ctxTok)} / ${ctxMax ? fmtTok(ctxMax) : '?'} (${ctxPct}%)
                 </span>
               </span>
             </div>
             <div class="agt-bar-track">
-              <div class="agt-bar-fill" style="width:${ctxPct > 0 ? Math.max(2, ctxPct) : 0}%;background:${ctxCol};"></div>
+              <div class="agt-bar-fill agt-bg-${cTier}" style="width:${ctxPct > 0 ? Math.max(2, ctxPct) : 0}%;"></div>
             </div>
             <div class="agt-card-tri-row agt-mono">
               <span>${conv.rounds || 0}轮 ${conv.steps || 0}步</span>
-              <span>${conv.tokPerSec > 0 ? `${conv.tokPerSec} tok/s` : ''}</span>
-              <span style="font-weight:600;">${fmtCardTotalTok(conv.totalTokens)}</span>
+              ${conv.tokPerSec > 0 ? `<span>${conv.tokPerSec} tok/s</span>` : ''}
+              <span class="agt-fw-semi">${fmtCardTotalTok(conv.totalTokens)}</span>
             </div>
           </div>
 
@@ -3325,7 +3393,7 @@
         ` : ''}
 
         <div>
-          <div class="agt-card-sec-title" style="margin-bottom:6px;">
+          <div class="agt-card-sec-title is-quota-head">
             <span class="agt-card-sec-heading">剩余额度</span>
             ${planName ? `<span class="agt-card-plan-val ${getPlanTierCls(planName)}">${esc(planName)}</span>` : ''}
           </div>
@@ -3353,8 +3421,9 @@
       if (!root || hud.panelMode !== 'settings') return;
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
+      panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.8.1+1128';
+      const pluginVer = hud.pluginVersion || '0.8.2+1128';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -3513,9 +3582,9 @@
         <div class="agt-stage">
           <div class="agt-thought-wrap">
             <svg class="agt-thought-svg" viewBox="0 0 222 152" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <ellipse cx="111" cy="57" rx="102" ry="50" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="4" />
-              <ellipse cx="150" cy="116" rx="11" ry="7.5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3.2" />
-              <ellipse cx="168" cy="134" rx="7" ry="5" fill="#ffffff" fill-opacity="0.96" stroke="#293978" stroke-width="3" />
+              <ellipse cx="111" cy="57" rx="102" ry="50" stroke-width="4" />
+              <ellipse cx="150" cy="116" rx="11" ry="7.5" stroke-width="3.2" />
+              <ellipse cx="168" cy="134" rx="7" ry="5" stroke-width="3" />
             </svg>
             <div class="agt-thought-hit"></div>
           </div>
@@ -3533,6 +3602,8 @@
       `;
 
       document.body.appendChild(root);
+      const thoughtWrap = root.querySelector('.agt-thought-wrap');
+      if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
       applyPetPositionFromAnchor();
 
       const avatarBtn = root.querySelector('.agt-avatar-btn');
@@ -3951,6 +4022,9 @@
         }
       }
 
+      const modalCard = modal.querySelector('.agt-modal-card');
+      if (modalCard) modalCard.classList.toggle('is-light', isHostLightTheme(modalCard));
+
       const rawHit = (bd && bd.cacheHitPct !== undefined) ? bd.cacheHitPct : (modalConv ? modalConv.cacheHitPct : null);
       const hitText = rawHit !== null && rawHit !== undefined ? `${rawHit}%` : '—';
 
@@ -3962,7 +4036,7 @@
           </div>
           <div class="agt-box">
             <div class="agt-kv-k">上下文占用</div>
-            <div class="agt-kv-v agt-mono" style="font-size:15px;color:${pctColor(pct, false)};">${fmtTok(curTok)} / ${maxTok ? fmtTok(maxTok) : '?'} (${pct}%)</div>
+            <div class="agt-kv-v agt-mono agt-${ctxTier(pct)}" style="font-size:15px;">${fmtTok(curTok)} / ${maxTok ? fmtTok(maxTok) : '?'} (${pct}%)</div>
           </div>
           <div class="agt-box">
             <div class="agt-kv-k">精准缓存命中率</div>
@@ -3997,11 +4071,11 @@
                   <div style="font-size:11.5px;font-weight:700;margin-bottom:5px;">${esc(g.label)}</div>
                   ${(g.buckets || []).map((b) => {
                     const rem = b.remainingPct ?? 0;
-                    const col = pctColor(rem, true);
+                    const qTier = quotaTier(rem);
                     return `
                       <div class="agt-bar-row">
-                        <div class="agt-bar-meta"><span>${esc(fmtQuotaWindowLabel(b))}</span><span class="agt-mono" style="color:${col};">${rem}%</span></div>
-                        <div class="agt-bar-track"><div class="agt-bar-fill" style="width:${Math.max(2, rem)}%;background:${col};"></div></div>
+                        <div class="agt-bar-meta"><span>${esc(fmtQuotaWindowLabel(b))}</span><span class="agt-mono agt-${qTier}">${rem}%</span></div>
+                        <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${Math.max(2, rem)}%;"></div></div>
                         <div style="font-size:9.5px;opacity:.6;text-align:right;">${esc(fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs))}</div>
                       </div>`;
                   }).join('')}
@@ -4224,6 +4298,26 @@
           }
         });
         window.addEventListener('beforeunload', flushPendingPatSave);
+
+        let themeRaf = false;
+        const scheduleThemeSync = () => {
+          if (themeRaf) return;
+          themeRaf = true;
+          requestAnimationFrame(() => {
+            themeRaf = false;
+            syncHostThemeClasses();
+          });
+        };
+        const themeObs = new MutationObserver(scheduleThemeSync);
+        if (document.documentElement) {
+          themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        }
+        themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        if (window.matchMedia) {
+          try {
+            window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', scheduleThemeSync);
+          } catch (_) {}
+        }
 
         let rafScheduled = false;
         const obs = new MutationObserver(() => {
