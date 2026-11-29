@@ -1333,7 +1333,7 @@
     const TURN_END_DEBOUNCE_MS = 800;
 
     const hud = {
-      pluginVersion: '0.8.2+1128',
+      pluginVersion: '0.8.3-rc.1+1129',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -3423,7 +3423,7 @@
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.8.2+1128';
+      const pluginVer = hud.pluginVersion || '0.8.3-rc.1+1129';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -3726,6 +3726,8 @@
             syncPanelVisibility();
             openObserverModal();
           } else if (act === 'refresh') {
+            // DEBUG留用 禁止删除
+            // ipcRenderer.invoke('geminitan-hud:debug-dump-user-status').catch(() => {});
             refreshTelemetry(true);
           } else if (act === 'toggle-sound') {
             const next = !hud.prefs.soundEnabled;

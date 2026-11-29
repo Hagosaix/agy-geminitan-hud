@@ -7043,6 +7043,15 @@ class AgyCockpitServer {
       return;
     }
 
+    // DEBUG留用 禁止删除
+    // if (req.method === 'POST' && pathname === '/api/debug-user-status') {
+    //   const raw = await callLanguageServerRpc('GetUserStatus', {
+    //     metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' }
+    //   }, 5000);
+    //   sendJson(res, 200, { ok: true, source: 'sidecar', raw });
+    //   return;
+    // }
+
     if (req.method === 'GET' && pathname === '/api/quota') {
       const forceRemote = query.refresh === '1';
       const quota = await this.refreshQuotaSummary({ maxAgeMs: forceRemote ? 5000 : 60000, forceRemote });

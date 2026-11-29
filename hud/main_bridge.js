@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.8.2+1128';
+    const FALLBACK_PLUGIN_VERSION = '0.8.3-rc.1+1129';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const RUNTIME_PTR_PATH = path.join(PLUGIN_DIR, 'runtime_server.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
@@ -1050,6 +1050,64 @@
       }
       return getFallbackSummary(normalizedConvId, Boolean(forceRefresh));
     });
+
+    // DEBUG留用 禁止删除
+    // function resolveDebugDesktopDir() {
+    //   const direct = path.join(os.homedir(), 'Desktop');
+    //   if (fs.existsSync(direct)) return direct;
+    //   const oneDrive = path.join(os.homedir(), 'OneDrive', 'Desktop');
+    //   if (fs.existsSync(oneDrive)) return oneDrive;
+    //   return os.homedir();
+    // }
+    //
+    // ipcMain.handle('geminitan-hud:debug-dump-user-status', async () => {
+    //   let source = 'none';
+    //   let rawResponse = null;
+    //   let sidecarRaw = null;
+    //   const info = findSidecarServerInfo();
+    //   if (info && info.port) {
+    //     const qs = new URLSearchParams();
+    //     if (info.token) qs.set('token', info.token);
+    //     const headers = info.token ? { 'X-Sidecar-Token': info.token } : {};
+    //     const sidecarRes = await httpJsonRequest({
+    //       port: info.port,
+    //       path: `/api/debug-user-status${qs.toString() ? `?${qs.toString()}` : ''}`,
+    //       method: 'POST',
+    //       headers,
+    //       body: {},
+    //       timeoutMs: 5500
+    //     });
+    //     sidecarRaw = (sidecarRes.ok && sidecarRes.data && sidecarRes.data.raw) || null;
+    //     if (sidecarRaw && !sidecarRaw.error) {
+    //       source = 'sidecar';
+    //       rawResponse = sidecarRaw;
+    //     }
+    //   }
+    //   if (!rawResponse) {
+    //     const lsRes = await callLsFallback('GetUserStatus', {
+    //       metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' }
+    //     });
+    //     if (lsRes) {
+    //       source = 'fallback';
+    //       rawResponse = lsRes;
+    //     } else if (sidecarRaw) {
+    //       source = 'sidecar_error';
+    //       rawResponse = sidecarRaw;
+    //     }
+    //   }
+    //   const dumpPath = path.join(resolveDebugDesktopDir(), 'debug_get_user_status.json');
+    //   const payload = {
+    //     dumpedAt: new Date().toISOString(),
+    //     source,
+    //     getUserStatus: rawResponse
+    //   };
+    //   try {
+    //     fs.writeFileSync(dumpPath, JSON.stringify(payload, null, 2), 'utf8');
+    //     return { ok: true, path: dumpPath, source };
+    //   } catch (err) {
+    //     return { ok: false, path: dumpPath, error: err && err.message ? err.message : 'write_failed' };
+    //   }
+    // });
 
     ipcMain.handle('geminitan-hud:get-breakdown', async (_event, convId) => {
       const normalizedConvId = typeof convId === 'string' ? convId.trim().toLowerCase() : '';
