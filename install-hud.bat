@@ -5,7 +5,7 @@ echo ======================================================
 echo   AGY Gemini-tan HUD 一键安装 / 更新程序
 echo ======================================================
 echo.
-echo 正在部署 Sidecar、同步 Gemini-tan 立绘与音效资源，并安装主窗口 HUD 补丁...
+echo 正在同步 Gemini-tan 立绘、台词与音效资产，并安装主窗口 HUD 补丁...
 echo (会自动保留原中文汉化补丁，并安全重启 Antigravity)
 echo.
 node setup.cjs --kill --relaunch

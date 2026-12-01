@@ -5,7 +5,7 @@ echo ======================================================
 echo   AGY Gemini-tan HUD 一键安全卸载程序
 echo ======================================================
 echo.
-echo 正在安全移除主窗口 HUD 补丁与 Sidecar 插件（保留原有中文汉化补丁）...
+echo 正在安全移除主窗口 HUD 补丁与插件外置资产（保留原有中文汉化补丁）...
 node setup.cjs --uninstall --kill --relaunch
 if errorlevel 1 (
   echo.

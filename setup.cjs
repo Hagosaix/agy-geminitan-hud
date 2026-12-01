@@ -9,15 +9,16 @@ const { readAsarLayout, patchAsarArchive, validateAsarCandidate } = require('./s
 
 const REPO_ROOT = __dirname;
 const PLUGIN_ID = 'agy-geminitan-hud';
-const SIDECAR_ID = 'geminitan-hud';
 const GEMINI_CONFIG_DIR = process.env.ANTIGRAVITY_CONFIG_DIR
   ? path.resolve(process.env.ANTIGRAVITY_CONFIG_DIR)
   : path.join(os.homedir(), '.gemini', 'config');
+const APP_DATA_DIR = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR
+  ? path.resolve(process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR)
+  : path.join(os.homedir(), '.gemini', 'antigravity');
 
 const PLUGIN_DEST_DIR = path.join(GEMINI_CONFIG_DIR, 'plugins', PLUGIN_ID);
-const SIDECAR_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'sidecars', SIDECAR_ID);
 const ASSETS_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'assets');
-const SKILL_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'skills', PLUGIN_ID);
+const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
 
 const HUD_BEGIN = '// ===== AGY_GEMINITAN_HUD_BEGIN =====';
 const HUD_END = '// ===== AGY_GEMINITAN_HUD_END =====';
@@ -37,14 +38,6 @@ function listStateFrameFiles(dir) {
       }
     })
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-}
-
-function resolveNodeExecutable() {
-  const execPath = process.execPath;
-  if (execPath && /^node(\.exe)?$/i.test(path.basename(execPath)) && fs.existsSync(execPath)) {
-    return execPath.replace(/\\/g, '/');
-  }
-  return 'node';
 }
 
 function resolveAntigravityResourcesDir(explicitDir) {
@@ -108,56 +101,67 @@ function stripHudMarkers(text) {
   return String(text || '').replace(re, '').trimEnd();
 }
 
-function isNodeProcessPid(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+function isPidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isFinite(n) || n <= 0) return false;
   try {
-    if (process.platform === 'win32') {
-      const out = execFileSync(
-        'tasklist.exe',
-        ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
-        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }
-      ).trim();
-      return /^"?node(\.exe)?"?,/i.test(out);
-    }
-    const out = execFileSync(
-      'ps',
-      ['-p', String(pid), '-o', 'comm='],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }
-    ).trim();
-    return /\bnode$/i.test(out);
-  } catch {
-    return false;
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && err.code === 'EPERM');
   }
 }
 
-function restartRunningSidecarServer() {
-  const killedPids = new Set();
-  const ptrCandidates = [
-    path.join(PLUGIN_DEST_DIR, 'runtime_server.json'),
-    path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', PLUGIN_ID, SIDECAR_ID, 'data', 'server_info.json')
-  ];
-  for (const fp of ptrCandidates) {
-    try {
-      if (!fs.existsSync(fp)) continue;
-      const info = JSON.parse(fs.readFileSync(fp, 'utf8'));
-      const pid = Number(info && info.pid);
-      if (pid > 0 && pid !== process.pid && !killedPids.has(pid)) {
-        if (isNodeProcessPid(pid)) {
-          process.kill(pid, 'SIGTERM');
-          killedPids.add(pid);
-        } else {
-          fs.rmSync(fp, { force: true });
+function probeHubDaemon() {
+  if (!fs.existsSync(DAEMON_DIR)) {
+    return {
+      status: 'warn',
+      detail: `Daemon dir not initialized yet (${DAEMON_DIR}); start Antigravity to verify live RPC.`
+    };
+  }
+  try {
+    const files = fs.readdirSync(DAEMON_DIR)
+      .filter((n) => n.startsWith('hub_') && n.endsWith('.json'))
+      .map((n) => {
+        const fp = path.join(DAEMON_DIR, n);
+        try {
+          return { name: n, fp, mtimeMs: fs.statSync(fp).mtimeMs };
+        } catch {
+          return null;
         }
-      }
-    } catch {}
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    for (const f of files) {
+      try {
+        const info = JSON.parse(fs.readFileSync(f.fp, 'utf8'));
+        const port = info && (info.httpPort || info.httpsPort);
+        if (info && info.csrfToken && port && isPidAlive(info.pid)) {
+          return {
+            status: 'pass',
+            detail: `Live hub daemon active (${f.name}, PID ${info.pid}, port ${port})`
+          };
+        }
+      } catch {}
+    }
+    return {
+      status: 'warn',
+      detail: files.length > 0
+        ? `Found ${files.length} hub_*.json file(s), none currently alive (Antigravity may be closed).`
+        : `No hub_*.json files in ${DAEMON_DIR} (Antigravity may be closed).`
+    };
+  } catch (err) {
+    return {
+      status: 'warn',
+      detail: `Could not inspect ${DAEMON_DIR}: ${(err && err.message) || 'read error'}`
+    };
   }
 }
 
-function installSidecarPlugin() {
-  const nodeBin = resolveNodeExecutable();
-  fs.mkdirSync(SIDECAR_DEST_DIR, { recursive: true });
+function installHudAssets() {
+  fs.mkdirSync(PLUGIN_DEST_DIR, { recursive: true });
   fs.mkdirSync(ASSETS_DEST_DIR, { recursive: true });
-  fs.mkdirSync(SKILL_DEST_DIR, { recursive: true });
 
   fs.copyFileSync(path.join(REPO_ROOT, 'plugin.json'), path.join(PLUGIN_DEST_DIR, 'plugin.json'));
   if (fs.existsSync(path.join(REPO_ROOT, 'README.md'))) {
@@ -168,6 +172,7 @@ function installSidecarPlugin() {
     const src = path.join(REPO_ROOT, 'assets', f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ASSETS_DEST_DIR, f));
   }
+
   const framesSrcDir = path.join(REPO_ROOT, 'assets', 'frames');
   const framesDestDir = path.join(ASSETS_DEST_DIR, 'frames');
   fs.rmSync(framesDestDir, { recursive: true, force: true });
@@ -183,6 +188,7 @@ function installSidecarPlugin() {
     }
     frameCounts[stateKey] = files.length;
   }
+
   const soundsSrcDir = path.join(REPO_ROOT, 'assets', 'sounds');
   const soundsDestDir = path.join(ASSETS_DEST_DIR, 'sounds');
   fs.rmSync(soundsDestDir, { recursive: true, force: true });
@@ -194,30 +200,8 @@ function installSidecarPlugin() {
       }
     }
   }
-  fs.copyFileSync(
-    path.join(REPO_ROOT, 'skills', PLUGIN_ID, 'SKILL.md'),
-    path.join(SKILL_DEST_DIR, 'SKILL.md')
-  );
 
-  const sidecarManifest = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, 'sidecars', SIDECAR_ID, 'sidecar.json'), 'utf8')
-  );
-  sidecarManifest.command = nodeBin;
-  fs.writeFileSync(
-    path.join(SIDECAR_DEST_DIR, 'sidecar.json'),
-    JSON.stringify(sidecarManifest, null, 2) + '\n',
-    'utf8'
-  );
-
-  for (const filename of ['sidecar_entry.cjs', 'server.cjs', 'ui.html']) {
-    fs.copyFileSync(
-      path.join(REPO_ROOT, 'sidecars', SIDECAR_ID, filename),
-      path.join(SIDECAR_DEST_DIR, filename)
-    );
-  }
-
-  restartRunningSidecarServer();
-  return { nodeBin, pluginDir: PLUGIN_DEST_DIR, sidecarDir: SIDECAR_DEST_DIR, frameCounts };
+  return { pluginDir: PLUGIN_DEST_DIR, frameCounts };
 }
 
 function buildPatchedAsar(resourcesDir, stripOnly = false) {
@@ -367,13 +351,8 @@ function checkAsarStatus(resourcesDir) {
   return out;
 }
 
-function checkStatus(resourcesDir) {
+function inspectInstalledAssets() {
   const pluginOk = fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json'));
-  const sidecarOk =
-    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar.json')) &&
-    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar_entry.cjs')) &&
-    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
-    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'ui.html'));
   const frameCounts = {};
   let allFrameDirsExist = true;
   for (const stateKey of FRAME_KEYS) {
@@ -389,69 +368,67 @@ function checkStatus(resourcesDir) {
     frameCounts.idle > 0 &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_press.wav')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'));
-  const skillOk = fs.existsSync(path.join(SKILL_DEST_DIR, 'SKILL.md'));
+  return { pluginOk, assetsOk, frameCounts };
+}
+
+function checkStatus(resourcesDir) {
+  const { pluginOk, assetsOk, frameCounts } = inspectInstalledAssets();
   const asarStatus = checkAsarStatus(resourcesDir);
+  const asarOk = Boolean(asarStatus.hudMainPatched && asarStatus.hudPreloadPatched);
 
   const report = {
     platform: process.platform,
     configDir: GEMINI_CONFIG_DIR,
     pluginInstalled: pluginOk,
-    sidecarInstalled: sidecarOk,
     assetsInstalled: assetsOk,
     frameCounts,
-    skillInstalled: skillOk,
     asarStatus
   };
   console.log(JSON.stringify(report, null, 2));
-  if (!pluginOk || !sidecarOk || !assetsOk || !skillOk) process.exitCode = 1;
+  if (!pluginOk || !assetsOk || !asarOk) process.exitCode = 1;
 }
 
 async function runDoctor(args, resourcesDir) {
-  const { AgyCockpitServer } = require('./sidecars/geminitan-hud/server.cjs');
-  const localSrv = new AgyCockpitServer();
-  localSrv.refreshProjectsRegistry(true);
-  localSrv.refreshIndex({ force: true });
-  const diag = await localSrv.runDiagnostics({ refresh: true, offlineMode: true });
+  const { pluginOk, assetsOk } = inspectInstalledAssets();
   const asarStatus = checkAsarStatus(resourcesDir);
+  const daemonProbe = probeHubDaemon();
 
-  const framesValid =
-    FRAME_KEYS.every((k) => fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', k))) &&
-    listStateFrameFiles(path.join(ASSETS_DEST_DIR, 'frames', 'idle')).length > 0;
   const contracts = [
     {
       id: 'geminitan_plugin_files',
-      title: 'AGY Gemini-tan HUD Plugin & Widget Assets Sync',
-      status:
-        fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json')) &&
-        fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar_entry.cjs')) &&
-        fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json')) &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json')) &&
-        framesValid &&
-        fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'))
-          ? 'pass'
-          : 'fail',
-      detail: `Plugin dir: ${PLUGIN_DEST_DIR}`
+      title: 'AGY Gemini-tan HUD Manifest & Assets Sync',
+      status: pluginOk && assetsOk ? 'pass' : 'fail',
+      detail: `Plugin dir: ${PLUGIN_DEST_DIR} (manifest: ${pluginOk}, assets: ${assetsOk})`
     },
     {
       id: 'geminitan_window_hud_patch',
-      title: 'In-Window Context HUD & Input Stats Bar ASAR Bridge',
-      status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched ? 'pass' : (asarStatus.stagedReady ? 'warn' : 'fail'),
+      title: 'In-Window Widget & Static Stats Bar ASAR Bridge',
+      status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
+        ? 'pass'
+        : (asarStatus.stagedReady ? 'warn' : 'fail'),
       detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
         ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
         : (asarStatus.stagedReady
             ? 'Candidate ASAR staged; run install-hud.bat while Antigravity is closed to apply.'
-            : 'ASAR bridge not installed yet.')
+            : (asarStatus.asarExists ? 'ASAR bridge not installed yet.' : 'Antigravity app.asar not found.'))
     },
-    ...(diag.contracts || [])
+    {
+      id: 'geminitan_ls_daemon_discovery',
+      title: 'Local Language Server Hub Daemon Discovery',
+      status: daemonProbe.status,
+      detail: daemonProbe.detail
+    }
   ];
 
   const failCount = contracts.filter((c) => c.status === 'fail').length;
   const warnCount = contracts.filter((c) => c.status === 'warn').length;
   const passCount = contracts.filter((c) => c.status === 'pass').length;
   if (args.includes('--json')) {
-    console.log(JSON.stringify({ status: failCount ? 'fail' : (warnCount ? 'warn' : 'ok'), summary: { passCount, warnCount, failCount }, contracts }, null, 2));
+    console.log(JSON.stringify({
+      status: failCount ? 'fail' : (warnCount ? 'warn' : 'ok'),
+      summary: { passCount, warnCount, failCount },
+      contracts
+    }, null, 2));
   } else {
     console.log(`[agy-geminitan-hud doctor] ${passCount} passed, ${warnCount} warnings, ${failCount} failed`);
     for (const c of contracts) {
@@ -479,7 +456,6 @@ async function main() {
   }
 
   if (args.includes('--uninstall')) {
-    restartRunningSidecarServer();
     if (fs.existsSync(PLUGIN_DEST_DIR)) {
       fs.rmSync(PLUGIN_DEST_DIR, { recursive: true, force: true });
     }
@@ -528,35 +504,38 @@ async function main() {
   }
 
   // Default install:
-  const sidecarRes = installSidecarPlugin();
-  console.log('[agy-geminitan-hud] Sidecar plugin installed:', sidecarRes.pluginDir);
-  console.log('  Frame counts (max 5/state):', JSON.stringify(sidecarRes.frameCounts));
-  console.log(`  Sidecar pill: [Gemini-tan 上下文观察窗](sidecar://${PLUGIN_ID}/${SIDECAR_ID}/ui.html)`);
+  const assetRes = installHudAssets();
+  console.log('[agy-geminitan-hud] Plugin manifest & HUD assets synced:', assetRes.pluginDir);
+  console.log('  Frame counts (max 5/state):', JSON.stringify(assetRes.frameCounts));
 
-  if (resourcesDir && !args.includes('--sidecar-only')) {
-    const built = buildPatchedAsar(resourcesDir, false);
-    if (!built.ok) {
-      console.error('[agy-geminitan-hud] Failed to build patched ASAR:', built.error);
-      process.exitCode = 1;
-      return;
-    }
-    const allowKill = args.includes('--kill');
-    const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, allowKill);
-    if (swap.applied) {
-      console.log('[agy-geminitan-hud] Window HUD ASAR bridge applied!');
-      try {
-        fs.rmSync(path.join(resourcesDir, 'app.asar.geminitan.bak'), { force: true });
-      } catch {}
-      if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
-    } else if (allowKill) {
-      console.error('[agy-geminitan-hud] Failed to apply ASAR bridge after stopping Antigravity:', swap.reason);
-      console.error('  Staged candidate retained at:', built.stagedPath);
-      process.exitCode = 1;
-    } else {
-      console.log('[agy-geminitan-hud] Antigravity is running; ASAR bridge validated & staged at:');
-      console.log('  ', built.stagedPath);
-      console.log('  Close Antigravity and run `install-hud.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate AGY Gemini-tan HUD.');
-    }
+  if (!resourcesDir) {
+    console.error('[agy-geminitan-hud] Antigravity resources directory (app.asar) not found. Pass --install-dir <path/to/resources>.');
+    process.exitCode = 1;
+    return;
+  }
+
+  const built = buildPatchedAsar(resourcesDir, false);
+  if (!built.ok) {
+    console.error('[agy-geminitan-hud] Failed to build patched ASAR:', built.error);
+    process.exitCode = 1;
+    return;
+  }
+  const allowKill = args.includes('--kill');
+  const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, allowKill);
+  if (swap.applied) {
+    console.log('[agy-geminitan-hud] Window HUD ASAR bridge applied!');
+    try {
+      fs.rmSync(path.join(resourcesDir, 'app.asar.geminitan.bak'), { force: true });
+    } catch {}
+    if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+  } else if (allowKill) {
+    console.error('[agy-geminitan-hud] Failed to apply ASAR bridge after stopping Antigravity:', swap.reason);
+    console.error('  Staged candidate retained at:', built.stagedPath);
+    process.exitCode = 1;
+  } else {
+    console.log('[agy-geminitan-hud] Antigravity is running; ASAR bridge validated & staged at:');
+    console.log('  ', built.stagedPath);
+    console.log('  Close Antigravity and run `install-hud.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate AGY Gemini-tan HUD.');
   }
 }
 
