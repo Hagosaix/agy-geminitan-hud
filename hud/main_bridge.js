@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.8.3-rc.1+1129';
+    const FALLBACK_PLUGIN_VERSION = '0.9.1+1202';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -54,6 +54,9 @@
       turnCostBubble: true,
       thinkingBubble: true,
       thinkingBubbleAutoPop: true,
+      contextPollMs: 400,
+      turnQuotaMode: 'standard',
+      thinkingQuotaMode: 'off',
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0
     };
@@ -135,6 +138,9 @@
         turnCostBubble: src.turnCostBubble !== false,
         thinkingBubble: src.thinkingBubble !== false,
         thinkingBubbleAutoPop: src.thinkingBubbleAutoPop !== false,
+        contextPollMs: Number(src.contextPollMs) === 1000 ? 1000 : 400,
+        turnQuotaMode: ['off', 'cache', 'standard'].includes(src.turnQuotaMode) ? src.turnQuotaMode : 'standard',
+        thinkingQuotaMode: ['off', 'cache', 'force'].includes(src.thinkingQuotaMode) ? src.thinkingQuotaMode : 'off',
         anchor: normalizeAnchor(src.anchor, rawVer),
         patCount: Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0
       };
@@ -418,9 +424,233 @@
       return null;
     }
 
-    async function callLsRpc(method, bodyObj, timeoutMs = 3000) {
+    // ===== [DEBUG BEGIN] RPC 请求审计日志模块 (核验请求数专用，后续可改 ENABLED=false 或整体剥离) =====
+    const debugRpcAudit = (() => {
+      const ENABLED = true;
+      const DEBUG_DIR = path.join(PLUGIN_DIR, 'debug_logs');
+      const MAX_SESSION_FILES = 30;
+      const LOCAL_HIGH_FREQ_RPCS = new Set([
+        'GetAllCascadeTrajectories',
+        'GetCascadeTrajectoryGeneratorMetadata'
+      ]);
+
+      let _logPath = '';
+      let _seq = 0;
+      let _lastQuotaFp = '';
+      let _writeChain = Promise.resolve();
+      let _skippedTotal = 0;
+      let _skippedByReason = {};
+
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function pad3(n) {
+        return String(n).padStart(3, '0');
+      }
+
+      function formatLocalIso(ms) {
+        const d = new Date(ms);
+        const offMin = -d.getTimezoneOffset();
+        const sign = offMin >= 0 ? '+' : '-';
+        const absMin = Math.abs(offMin);
+        const oh = pad2(Math.floor(absMin / 60));
+        const om = pad2(absMin % 60);
+        return (
+          `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` +
+          `T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${pad3(d.getMilliseconds())}` +
+          `${sign}${oh}:${om}`
+        );
+      }
+
+      function formatFileStamp(ms) {
+        const d = new Date(ms);
+        return (
+          `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_` +
+          `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
+        );
+      }
+
+      function nowPerfMs() {
+        return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+          ? performance.now()
+          : Date.now();
+      }
+
+      function pruneOldLogs() {
+        try {
+          const files = fs.readdirSync(DEBUG_DIR)
+            .filter((n) => n.startsWith('quota_rpc_') && n.endsWith('.jsonl'))
+            .map((n) => {
+              const fp = path.join(DEBUG_DIR, n);
+              try {
+                return { fp, mtimeMs: fs.statSync(fp).mtimeMs };
+              } catch {
+                return null;
+              }
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
+          for (let i = MAX_SESSION_FILES - 1; i < files.length; i++) {
+            try { fs.rmSync(files[i].fp, { force: true }); } catch {}
+          }
+        } catch {}
+      }
+
+      function enqueueLine(obj) {
+        if (!ENABLED || !_logPath) return;
+        let line = '';
+        try {
+          line = JSON.stringify(obj) + '\n';
+        } catch {
+          return;
+        }
+        _writeChain = _writeChain
+          .then(() => fs.promises.appendFile(_logPath, line, 'utf8'))
+          .catch(() => {});
+      }
+
+      function summarizeQuotaData(data) {
+        const summary = parseUserQuotaSummary(data);
+        if (!summary || !Array.isArray(summary.groups)) return 'invalid_quota';
+        if (summary.groups.length === 0) return 'empty_groups';
+        const winShort = { '5h': '5h', daily: '1d', weekly: 'wk', monthly: 'mo' };
+        return summary.groups.map((g) => {
+          const gName = String(g.label || g.key || 'Group')
+            .replace(/^Google\s+|^Anthropic\s+/i, '')
+            .replace(/\s*models?\s*/gi, '')
+            .trim() || 'Group';
+          const bTxt = (Array.isArray(g.buckets) ? g.buckets : []).map((b) => {
+            const wk = winShort[b.windowKind] || b.windowLabel || 'q';
+            const val = b.disabled
+              ? 'off'
+              : (b.remainingPct !== null ? `${b.remainingPct}%` : (b.remainingAmount !== null ? `#${b.remainingAmount}` : '?'));
+            return `${wk}:${val}`;
+          }).join(',');
+          return `${gName}[${bTxt}]`;
+        }).join(' | ');
+      }
+
+      function summarizeRpcResult(method, ok, data, errMsg) {
+        try {
+          if (!ok || data === null || data === undefined) {
+            return `err:${errMsg || 'null_response'}`;
+          }
+          if (method === 'RetrieveUserQuotaSummary') {
+            return summarizeQuotaData(data);
+          }
+          if (method === 'GetUserStatus') {
+            const planName = data?.userStatus?.planStatus?.planInfo?.planName || 'unknown';
+            return `plan=${planName}`;
+          }
+          if (method === 'GetCascadeModelConfigData') {
+            const parsed = parseCascadeModelConfigs(data);
+            return `models=${parsed.models.length}`;
+          }
+          return 'ok';
+        } catch {
+          return 'summary_err';
+        }
+      }
+
+      function init() {
+        if (!ENABLED) return;
+        try {
+          fs.mkdirSync(DEBUG_DIR, { recursive: true });
+          pruneOldLogs();
+          const bootMs = Date.now();
+          const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);
+          const version = (manifest && typeof manifest.version === 'string' && manifest.version.trim()) || FALLBACK_PLUGIN_VERSION;
+          _logPath = path.join(DEBUG_DIR, `quota_rpc_${formatFileStamp(bootMs)}_pid${process.pid}.jsonl`);
+          const bootRecord = {
+            seq: 0,
+            ts: formatLocalIso(bootMs),
+            event: 'BOOT',
+            pid: process.pid,
+            version
+          };
+          fs.writeFileSync(_logPath, JSON.stringify(bootRecord) + '\n', 'utf8');
+        } catch {
+          _logPath = '';
+        }
+      }
+
+      function recordSkip(reason = 'lock') {
+        try {
+          if (!ENABLED) return;
+          _skippedTotal += 1;
+          _skippedByReason[reason] = (_skippedByReason[reason] || 0) + 1;
+        } catch {}
+      }
+
+      function beginRpc(method) {
+        try {
+          if (!ENABLED || LOCAL_HIGH_FREQ_RPCS.has(method)) return null;
+          return { t0: nowPerfMs() };
+        } catch {
+          return null;
+        }
+      }
+
+      function finishRpc(token, { method, bodyObj, debugMeta, ok, data, errMsg }) {
+        try {
+          if (!ENABLED || !token || !_logPath) return;
+          const doneMs = Date.now();
+          const rttMs = Math.max(0, Math.round((nowPerfMs() - token.t0) * 10) / 10);
+          const isForce = Boolean((bodyObj && bodyObj.forceRefresh) || (debugMeta && debugMeta.force));
+          const mode = isForce ? 'force' : 'natural';
+          const origin = (debugMeta && debugMeta.origin) ? String(debugMeta.origin) : 'untagged';
+          _seq += 1;
+
+          const entry = {
+            seq: _seq,
+            ts: formatLocalIso(doneMs),
+            rpc: method,
+            mode,
+            origin,
+            rttMs,
+            ok: Boolean(ok && data !== null)
+          };
+
+          if (method === 'RetrieveUserQuotaSummary') {
+            let fpChanged = null;
+            if (ok && data !== null) {
+              const nextFp = computeRawQuotaFingerprint(data);
+              if (nextFp) {
+                fpChanged = _lastQuotaFp === '' ? true : (_lastQuotaFp !== nextFp);
+                _lastQuotaFp = nextFp;
+              }
+            }
+            entry.fpChanged = fpChanged;
+          }
+
+          entry.res = summarizeRpcResult(method, Boolean(ok && data !== null), data, errMsg);
+
+          if (method === 'RetrieveUserQuotaSummary') {
+            entry.lockSkipped = _skippedTotal;
+            if (_skippedTotal > 0) {
+              entry.lockDetail = { ..._skippedByReason };
+              _skippedTotal = 0;
+              _skippedByReason = {};
+            }
+          }
+
+          enqueueLine(entry);
+        } catch {}
+      }
+
+      init();
+      return { recordSkip, beginRpc, finishRpc };
+    })();
+    // ===== [DEBUG END] =====
+
+    async function callLsRpc(method, bodyObj, timeoutMs = 3000, debugMeta = null) {
+      const dbgToken = debugRpcAudit.beginRpc(method); // [DEBUG]
       const hub = discoverLiveHubDaemon();
-      if (!hub) return null;
+      if (!hub) {
+        debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: 'no_hub' }); // [DEBUG]
+        return null;
+      }
       const headers = {
         'Content-Type': 'application/json',
         'Connect-Protocol-Version': '1',
@@ -429,6 +659,7 @@
       const reqPath = `/exa.language_server_pb.LanguageServerService/${method}`;
       let triedPort = false;
       let allTransportFailed = true;
+      let lastErr = ''; // [DEBUG]
       if (hub.httpPort) {
         triedPort = true;
         const res = await httpJsonRequest({
@@ -440,7 +671,11 @@
           useHttps: false,
           timeoutMs
         });
-        if (res.ok) return res.data;
+        if (res.ok) {
+          debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
+          return res.data;
+        }
+        lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
         if (res.status !== 0) allTransportFailed = false;
       }
       if (hub.httpsPort) {
@@ -454,12 +689,17 @@
           useHttps: true,
           timeoutMs
         });
-        if (res.ok) return res.data;
+        if (res.ok) {
+          debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
+          return res.data;
+        }
+        lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
         if (res.status !== 0) allTransportFailed = false;
       }
       if (triedPort && allTransportFailed) {
         cachedHub = { info: null, checkedAt: 0 };
       }
+      debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
       return null;
     }
 
@@ -517,7 +757,7 @@
 
     function parseCascadeModelConfigs(data) {
       if (!data || typeof data !== 'object' || data.error) {
-        return { models: [], defaultModelEnum: '', modelQuotas: [] };
+        return { models: [], defaultModelEnum: '' };
       }
       const defaultModelEnum =
         (data.defaultOverrideModelConfig &&
@@ -551,7 +791,6 @@
       const rawConfigs = Array.isArray(data.clientModelConfigs) ? data.clientModelConfigs : [];
       const seenEnums = new Set();
       const models = [];
-      const modelQuotas = [];
 
       for (const cfg of rawConfigs) {
         if (!cfg || cfg.disabled) continue;
@@ -562,19 +801,6 @@
         if (!label || !modelEnum || modelEnum === 'MODEL_UNSPECIFIED') continue;
         if (seenEnums.has(modelEnum)) continue;
         seenEnums.add(modelEnum);
-
-        const qi = cfg.quotaInfo;
-        if (qi && typeof qi === 'object' && (qi.remainingFraction !== undefined || qi.resetTime)) {
-          modelQuotas.push({
-            label,
-            modelId: typeof cfg.modelId === 'string' ? cfg.modelId : '',
-            provider: typeof cfg.provider === 'string' ? cfg.provider : '',
-            // proto3 JSON omits a zero remainingFraction on this non-oneof field, so a quotaInfo
-            // that only carries resetTime means the window is exhausted.
-            remainingFraction: qi.remainingFraction !== undefined ? Number(qi.remainingFraction) : 0,
-            resetTime: typeof qi.resetTime === 'string' ? qi.resetTime : ''
-          });
-        }
 
         const { family, tier } = parseModelFamilyAndTier(label);
         const recommended =
@@ -622,81 +848,12 @@
         return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
       });
 
-      return { models, defaultModelEnum, modelQuotas };
-    }
-
-    let cachedModelsCatalog = { models: [], defaultModelEnum: '', fetchedAtMs: 0 };
-    let cachedModelQuotas = [];
-    let modelsFetchPromise = null;
-
-    function lookupModelLabel(modelEnum) {
-      if (!modelEnum) return '';
-      const found = cachedModelsCatalog.models.find((m) => m.modelEnum === modelEnum);
-      return found ? found.label : '';
-    }
-
-    function lookupModelByAny(val) {
-      const clean = (typeof val === 'string' ? val : '').trim();
-      if (!clean) return null;
-      const lower = clean.toLowerCase();
-      const exact = cachedModelsCatalog.models.find(
-        (m) =>
-          m.modelEnum === clean ||
-          m.modelId === clean ||
-          m.label === clean ||
-          (m.modelId && m.modelId.toLowerCase() === lower) ||
-          m.label.toLowerCase() === lower
-      );
-      if (exact) return exact;
-      const slug = toModelSlug(clean);
-      if (!slug) return null;
-      return cachedModelsCatalog.models.find((m) => m.slug === slug) || null;
-    }
-
-    function getModelsCatalog(force = false) {
-      const now = Date.now();
-      if (
-        !force &&
-        cachedModelsCatalog.models.length > 0 &&
-        now - cachedModelsCatalog.fetchedAtMs < 60000
-      ) {
-        return Promise.resolve(cachedModelsCatalog);
-      }
-      if (modelsFetchPromise) {
-        return modelsFetchPromise;
-      }
-      if (!force && now - cachedModelsCatalog.fetchedAtMs < 5000) {
-        return Promise.resolve(cachedModelsCatalog);
-      }
-      modelsFetchPromise = (async () => {
-        try {
-          const res = await callLsRpc('GetCascadeModelConfigData', {}, 4000);
-          if (res !== null) {
-            const parsed = parseCascadeModelConfigs(res);
-            if (parsed.models.length > 0) {
-              cachedModelQuotas = parsed.modelQuotas;
-              cachedModelsCatalog = {
-                models: parsed.models,
-                defaultModelEnum: parsed.defaultModelEnum,
-                fetchedAtMs: Date.now()
-              };
-            } else {
-              cachedModelsCatalog.fetchedAtMs = Date.now();
-            }
-          }
-        } catch {} finally {
-          modelsFetchPromise = null;
-        }
-        return cachedModelsCatalog;
-      })();
-      return modelsFetchPromise;
+      return { models, defaultModelEnum };
     }
 
     const QUOTA_FAMILY_RULES = [
-      { key: 'gemini', label: 'Google Gemini', re: /gemini|google/i, excludeRe: /argon/i },
-      { key: 'claude', label: 'Anthropic Claude', re: /claude|anthropic|opus|sonnet|haiku/i },
-      { key: 'argon', label: 'Gemini 4 Argon', re: /argon/i },
-      { key: 'openai', label: 'OpenAI', re: /openai|\bgpt|codex/i }
+      { key: 'gemini', label: 'Google Gemini', re: /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i },
+      { key: 'claude', label: 'Anthropic Claude', re: /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i }
     ];
 
     const QUOTA_WINDOW_ORDER = { '5h': 0, daily: 1, weekly: 2, monthly: 3, other: 4 };
@@ -706,7 +863,7 @@
     function classifyQuotaFamilies(...texts) {
       const joined = texts.filter((t) => typeof t === 'string' && t).join(' ');
       if (!joined) return [];
-      return QUOTA_FAMILY_RULES.filter((r) => r.re.test(joined) && (!r.excludeRe || !r.excludeRe.test(joined)));
+      return QUOTA_FAMILY_RULES.filter((r) => r.re.test(joined));
     }
 
     function classifyQuotaFamily(...texts) {
@@ -868,124 +1025,6 @@
         description: typeof root.description === 'string' ? root.description.trim() : '',
         groups: finalizeQuotaGroups(groupMap)
       };
-    }
-
-    function buildQuotaFromModelConfigs(modelQuotas) {
-      const groupMap = new Map();
-      for (const mq of Array.isArray(modelQuotas) ? modelQuotas : []) {
-        const familyRule = classifyQuotaFamily(mq.label, mq.modelId, mq.provider);
-        const key = familyRule ? familyRule.key : 'general';
-        const existing = groupMap.get(key);
-        const prevBucket = existing && existing.buckets[0];
-        if (prevBucket && prevBucket.remainingPct !== null && prevBucket.remainingPct <= mq.remainingFraction * 100) {
-          continue;
-        }
-        const bucket = normalizeQuotaBucket({
-          displayName: mq.label,
-          remainingFraction: mq.remainingFraction,
-          resetTime: mq.resetTime
-        });
-        if (!bucket) continue;
-        bucket.windowKind = 'other';
-        bucket.windowLabel = 'Current window';
-        if (existing) {
-          existing.buckets = [bucket];
-        } else {
-          addQuotaBucketToGroup(groupMap, familyRule, '', bucket);
-        }
-      }
-      return { source: 'model_config', description: '', groups: finalizeQuotaGroups(groupMap) };
-    }
-
-    let cachedQuota = null;
-    let quotaFetchedAtMs = 0;
-    let quotaFetchPromise = null;
-    let quotaFetchIsForceRemote = false;
-
-    function refreshQuotaSummary({ maxAgeMs = 20000, forceRemote = false } = {}) {
-      if (quotaFetchPromise) return quotaFetchPromise;
-      const now = Date.now();
-      if (cachedQuota && now - quotaFetchedAtMs < maxAgeMs) {
-        return Promise.resolve(cachedQuota);
-      }
-      if (!cachedQuota && !forceRemote && quotaFetchedAtMs > 0 && now - quotaFetchedAtMs < Math.min(maxAgeMs, 4000)) {
-        return Promise.resolve(cachedQuota);
-      }
-      quotaFetchIsForceRemote = Boolean(forceRemote);
-      quotaFetchPromise = (async () => {
-        let succeeded = false;
-        try {
-          const res = await callLsRpc(
-            'RetrieveUserQuotaSummary',
-            forceRemote ? { forceRefresh: true } : {},
-            5000
-          );
-          if (res !== null) {
-            succeeded = true;
-            const summary = parseUserQuotaSummary(res);
-            if (summary && summary.groups.length > 0) {
-              cachedQuota = { ...summary, fetchedAtMs: Date.now() };
-            } else {
-              if (cachedModelQuotas.length === 0) {
-                await getModelsCatalog(false);
-              }
-              const fallback = buildQuotaFromModelConfigs(cachedModelQuotas);
-              if (fallback.groups.length > 0) {
-                cachedQuota = { ...fallback, fetchedAtMs: Date.now() };
-              } else if (summary) {
-                cachedQuota = null;
-              }
-            }
-          }
-        } catch {} finally {
-          quotaFetchedAtMs = succeeded ? Date.now() : (cachedQuota ? cachedQuota.fetchedAtMs : 0);
-          quotaFetchPromise = null;
-          quotaFetchIsForceRemote = false;
-        }
-        return cachedQuota;
-      })();
-      return quotaFetchPromise;
-    }
-
-    let cachedPlan = null;
-    let planFetchedAtMs = 0;
-    let planFetchPromise = null;
-
-    function refreshUserPlan(maxAgeMs = 120000) {
-      if (planFetchPromise) return planFetchPromise;
-      const now = Date.now();
-      const effectiveMaxAge = cachedPlan ? maxAgeMs : Math.min(maxAgeMs, 5000);
-      if (planFetchedAtMs > 0 && now - planFetchedAtMs < effectiveMaxAge) {
-        return Promise.resolve(cachedPlan);
-      }
-      planFetchPromise = (async () => {
-        let succeeded = false;
-        try {
-          const res = await callLsRpc('GetUserStatus', {
-            metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' }
-          }, 5000);
-          if (res !== null) {
-            succeeded = true;
-            const us = res.userStatus;
-            if (us) {
-              cachedPlan = {
-                planName: (us.planStatus && us.planStatus.planInfo && us.planStatus.planInfo.planName) || '',
-                email: us.email || '',
-                userName: us.name || ''
-              };
-            }
-          }
-        } catch {} finally {
-          if (succeeded) {
-            planFetchedAtMs = Date.now();
-          } else if (!cachedPlan) {
-            planFetchedAtMs = 0;
-          }
-          planFetchPromise = null;
-        }
-        return cachedPlan;
-      })();
-      return planFetchPromise;
     }
 
     // --- Step-Deduplicated transcript.jsonl Parser ---
@@ -1307,10 +1346,6 @@
       return out;
     }
 
-    let cachedLsSummaries = { summaries: null, fetchedAt: 0 };
-    const genMetaCache = new Map();
-    const MAX_GEN_META_CACHE = 64;
-
     function classifyWaitingStep(ws) {
       const stepObj = (ws && ws.step && typeof ws.step === 'object') ? ws.step : {};
       if (stepObj.case === 'askQuestion' || stepObj.askQuestion) return 'question';
@@ -1343,57 +1378,362 @@
       return '';
     }
 
-    async function fetchLsTrajectorySummaries(forceRefresh = false) {
-      const now = Date.now();
-      if (!forceRefresh && cachedLsSummaries.summaries && now - cachedLsSummaries.fetchedAt < 1200) {
-        return cachedLsSummaries.summaries;
+    function computeRawQuotaFingerprint(res) {
+      if (!res || typeof res !== 'object' || res.error) return '';
+      const root = res.response && typeof res.response === 'object' ? res.response : res;
+      const parts = [];
+      const pushBucket = (prefix, rb) => {
+        if (!rb || typeof rb !== 'object') return;
+        const id = String(rb.bucketId || rb.displayName || rb.window || '');
+        const frac = rb.remainingFraction !== undefined && rb.remainingFraction !== null ? String(rb.remainingFraction) : '';
+        const amt = rb.remainingAmount !== undefined && rb.remainingAmount !== null ? String(rb.remainingAmount) : '';
+        const rst = typeof rb.resetTime === 'string' ? rb.resetTime : '';
+        const dis = rb.disabled ? '1' : '0';
+        parts.push(`${prefix}:${id}:${frac}:${amt}:${rst}:${dis}`);
+      };
+      const rawGroups = Array.isArray(root.groups) ? root.groups : [];
+      for (let gi = 0; gi < rawGroups.length; gi++) {
+        const g = rawGroups[gi];
+        if (!g || typeof g !== 'object') continue;
+        const gName = String(g.displayName || gi);
+        const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+        for (let bi = 0; bi < buckets.length; bi++) pushBucket(`g${gi}_${gName}_${bi}`, buckets[bi]);
       }
-      const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: true }, 2500);
-      if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
-        cachedLsSummaries = { summaries: trajRes.trajectorySummaries, fetchedAt: now };
-        return cachedLsSummaries.summaries;
-      }
-      return cachedLsSummaries.summaries || {};
+      const topBuckets = Array.isArray(root.buckets) ? root.buckets : [];
+      for (let bi = 0; bi < topBuckets.length; bi++) pushBucket(`top_${bi}`, topBuckets[bi]);
+      return parts.length > 0 ? parts.join('|') : '__EMPTY_QUOTA__';
     }
 
-    async function buildHudState(reqConvId, forceRefresh) {
-      const convId = (reqConvId && UUID_RE.test(String(reqConvId).trim())) ? String(reqConvId).trim().toLowerCase() : '';
-      const isTurnEnd = forceRefresh === 'turn-end';
-      const isForced = Boolean(forceRefresh);
+    const lsBridgeManager = (() => {
+      const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
+      const THINK_FORCE_LOCK_MS = 5000;       // 5s lock for thinking real-time force mode
+      const TURN_FORCE_GUARD_MS = 3000;       // 3s anti-spam guard for Stage 2 cloud force at turn-end
+      const FULL_FORCE_LOCK_MS = 15000;       // 15s anti-spam lock for 1s hold full refresh
+      const FAIL_RETRY_BACKOFF_MS = 5000;     // 5s backoff when LS is unreachable/cold
+      const UNKNOWN_MODEL_PROBE_MS = 60000;   // 60s cooldown when probing catalog for an unseen modelEnum
+      const TRAJ_SUMMARY_TTL_MS = 300;        // 300ms cache + single-flight for local GetAllCascadeTrajectories
+      const MAX_GEN_META_CACHE = 64;
 
-      const summariesPromise = convId
-        ? fetchLsTrajectorySummaries(isForced)
-        : Promise.resolve({});
+      // Static Infinite-TTL Layer (Plan + Model Catalog bundled)
+      let _cachedPlan = null;
+      let _planInFlight = null;
+      let _lastPlanFailAtMs = 0;
+      let _cachedModelsCatalog = { models: [], defaultModelEnum: '', fetchedAtMs: 0 };
+      let _modelsInFlight = null;
+      let _lastModelsFailAtMs = 0;
+      let _lastUnknownModelProbeAtMs = 0;
 
-      let quotaWaitPromise;
-      if (isTurnEnd) {
-        quotaWaitPromise = (async () => {
-          if (quotaFetchPromise && !quotaFetchIsForceRemote) {
-            await quotaFetchPromise;
+      // Quota Gatekeeper Layer
+      let _cachedQuota = null;
+      let _rawQuotaFingerprint = '';
+      let _lastQuotaAtMs = 0;
+      let _lastQuotaFailAtMs = 0;
+      let _lastThinkForceAtMs = 0;
+      let _lastTurnForceAtMs = 0;
+      let _lastFullForceAtMs = 0;
+      let _quotaInFlight = null;
+
+      // Local Trajectory & Metadata Layer
+      let _cachedLsSummaries = { summaries: null, fetchedAt: 0 };
+      let _summariesInFlight = null;
+      const _genMetaCache = new Map();
+
+      function lookupModelLabel(modelEnum) {
+        if (!modelEnum) return '';
+        const found = _cachedModelsCatalog.models.find((m) => m.modelEnum === modelEnum);
+        return found ? found.label : '';
+      }
+
+      function lookupModelByAny(val) {
+        const clean = (typeof val === 'string' ? val : '').trim();
+        if (!clean) return null;
+        const lower = clean.toLowerCase();
+        const exact = _cachedModelsCatalog.models.find(
+          (m) =>
+            m.modelEnum === clean ||
+            m.modelId === clean ||
+            m.label === clean ||
+            (m.modelId && m.modelId.toLowerCase() === lower) ||
+            m.label.toLowerCase() === lower
+        );
+        if (exact) return exact;
+        const slug = toModelSlug(clean);
+        if (!slug) return null;
+        return _cachedModelsCatalog.models.find((m) => m.slug === slug) || null;
+      }
+
+      function getUserStatus(force = false, debugOrigin = '') { // [DEBUG] debugOrigin
+        if (!force && _cachedPlan) {
+          return Promise.resolve(_cachedPlan);
+        }
+        if (_planInFlight) {
+          return _planInFlight;
+        }
+        if (!force && !_cachedPlan && _lastPlanFailAtMs > 0 && Date.now() - _lastPlanFailAtMs < FAIL_RETRY_BACKOFF_MS) {
+          return Promise.resolve(null);
+        }
+        _planInFlight = (async () => {
+          try {
+            const res = await callLsRpc(
+              'GetUserStatus',
+              { metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' } },
+              5000,
+              { origin: debugOrigin || (force ? 'force-status' : 'boot-init'), force: Boolean(force) } // [DEBUG]
+            );
+            if (res && res.userStatus) {
+              const us = res.userStatus;
+              _cachedPlan = {
+                planName: (us.planStatus && us.planStatus.planInfo && us.planStatus.planInfo.planName) || '',
+                email: us.email || '',
+                userName: us.name || ''
+              };
+              _lastPlanFailAtMs = 0;
+            } else {
+              _lastPlanFailAtMs = Date.now();
+            }
+          } catch {
+            _lastPlanFailAtMs = Date.now();
+          } finally {
+            _planInFlight = null;
           }
-          return refreshQuotaSummary({ maxAgeMs: 0, forceRemote: true });
+          return _cachedPlan;
         })();
-      } else if (isForced) {
-        quotaWaitPromise = raceTimeout(refreshQuotaSummary({ maxAgeMs: 4000, forceRemote: true }), 1500);
-      } else if (!cachedQuota) {
-        quotaWaitPromise = raceTimeout(refreshQuotaSummary({ maxAgeMs: 20000, forceRemote: false }), 1500);
-      } else {
-        void refreshQuotaSummary({ maxAgeMs: 20000, forceRemote: false });
-        quotaWaitPromise = Promise.resolve(cachedQuota);
+        return _planInFlight;
       }
 
-      let planWaitPromise;
-      if (!cachedPlan) {
-        planWaitPromise = raceTimeout(refreshUserPlan(120000), 1500);
-      } else {
-        void refreshUserPlan(120000);
-        planWaitPromise = Promise.resolve(cachedPlan);
+      function getModelCatalog(force = false, debugOrigin = '') { // [DEBUG] debugOrigin
+        if (!force && _cachedModelsCatalog.models.length > 0) {
+          return Promise.resolve(_cachedModelsCatalog);
+        }
+        if (_modelsInFlight) {
+          return _modelsInFlight;
+        }
+        if (
+          !force &&
+          _cachedModelsCatalog.models.length === 0 &&
+          _lastModelsFailAtMs > 0 &&
+          Date.now() - _lastModelsFailAtMs < FAIL_RETRY_BACKOFF_MS
+        ) {
+          return Promise.resolve(_cachedModelsCatalog);
+        }
+        _modelsInFlight = (async () => {
+          try {
+            const res = await callLsRpc(
+              'GetCascadeModelConfigData',
+              {},
+              4000,
+              { origin: debugOrigin || (force ? 'force-catalog' : 'boot-init'), force: Boolean(force) } // [DEBUG]
+            );
+            if (res !== null) {
+              const parsed = parseCascadeModelConfigs(res);
+              if (parsed.models.length > 0) {
+                _cachedModelsCatalog = {
+                  models: parsed.models,
+                  defaultModelEnum: parsed.defaultModelEnum,
+                  fetchedAtMs: Date.now()
+                };
+                _lastModelsFailAtMs = 0;
+              } else {
+                _lastModelsFailAtMs = Date.now();
+              }
+            } else {
+              _lastModelsFailAtMs = Date.now();
+            }
+          } catch {
+            _lastModelsFailAtMs = Date.now();
+          } finally {
+            _modelsInFlight = null;
+          }
+          return _cachedModelsCatalog;
+        })();
+        return _modelsInFlight;
       }
 
-      const [summaries] = await Promise.all([summariesPromise, quotaWaitPromise, planWaitPromise]);
+      function ensureStaticBundle(force = false, debugOrigin = 'boot-init') { // [DEBUG] debugOrigin
+        return Promise.all([getUserStatus(force, debugOrigin), getModelCatalog(force, debugOrigin)]);
+      }
 
-      let conv = null;
-      if (convId) {
+      function _runQuotaFetch(forceRemote, forceOrigin = '') {
+        const isForce = Boolean(forceRemote);
+        if (_quotaInFlight) {
+          if (_quotaInFlight.isForce) {
+            if (isForce && (forceOrigin === 'turn-end' || forceOrigin === 'turn-end-s2')) _quotaInFlight.markTurnForce = true;
+            if (isForce && forceOrigin === 'thinking') _quotaInFlight.markThinkForce = true;
+            debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+            return _quotaInFlight.promise;
+          }
+          if (!isForce) {
+            debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+            return _quotaInFlight.promise;
+          }
+        }
+        const prevPromise = _quotaInFlight ? _quotaInFlight.promise : null;
+        const flight = {
+          promise: null,
+          isForce,
+          markThinkForce: isForce && forceOrigin === 'thinking',
+          markTurnForce: isForce && (forceOrigin === 'turn-end' || forceOrigin === 'turn-end-s2' || forceOrigin === 'full')
+        };
+        flight.promise = (async () => {
+          try {
+            if (prevPromise) {
+              try { await prevPromise; } catch {}
+            }
+            const res = await callLsRpc(
+              'RetrieveUserQuotaSummary',
+              isForce ? { forceRefresh: true } : {},
+              5000,
+              { origin: forceOrigin || (isForce ? 'force' : 'natural'), force: isForce } // [DEBUG]
+            );
+            if (res !== null) {
+              const summary = parseUserQuotaSummary(res);
+              if (summary) {
+                const doneAt = Date.now();
+                const nextFp = computeRawQuotaFingerprint(res);
+                _cachedQuota = { ...summary, fetchedAtMs: doneAt };
+                _rawQuotaFingerprint = nextFp;
+                _lastQuotaAtMs = doneAt;
+                _lastQuotaFailAtMs = 0;
+                if (flight.markThinkForce) _lastThinkForceAtMs = doneAt;
+                if (flight.markTurnForce) _lastTurnForceAtMs = doneAt;
+              } else {
+                _lastQuotaFailAtMs = Date.now();
+              }
+            } else {
+              _lastQuotaFailAtMs = Date.now();
+            }
+          } catch {
+            _lastQuotaFailAtMs = Date.now();
+          } finally {
+            if (_quotaInFlight === flight) {
+              _quotaInFlight = null;
+            }
+          }
+          return _cachedQuota;
+        })();
+        _quotaInFlight = flight;
+        return flight.promise;
+      }
+
+      function getQuotaSnapshot() {
+        return _cachedQuota;
+      }
+
+      function getPlanSnapshot() {
+        return _cachedPlan || { planName: '', email: '', userName: '' };
+      }
+
+      function getQuotaInfoNatural() {
+        const now = Date.now();
+        if (_cachedQuota && _lastQuotaAtMs > 0 && now - _lastQuotaAtMs < NATURAL_LOCK_MS) {
+          debugRpcAudit.recordSkip('naturalLock'); // [DEBUG]
+          return Promise.resolve(_cachedQuota);
+        }
+        if (_quotaInFlight) {
+          debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+          return _quotaInFlight.promise;
+        }
+        if (!_cachedQuota && _lastQuotaFailAtMs > 0 && now - _lastQuotaFailAtMs < FAIL_RETRY_BACKOFF_MS) {
+          debugRpcAudit.recordSkip('failBackoff'); // [DEBUG]
+          return Promise.resolve(null);
+        }
+        return _runQuotaFetch(false, 'natural'); // [DEBUG] origin='natural'
+      }
+
+      async function getQuotaForceTurnEnd() {
+        const prevFp = _rawQuotaFingerprint;
+        if (_quotaInFlight) {
+          if (_quotaInFlight.isForce) {
+            _quotaInFlight.markTurnForce = true;
+            debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+            return _quotaInFlight.promise;
+          }
+          await _quotaInFlight.promise;
+          if (prevFp && _rawQuotaFingerprint && _rawQuotaFingerprint !== prevFp) {
+            return _cachedQuota;
+          }
+        }
+        // Stage 1: Always inspect local 127.0.0.1 LS memory cache first (0 cloud penetration)
+        if (_cachedQuota && prevFp) {
+          await _runQuotaFetch(false, 'turn-end-s1'); // [DEBUG] origin='turn-end-s1'
+          if (_rawQuotaFingerprint && _rawQuotaFingerprint !== prevFp) {
+            return _cachedQuota;
+          }
+        }
+        // Stage 2: Gate cloud-penetrating remote force behind dedicated 3s turn-force cooldown
+        if (_cachedQuota && _lastTurnForceAtMs > 0 && Date.now() - _lastTurnForceAtMs < TURN_FORCE_GUARD_MS) {
+          debugRpcAudit.recordSkip('turnGuard'); // [DEBUG]
+          return _cachedQuota;
+        }
+        return _runQuotaFetch(true, 'turn-end-s2'); // [DEBUG] origin='turn-end-s2'
+      }
+
+      async function getQuotaForceAtThinking() {
+        const now = Date.now();
+        if (_quotaInFlight && _quotaInFlight.isForce) {
+          _quotaInFlight.markThinkForce = true;
+          debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+          return _quotaInFlight.promise;
+        }
+        if (_cachedQuota && _lastThinkForceAtMs > 0 && now - _lastThinkForceAtMs < THINK_FORCE_LOCK_MS) {
+          debugRpcAudit.recordSkip('thinkLock'); // [DEBUG]
+          return _cachedQuota;
+        }
+        if (_quotaInFlight && !_quotaInFlight.isForce) {
+          await _quotaInFlight.promise;
+        }
+        return _runQuotaFetch(true, 'thinking');
+      }
+
+      async function forceRefreshAll() {
+        const now = Date.now();
+        if (_lastFullForceAtMs > 0 && now - _lastFullForceAtMs < FULL_FORCE_LOCK_MS && _cachedQuota) {
+          debugRpcAudit.recordSkip('fullLock'); // [DEBUG]
+          return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: true };
+        }
+        _lastFullForceAtMs = now;
+        if (_quotaInFlight && !_quotaInFlight.isForce) {
+          await _quotaInFlight.promise;
+        }
+        await Promise.all([
+          getUserStatus(true, 'full'), // [DEBUG]
+          getModelCatalog(true, 'full'), // [DEBUG]
+          _runQuotaFetch(true, 'full')
+        ]);
+        return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: false };
+      }
+
+      function _fetchLsTrajectorySummaries() {
+        const now = Date.now();
+        if (_cachedLsSummaries.summaries && now - _cachedLsSummaries.fetchedAt < TRAJ_SUMMARY_TTL_MS) {
+          return Promise.resolve(_cachedLsSummaries.summaries);
+        }
+        if (_summariesInFlight) {
+          return _summariesInFlight;
+        }
+        _summariesInFlight = (async () => {
+          try {
+            const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: true }, 2500);
+            if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
+              _cachedLsSummaries = { summaries: trajRes.trajectorySummaries, fetchedAt: Date.now() };
+              return _cachedLsSummaries.summaries;
+            }
+          } catch {} finally {
+            _summariesInFlight = null;
+          }
+          return _cachedLsSummaries.summaries || {};
+        })();
+        return _summariesInFlight;
+      }
+
+      async function getContextInfo(reqConvId) {
+        if (!_cachedPlan && (_lastPlanFailAtMs === 0 || Date.now() - _lastPlanFailAtMs >= FAIL_RETRY_BACKOFF_MS)) {
+          void ensureStaticBundle(false, 'lazy-boot'); // [DEBUG]
+        }
+        const convId = (reqConvId && UUID_RE.test(String(reqConvId).trim())) ? String(reqConvId).trim().toLowerCase() : '';
+        if (!convId) return null;
+
+        const summaries = await _fetchLsTrajectorySummaries();
         const now = Date.now();
         const parsed = parseTranscript(convId);
         const traj = summaries ? (summaries[convId] || null) : null;
@@ -1414,7 +1754,7 @@
           ) {
             parsed.isThinking = true;
           } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
-            const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 1500;
+            const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 600;
             if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
               parsed.isThinking = false;
               parsed.waitState = '';
@@ -1422,10 +1762,9 @@
           }
         }
 
-        const gmCached = genMetaCache.get(convId);
+        const gmCached = _genMetaCache.get(convId);
         let gm = (
           gmCached &&
-          !isTurnEnd &&
           (now - gmCached.ts < 3000) &&
           gmCached.steps === parsed.steps &&
           gmCached.isThinking === parsed.isThinking
@@ -1434,14 +1773,11 @@
           : null;
 
         if (!gm) {
-          const [gmRes] = await Promise.all([
-            callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
-              cascadeId: convId,
-              generatorMetadataOffset: 0,
-              includeMessages: false
-            }, 3000),
-            getModelsCatalog(false)
-          ]);
+          const gmRes = await callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
+            cascadeId: convId,
+            generatorMetadataOffset: 0,
+            includeMessages: false
+          }, 3000);
           const list = gmRes && Array.isArray(gmRes.generatorMetadata)
             ? gmRes.generatorMetadata
             : (gmRes && gmRes.data && Array.isArray(gmRes.data.generatorMetadata) ? gmRes.data.generatorMetadata : []);
@@ -1498,6 +1834,15 @@
           if (!tokPerSec && fallbackSpd) tokPerSec = fallbackSpd;
           if (tokPerSec > 1500) tokPerSec = 0;
 
+          if (foundEnum && !lookupModelByAny(foundEnum)) {
+            if (_cachedModelsCatalog.models.length === 0) {
+              await getModelCatalog(false, 'catalog-init'); // [DEBUG]
+            } else if (Date.now() - _lastUnknownModelProbeAtMs >= UNKNOWN_MODEL_PROBE_MS) {
+              _lastUnknownModelProbeAtMs = Date.now();
+              await getModelCatalog(true, 'model-probe'); // [DEBUG]
+            }
+          }
+
           let modelEnum = foundEnum;
           let modelLabel = foundLabel || lookupModelLabel(foundEnum) || foundEnum;
           if (foundEnum || foundLabel) {
@@ -1521,12 +1866,12 @@
             tokPerSec: tokPerSec || (prevData ? prevData.tokPerSec : 0)
           };
           if (gmRes !== null) {
-            if (genMetaCache.has(convId)) genMetaCache.delete(convId);
-            else if (genMetaCache.size >= MAX_GEN_META_CACHE) {
-              const oldestKey = genMetaCache.keys().next().value;
-              if (oldestKey !== undefined) genMetaCache.delete(oldestKey);
+            if (_genMetaCache.has(convId)) _genMetaCache.delete(convId);
+            else if (_genMetaCache.size >= MAX_GEN_META_CACHE) {
+              const oldestKey = _genMetaCache.keys().next().value;
+              if (oldestKey !== undefined) _genMetaCache.delete(oldestKey);
             }
-            genMetaCache.set(convId, { ts: Date.now(), steps: parsed.steps, isThinking: parsed.isThinking, data: gm });
+            _genMetaCache.set(convId, { ts: Date.now(), steps: parsed.steps, isThinking: parsed.isThinking, data: gm });
           }
         }
 
@@ -1535,15 +1880,15 @@
           : Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
         const modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
         const rawSrvMax = gm.maxContextTokens || 0;
-        const ctxMax = (modelHint && /claude|anthropic|opus|sonnet|haiku/i.test(modelHint))
+        const ctxMax = (modelHint && /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i.test(modelHint))
           ? rawSrvMax
-          : ((modelHint && /gemini|google|argon/i.test(modelHint)) ? 512000 : rawSrvMax);
+          : ((modelHint && /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i.test(modelHint)) ? 512000 : rawSrvMax);
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
         const rawSpd = gm.tokPerSec || parsed.tokPerSec || 0;
         const finalTokPerSec = rawSpd > 0 && rawSpd <= 1500 ? rawSpd : 0;
         const contextSource = rawSrvMax > 0 ? 'server' : ((parsed.steps === 0 && ctxTok === 0) ? 'none' : 'observed');
 
-        conv = {
+        return {
           id: convId,
           isThinking: parsed.isThinking,
           waitState: parsed.waitState || '',
@@ -1567,13 +1912,18 @@
       }
 
       return {
-        ok: true,
-        ts: Date.now(),
-        conv,
-        quota: cachedQuota,
-        plan: cachedPlan || { planName: '', email: '', userName: '' }
+        getUserStatus,
+        getModelCatalog,
+        ensureStaticBundle,
+        getQuotaSnapshot,
+        getPlanSnapshot,
+        getQuotaInfoNatural,
+        getQuotaForceTurnEnd,
+        getQuotaForceAtThinking,
+        forceRefreshAll,
+        getContextInfo
       };
-    }
+    })();
 
     function loadPluginVersion() {
       const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);
@@ -1640,9 +1990,40 @@
       }
     });
 
-    ipcMain.handle('geminitan-hud:get-state', async (_event, convId, forceRefresh) => {
+    ipcMain.handle('geminitan-hud:get-state', async (_event, convId) => {
       const normalizedConvId = (typeof convId === 'string' && UUID_RE.test(convId.trim())) ? convId.trim().toLowerCase() : '';
-      return buildHudState(normalizedConvId, forceRefresh);
+      const conv = await lsBridgeManager.getContextInfo(normalizedConvId);
+      return {
+        ok: true,
+        ts: Date.now(),
+        conv,
+        quota: lsBridgeManager.getQuotaSnapshot(),
+        plan: lsBridgeManager.getPlanSnapshot()
+      };
+    });
+
+    ipcMain.handle('geminitan-hud:fetch-quota', async (_event, rawMode) => {
+      const mode = typeof rawMode === 'string' ? rawMode : 'natural';
+      let throttled = false;
+      if (mode === 'boot-init') {
+        await lsBridgeManager.ensureStaticBundle(false);
+      } else if (mode === 'turn-end-force') {
+        await lsBridgeManager.getQuotaForceTurnEnd();
+      } else if (mode === 'thinking-force') {
+        await lsBridgeManager.getQuotaForceAtThinking();
+      } else if (mode === 'full-force') {
+        const res = await lsBridgeManager.forceRefreshAll();
+        throttled = Boolean(res && res.throttled);
+      } else {
+        await lsBridgeManager.getQuotaInfoNatural();
+      }
+      return {
+        ok: true,
+        ts: Date.now(),
+        throttled,
+        quota: lsBridgeManager.getQuotaSnapshot(),
+        plan: lsBridgeManager.getPlanSnapshot()
+      };
     });
 
     // DEBUG留用 禁止删除

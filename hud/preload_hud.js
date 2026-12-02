@@ -183,6 +183,24 @@
   color: #fff;
   border-color: #7c3aed;
 }
+.agt-chip.agt-chip-danger {
+  color: #F87171;
+  border-color: rgba(248, 113, 113, 0.48);
+  font-weight: 700;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-chip.agt-chip-danger {
+  color: #DC2626;
+  border-color: rgba(220, 38, 38, 0.42);
+}
+.agt-chip.agt-chip-danger:hover {
+  border-color: #EF4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+.agt-chip.agt-chip-danger.is-active {
+  background: #DC2626;
+  color: #FFFFFF !important;
+  border-color: #DC2626;
+}
 
 /* ---- Bottom-Right Gemini-tan Corner Widget ---- */
 #${IDS.petRoot} {
@@ -594,6 +612,19 @@
   color: #64748B;
   font-weight: 600;
 }
+#${IDS.petRoot} .agt-thought-hit.is-report.is-no-quota {
+  gap: calc(4px * var(--agt-bubble-scale, 1));
+  padding: calc(7px * var(--agt-bubble-scale, 1)) calc(10px * var(--agt-bubble-scale, 1));
+}
+#${IDS.petRoot} .agt-thought-hit.is-report.is-no-quota .agt-th-title {
+  font-size: calc(11.5px * var(--agt-bubble-scale, 1));
+  margin-bottom: calc(2px * var(--agt-bubble-scale, 1));
+}
+#${IDS.petRoot} .agt-thought-hit.is-report.is-no-quota .agt-th-rep-meta,
+#${IDS.petRoot} .agt-thought-hit.is-report.is-no-quota .agt-th-rep-total {
+  font-size: calc(10px * var(--agt-bubble-scale, 1));
+  line-height: 1.28;
+}
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
 #${IDS.petRoot} .agt-panel {
@@ -659,36 +690,6 @@
   font-weight: 800;
   min-width: 0;
 }
-.agt-state-tag {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(139, 92, 246, 0.18);
-  color: color-mix(in srgb, #8b5cf6 55%, var(--foreground, #e9d5ff));
-  border: 1px solid rgba(139, 92, 246, 0.38);
-  white-space: nowrap;
-}
-.agt-state-tag.is-eat {
-  background: rgba(245, 158, 11, 0.18);
-  color: color-mix(in srgb, #f59e0b 65%, var(--foreground, #fef3c7));
-  border-color: rgba(245, 158, 11, 0.42);
-}
-.agt-state-tag.is-xd {
-  background: rgba(236, 72, 153, 0.18);
-  color: color-mix(in srgb, #ec4899 65%, var(--foreground, #fce7f3));
-  border-color: rgba(236, 72, 153, 0.42);
-}
-.agt-state-tag.is-ask {
-  background: rgba(56, 189, 248, 0.18);
-  color: color-mix(in srgb, #38bdf8 65%, var(--foreground, #e0f2fe));
-  border-color: rgba(56, 189, 248, 0.42);
-}
-.agt-state-tag.is-grin {
-  background: rgba(16, 185, 129, 0.18);
-  color: color-mix(in srgb, #10b981 65%, var(--foreground, #d1fae5));
-  border-color: rgba(16, 185, 129, 0.42);
-}
 .agt-card-pat-count {
   font-size: 10px;
   font-weight: 600;
@@ -700,6 +701,33 @@
 .agt-card-divider {
   margin: 8px 0;
   border-top: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
+}
+.agt-card-notice {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #FBBF24;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.agt-card-notice-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-card-notice {
+  color: #B45309;
+  background: rgba(245, 158, 11, 0.10);
+  border-color: rgba(217, 119, 6, 0.30);
 }
 .agt-card-model-row {
   display: flex;
@@ -872,6 +900,35 @@
   border-color: #7C3AED;
   background: rgba(124, 58, 237, 0.10);
 }
+.agt-btn-refresh {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.agt-btn-refresh-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.34), rgba(236, 72, 153, 0.40));
+  pointer-events: none;
+  z-index: 0;
+  transition: none;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-btn-refresh-fill {
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.22), rgba(219, 39, 119, 0.28));
+}
+.agt-btn-refresh.is-charging .agt-btn-refresh-fill {
+  width: 100%;
+  transition: width 1000ms linear;
+}
+.agt-btn-refresh.is-force-flash {
+  border-color: #EC4899 !important;
+  background: rgba(236, 72, 153, 0.20) !important;
+}
+.agt-btn-refresh-txt {
+  position: relative;
+  z-index: 1;
+}
 .agt-set-row {
   margin-top: 8px;
   padding-top: 8px;
@@ -894,6 +951,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+.agt-set-sub {
+  margin-top: 5px;
+  padding-left: 12px;
+  border-left: 2px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.14)) 90%, transparent);
+}
+.agt-set-hint {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--muted-foreground, #94a3b8);
+  opacity: 0.85;
+}
+.agt-set-hint.is-danger {
+  color: #F87171;
+  opacity: 0.96;
+  font-weight: 600;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-set-hint.is-danger {
+  color: #DC2626;
 }
 
 /* Floating Heart / Sparkle Particles */
@@ -925,14 +1002,31 @@
 
     // ---- Formatting & Context Ceiling helpers ----
     const GEMINI_FIXED_CONTEXT_MAX = 512_000;
+    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i;
+    const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
+
+    function classifyModelFamily(text) {
+      const s = String(text || '').trim();
+      if (!s) return '';
+      if (CLAUDE_FAMILY_RE.test(s)) return 'claude';
+      if (GEMINI_FAMILY_RE.test(s)) return 'gemini';
+      return 'unknown';
+    }
+
+    function doesQuotaGroupMatchFamily(g, familyKey) {
+      if (!g || !familyKey || familyKey === 'unknown') return false;
+      if (g.family === familyKey || g.key === familyKey) return true;
+      if (Array.isArray(g.families) && g.families.includes(familyKey)) return true;
+      return familyKey === 'claude' ? CLAUDE_FAMILY_RE.test(g.label || '') : GEMINI_FAMILY_RE.test(g.label || '');
+    }
 
     function resolveHalfDynamicContextMax(modelHint, rawServerMax, contextSource) {
       const s = String(modelHint || '').trim();
       const srv = Number(rawServerMax) > 0 ? Number(rawServerMax) : 0;
-      if (s && /claude|anthropic|opus|sonnet|haiku/i.test(s)) {
+      if (s && CLAUDE_FAMILY_RE.test(s)) {
         return srv > 0 ? srv : GEMINI_FIXED_CONTEXT_MAX;
       }
-      if (s && /gemini|google|argon/i.test(s)) {
+      if (s && GEMINI_FAMILY_RE.test(s)) {
         return GEMINI_FIXED_CONTEXT_MAX;
       }
       if (srv > 0 && (s || contextSource === 'server')) {
@@ -1213,10 +1307,10 @@
     // ---- HUD State ----
     const DEEP_CTX_THRESHOLD_PCT = 50;
     const DEEP_WORK_THRESHOLD_MS = 5 * 60 * 1000;
-    const TURN_END_DEBOUNCE_MS = 800;
+    const TURN_END_DEBOUNCE_MS = 400;
 
     const hud = {
-      pluginVersion: '0.8.3-rc.1+1129',
+      pluginVersion: '0.9.1+1202',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1234,6 +1328,9 @@
         turnCostBubble: true,
         thinkingBubble: true,
         thinkingBubbleAutoPop: true,
+        contextPollMs: 400,
+        turnQuotaMode: 'standard',
+        thinkingQuotaMode: 'off',
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
         patCount: 0
       },
@@ -1246,7 +1343,19 @@
       activeConvId: '__init__',
       refreshSeq: 0,
       state: null,
+      quotaFetchSettled: false,
+      runtimeNotices: [],
       pollTimer: null,
+      pollIntervalMs: 400,
+      thinkingQuotaTimer: null,
+      localCountdownTimer: null,
+      lastWindowBlurAt: 0,
+      isChargingRefresh: false,
+      cardRenderDeferred: false,
+      refreshHoldTimer: null,
+      refreshFlashTimer: null,
+      refreshFlashText: '',
+      suppressNextRefreshClick: false,
       // Pet runtime & state machine
       composing: false,
       bubbleStage: 0, // 0 = closed, 1 = quota & front line, 2 = flipped followup line, 3 = turn-end report, 4 = thinking/ask busy
@@ -1283,7 +1392,6 @@
       curFrameSrc: '',
       rotateTimer: null,
       patSaveTimer: null,
-      waitClearGraceUntil: 0,
       lastConvSpeed: { id: '', tokPerSec: 0 }
     };
 
@@ -1509,7 +1617,7 @@
     }
 
     // ---- Shared Conversation Sync ----
-    function syncActiveConversation() {
+    function syncActiveConversation(skipRefresh = false) {
       const nextId = detectActiveConvId();
       if (nextId === hud.activeConvId) return false;
       const prevId = hud.activeConvId;
@@ -1524,25 +1632,39 @@
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
       hud.turnBaseline = null;
-      hud.waitClearGraceUntil = 0;
       resetStage4State(true);
       exitDoneState();
       updateStatsBar();
       updatePetWidget();
-      if (prevId !== '__init__') {
-        refreshTelemetry(true);
+      if (!skipRefresh && prevId !== '__init__') {
+        void refreshContextOnly();
       }
       return true;
     }
 
     function savePrefsPatch(patch) {
-      hud.prefs = { ...hud.prefs, ...patch };
+      const mergedPatch = (patch && typeof patch === 'object') ? { ...patch } : {};
+      if (hud.patSaveTimer) {
+        clearTimeout(hud.patSaveTimer);
+        hud.patSaveTimer = null;
+        if (mergedPatch.patCount === undefined) {
+          mergedPatch.patCount = hud.prefs.patCount || 0;
+        }
+      }
+      hud.prefs = { ...hud.prefs, ...mergedPatch };
+      startOrSyncContextPollTimer();
+      syncThinkingQuotaTimer();
+      syncLocalCountdownTimer();
       applyPetPositionFromAnchor();
       updateStatsBar();
       updatePetWidget();
-      return ipcRenderer.invoke('geminitan-hud:save-prefs', patch).then((saved) => {
+      return ipcRenderer.invoke('geminitan-hud:save-prefs', mergedPatch).then((saved) => {
         if (saved && typeof saved === 'object') {
-          hud.prefs = { ...hud.prefs, ...saved };
+          const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(saved.patCount) || 0);
+          hud.prefs = { ...hud.prefs, ...saved, patCount: safePats };
+          startOrSyncContextPollTimer();
+          syncThinkingQuotaTimer();
+          syncLocalCountdownTimer();
         }
         return hud.prefs;
       }).catch(() => hud.prefs);
@@ -1733,38 +1855,9 @@
       return '';
     }
 
-    function isConfirmControlTarget(target) {
-      if (!target || typeof target.closest !== 'function') return false;
-      if (target.closest(
-        '[data-testid="inline-permission-allow"], [data-testid="inline-permission-deny"], ' +
-        '[data-testid="inline-card-submit"], [data-testid="inline-card-skip"], ' +
-        '[data-testid="subagent-approve"], [data-testid="subagent-deny"], ' +
-        '[data-testid="interaction-continue-button"], [data-testid="interaction-skip-button"], ' +
-        '[data-testid="ask-question-option"], [data-testid="ask-question-dismiss-button"], ' +
-        '[data-testid="webview-prompt-ok"], [data-testid="webview-prompt-cancel"], ' +
-        '[data-testid="declared-permissions-confirm"], [data-testid="computer-permissions-continue"], ' +
-        '[data-testid="external-link-confirm-open"], [data-testid="external-link-confirm-cancel"]'
-      )) {
-        return true;
-      }
-      const btn = target.closest('button');
-      if (btn && typeof btn.closest === 'function' && btn.closest('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]')) {
-        const txt = String(btn.textContent || '').trim();
-        if (/^(Proceed|Approve|Allow|Reject|Deny|Skip|继续|批准|允许|拒绝|跳过|确认)(\s*•.*)?$/i.test(txt)) {
-          return true;
-        }
-      }
-      return false;
-    }
-
     function getWaitKindNow() {
-      const now = Date.now();
-      const inGrace = now < hud.waitClearGraceUntil;
-      if (!inGrace) {
-        const domKind = detectDomWaitKind();
-        if (domKind) return domKind;
-      }
-      if (inGrace) return '';
+      const domKind = detectDomWaitKind();
+      if (domKind) return domKind;
       const conv = hud.state && hud.state.conv;
       const w = conv && conv.waitState;
       return (typeof w === 'string' && VALID_WAIT_KINDS.has(w)) ? w : '';
@@ -1943,24 +2036,26 @@
     }
 
     function captureTurnBaseline() {
-      const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      const { conv, activeGrp, fiveH, weekly, rawFamily } = getQuotaMetrics();
+      const modelBound = Boolean(rawFamily);
       hud.turnBaseline = {
         convId: hud.activeConvId || (conv && conv.id) || '',
         startedAt: Date.now(),
         totalTokens: conv ? (Number(conv.totalTokens) || 0) : null,
         cacheHitPct: extractConvCacheHit(conv),
         contextPct: extractConvCtxPct(conv),
-        groupKey: (activeGrp && activeGrp.key) || '',
-        groupLabel: (activeGrp && activeGrp.label) || 'Gemini',
-        quota5hUsed: extractBucketUsedPct(fiveH),
-        quotaWeekUsed: extractBucketUsedPct(weekly)
+        modelBound,
+        groupKey: modelBound && activeGrp ? (activeGrp.key || '') : '',
+        groupLabel: modelBound && activeGrp ? (activeGrp.label || '') : '',
+        quota5hUsed: modelBound ? extractBucketUsedPct(fiveH) : null,
+        quotaWeekUsed: modelBound ? extractBucketUsedPct(weekly) : null
       };
     }
 
     function hydrateTurnBaselineIfNeeded() {
       const base = hud.turnBaseline;
       if (!base) return;
-      const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      const { conv, activeGrp, fiveH, weekly, rawFamily } = getQuotaMetrics();
       if (!base.convId && conv && conv.id) {
         base.convId = String(conv.id).toLowerCase();
       }
@@ -1976,15 +2071,23 @@
           base.cacheHitPct = extractConvCacheHit(conv);
         }
       }
-      if (!base.groupKey && activeGrp && activeGrp.key) {
-        base.groupKey = activeGrp.key;
-        base.groupLabel = activeGrp.label || base.groupLabel;
-      }
-      if (base.quota5hUsed === null && fiveH) {
+      if (!base.modelBound && rawFamily) {
+        base.modelBound = true;
+        base.groupKey = (activeGrp && activeGrp.key) || '';
+        base.groupLabel = (activeGrp && activeGrp.label) || '';
         base.quota5hUsed = extractBucketUsedPct(fiveH);
-      }
-      if (base.quotaWeekUsed === null && weekly) {
         base.quotaWeekUsed = extractBucketUsedPct(weekly);
+      } else if (base.modelBound && activeGrp) {
+        if (!base.groupKey && activeGrp.key) {
+          base.groupKey = activeGrp.key;
+          base.groupLabel = activeGrp.label || base.groupLabel;
+        }
+        if (base.quota5hUsed === null && fiveH) {
+          base.quota5hUsed = extractBucketUsedPct(fiveH);
+        }
+        if (base.quotaWeekUsed === null && weekly) {
+          base.quotaWeekUsed = extractBucketUsedPct(weekly);
+        }
       }
     }
 
@@ -2001,6 +2104,7 @@
       if (isThinkingNow() || isWaitingNow()) {
         hud.turnPhase = 'active';
         if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        syncThinkingQuotaTimer();
         updatePetPoseDom();
         return;
       }
@@ -2009,6 +2113,7 @@
         hud.turnPhase = 'idle';
         hud.turnWorkAccumMs = 0;
         hud.turnWorkLastTickMs = 0;
+        syncThinkingQuotaTimer();
         resetStage4State(true);
         return;
       }
@@ -2018,28 +2123,58 @@
         hud.turnBaseline = null;
         hud.turnWorkAccumMs = 0;
         hud.turnWorkLastTickMs = 0;
+        syncThinkingQuotaTimer();
         resetStage4State(true);
         return;
       }
 
+      if (hud.prefs.turnCostBubble === false) {
+        const workMs = getCurrentWorkMs(Date.now());
+        hud.turnPhase = 'idle';
+        hud.turnBaseline = null;
+        hud.turnWorkAccumMs = 0;
+        hud.turnWorkLastTickMs = 0;
+        syncThinkingQuotaTimer();
+
+        const curConv = hud.state && hud.state.conv;
+        const finalCtxPct = curConv && typeof curConv.contextPct === 'number' ? curConv.contextPct : 0;
+        const isDeep = finalCtxPct > DEEP_CTX_THRESHOLD_PCT || workMs > DEEP_WORK_THRESHOLD_MS;
+
+        playCompletionSound();
+        hud.doneSeq += 1;
+        hud.doneState = isDeep ? 'done_deep' : 'done_light';
+        hud.doneEnteredAt = Date.now();
+        resetStage4State(true);
+        updatePetPoseDom(true);
+        if (hud.panelMode === 'card') renderTelemetryCard();
+        return;
+      }
+
       const endSeq = hud.refreshSeq;
-      try {
-        const data = await ipcRenderer.invoke('geminitan-hud:get-state', targetConvId, 'turn-end');
-        if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
-        if (targetConvId && detectActiveConvId() !== targetConvId) return;
-        if (data && data.ok) {
-          if (!targetConvId) data.conv = null;
-          hud.state = data;
-          ensureStatsBar();
-          if (hud.panelMode === 'card') renderTelemetryCard();
-        }
-      } catch {}
+      const quotaMode = hud.prefs.turnQuotaMode || 'standard';
+      await refreshContextOnly();
+      if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
+      if (targetConvId && detectActiveConvId() !== targetConvId) return;
+      if (isThinkingNow() || isWaitingNow()) {
+        hud.turnPhase = 'active';
+        if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        syncThinkingQuotaTimer();
+        updatePetPoseDom();
+        return;
+      }
+
+      if (quotaMode === 'standard') {
+        await requestQuotaUpdate('turn-end-force');
+      } else if (quotaMode === 'cache') {
+        await requestQuotaUpdate('natural');
+      }
 
       if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
       if (targetConvId && detectActiveConvId() !== targetConvId) return;
       if (isThinkingNow() || isWaitingNow()) {
         hud.turnPhase = 'active';
         if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        syncThinkingQuotaTimer();
         updatePetPoseDom();
         return;
       }
@@ -2050,8 +2185,9 @@
       hud.turnBaseline = null;
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
+      syncThinkingQuotaTimer();
 
-      const { conv, groups, activeGrp, fiveH, weekly } = getQuotaMetrics();
+      const { conv, groups, activeGrp, fiveH, weekly, matchError } = getQuotaMetrics();
       const finalCtxPct = conv && typeof conv.contextPct === 'number' ? conv.contextPct : 0;
       const isDeep = finalCtxPct > DEEP_CTX_THRESHOLD_PCT || workMs > DEEP_WORK_THRESHOLD_MS;
 
@@ -2060,23 +2196,20 @@
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
       hud.doneEnteredAt = Date.now();
-      if (hud.prefs.turnCostBubble === false) {
-        resetStage4State(true);
-        updatePetPoseDom(true);
-        if (hud.panelMode === 'card') renderTelemetryCard();
-        return;
-      }
       resetStage4State(false);
       updatePetPoseDom(true);
       if (hud.panelMode === 'card') renderTelemetryCard();
 
-      const matchedGrp = (base.groupKey && groups.find((g) => g.key === base.groupKey)) || activeGrp;
+      const isFastFail = Boolean(matchError) || (!activeGrp && groups.length > 0);
+      const matchedGrp = isFastFail
+        ? null
+        : ((base.modelBound && base.groupKey && groups.find((g) => g.key === base.groupKey)) || activeGrp);
       const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
         ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || fiveH)
-        : fiveH;
+        : null;
       const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
         ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || weekly)
-        : weekly;
+        : null;
 
       const after5Used = extractBucketUsedPct(mFiveH);
       const afterWeekUsed = extractBucketUsedPct(mWeekly);
@@ -2107,7 +2240,8 @@
         : null;
 
       showTurnCompletionBubble({
-        groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini',
+        groupShort: matchedGrp ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : '未匹配',
+        quotaHidden: quotaMode === 'off' || isFastFail,
         delta5h,
         deltaWeek,
         rem5h: mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null,
@@ -2211,6 +2345,12 @@
           hud.turnWorkAccumMs = 0;
           hud.turnWorkLastTickMs = thinking ? now : 0;
           captureTurnBaseline();
+          const needTurnQuotaBaseline =
+            hud.prefs.turnCostBubble !== false &&
+            (hud.prefs.turnQuotaMode || 'standard') !== 'off';
+          if (needTurnQuotaBaseline && (!hud.state || !hud.state.quota)) {
+            void requestQuotaUpdate('natural');
+          }
         }
       } else if (hud.turnPhase === 'active') {
         hud.turnPhase = 'ending';
@@ -2221,6 +2361,7 @@
       }
 
       syncStage4State(now);
+      syncThinkingQuotaTimer();
     }
 
     function triggerEaster(ms = 3000) {
@@ -2268,17 +2409,29 @@
       const conv = hud.state && hud.state.conv;
       const quota = hud.state && hud.state.quota;
       const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
-      const activeModel = (conv && conv.modelLabel) || '';
-      const activeGrp = (activeModel && /claude|gpt/i.test(activeModel)
-        ? groups.find((g) => /claude/i.test(g.label))
-        : groups.find((g) => /gemini/i.test(g.label) && !/argon/i.test(g.label))) || groups[0] || null;
+      const hasActiveConv = hasActiveConversation(conv);
+      const modelHint = hasActiveConv && conv
+        ? `${conv.modelLabel || ''} ${conv.modelEnum || ''}`.trim()
+        : '';
+      const rawFamily = classifyModelFamily(modelHint);
+      const targetFamily = rawFamily || 'gemini';
+      let activeGrp = null;
+      let matchError = '';
+      if (rawFamily === 'unknown') {
+        matchError = 'unknown_model';
+      } else if (groups.length > 0) {
+        activeGrp = groups.find((g) => doesQuotaGroupMatchFamily(g, targetFamily)) || null;
+        if (!activeGrp) {
+          matchError = 'missing_group';
+        }
+      }
       const fiveH = activeGrp && Array.isArray(activeGrp.buckets)
         ? (activeGrp.buckets.find((b) => b.windowKind === '5h') || activeGrp.buckets[0] || null)
         : null;
       const weekly = activeGrp && Array.isArray(activeGrp.buckets)
         ? activeGrp.buckets.find((b) => b.windowKind === 'weekly')
         : null;
-      return { conv, groups, activeGrp, fiveH, weekly };
+      return { conv, groups, activeGrp, fiveH, weekly, rawFamily, targetFamily, matchError };
     }
 
     function normalizeDialoguePool(arr) {
@@ -2480,8 +2633,10 @@
       return formatQuotaDialogueVars(pair ? pair.backTpl : '', ctx);
     }
 
-    function buildQuotaBubbleContext(activeGrp, fiveH, weekly) {
-      const grpShort = activeGrp ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim() : 'Gemini';
+    function buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError = '') {
+      const grpShort = activeGrp
+        ? String(activeGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim()
+        : (matchError ? '未匹配' : 'Gemini');
       const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null;
       const remW = weekly && typeof weekly.remainingPct === 'number' ? weekly.remainingPct : null;
       const rem5Str = rem5 !== null ? `${rem5}%` : '—';
@@ -2519,8 +2674,8 @@
     }
 
     function buildThinkingDialogueContext(workStr) {
-      const { conv, activeGrp, fiveH, weekly } = getQuotaMetrics();
-      const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+      const { conv, activeGrp, fiveH, weekly, matchError } = getQuotaMetrics();
+      const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
       const rawCtxPct = extractConvCtxPct(conv);
       const ctxPctInt = rawCtxPct !== null ? Math.round(rawCtxPct) : 0;
       const ctxTok = conv ? (Number(conv.contextTokens) || 0) : 0;
@@ -2631,6 +2786,7 @@
         wrap.classList.toggle('is-host-light', isHostLightTheme(wrap));
       }
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
+      syncLocalCountdownTimer();
       if (hud.bubbleStage !== 2) {
         hud.stage2IdleTicks = 0;
       }
@@ -2643,6 +2799,7 @@
         if (hit) {
           hit.classList.remove('is-fading');
           hit.classList.remove('is-report');
+          hit.classList.remove('is-no-quota');
           hit.classList.remove('is-thinking');
         }
         return;
@@ -2651,6 +2808,7 @@
       if (!hit) return;
 
       const isReport = hud.bubbleStage === 3 && Boolean(hud.turnSummary);
+      const isNoQuotaReport = isReport && Boolean(hud.turnSummary.quotaHidden || hud.prefs.turnQuotaMode === 'off');
       const isThinkingStage = hud.bubbleStage === 4;
 
       const buildInner = () => {
@@ -2671,9 +2829,9 @@
             <div class="agt-th-think-line">${esc(lineText)}</div>
           `;
         }
-        const { activeGrp, fiveH, weekly } = getQuotaMetrics();
+        const { activeGrp, fiveH, weekly, matchError } = getQuotaMetrics();
         if (hud.bubbleStage === 1) {
-          const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+          const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
           const randomLine = getQuotaBubbleRandomLine(qCtx);
           const fmtResetUnitsHtml = (v1, u1, v2, u2, tier) =>
             `<span class="agt-${tier}">${v1}</span><span class="agt-th-unit">${u1}</span><span class="agt-${tier}">${v2}</span><span class="agt-th-unit">${u2}</span>`;
@@ -2763,6 +2921,19 @@
           const totalStr = fmtTokLower(ts.totalTokens);
           const deltaTokStr = fmtTokLower(ts.deltaTokens);
 
+          if (isNoQuotaReport) {
+            return `
+              <div class="agt-th-title">本轮任务完成</div>
+              <div class="agt-th-row agt-th-rep-meta">
+                <span><span class="agt-th-rep-label">命中</span> <span class="agt-fw-bold agt-${cacheHitTier(hitInt)}">${esc(hitValStr)}</span>${hitDeltaHtml}</span>
+                <span><span class="agt-th-rep-label">上下文</span> <span class="agt-fw-bold agt-${ctxTier(ctxInt)}">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
+              </div>
+              <div class="agt-th-row agt-th-rep-total">
+                <span><span class="agt-th-rep-label">总计</span> ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
+              </div>
+            `;
+          }
+
           return `
             <div class="agt-th-title">本轮任务完成</div>
             <div class="agt-th-row">
@@ -2786,7 +2957,7 @@
             </div>
           `;
         }
-        const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly);
+        const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
         const followupLine = getQuotaBubbleFollowupLine(qCtx);
         return `
           <div class="agt-th-line">${esc(followupLine)}</div>
@@ -2800,6 +2971,7 @@
         setTimeout(() => {
           if (seq !== bubbleRenderSeq || hud.bubbleStage === 0) return;
           hit.classList.toggle('is-report', isReport);
+          hit.classList.toggle('is-no-quota', isNoQuotaReport);
           hit.classList.toggle('is-thinking', isThinkingStage);
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
@@ -2809,6 +2981,7 @@
         bubbleRenderSeq += 1;
         hit.classList.remove('is-fading');
         hit.classList.toggle('is-report', isReport);
+        hit.classList.toggle('is-no-quota', isNoQuotaReport);
         hit.classList.toggle('is-thinking', isThinkingStage);
         if (hit.__agtHtml !== nextHtml) {
           hit.__agtHtml = nextHtml;
@@ -2912,7 +3085,6 @@
         hud.stage4TurnEvaluated = true;
         rollStage4Line(`${stage4Base}_poke`, now);
         renderThoughtBubbleContent(wasOpen);
-        refreshTelemetry(true);
         return;
       }
       if (wasInDone) {
@@ -2929,7 +3101,7 @@
       hud.stage1DialogueHadQuota = false;
       hud.stage2IdleTicks = 0;
       renderThoughtBubbleContent(wasOpen);
-      refreshTelemetry(true);
+      void requestQuotaUpdate('natural');
     }
 
     function handleBubbleLeftClick(e) {
@@ -3008,9 +3180,53 @@
       if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
     }
 
+    function abortRefreshChargeIfAny() {
+      if (!hud.refreshHoldTimer && !hud.isChargingRefresh) return;
+      if (hud.refreshHoldTimer) {
+        clearTimeout(hud.refreshHoldTimer);
+        hud.refreshHoldTimer = null;
+      }
+      hud.isChargingRefresh = false;
+      hud.suppressNextRefreshClick = false;
+      const root = document.getElementById(IDS.petRoot);
+      const btn = root ? root.querySelector('[data-agt-pet="refresh"]') : null;
+      if (btn) btn.classList.remove('is-charging');
+      if (hud.cardRenderDeferred) {
+        hud.cardRenderDeferred = false;
+        if (hud.panelMode === 'card') renderTelemetryCard();
+      }
+    }
+
+    function clearRefreshHoldState() {
+      if (hud.refreshHoldTimer) {
+        clearTimeout(hud.refreshHoldTimer);
+        hud.refreshHoldTimer = null;
+      }
+      if (hud.refreshFlashTimer) {
+        clearTimeout(hud.refreshFlashTimer);
+        hud.refreshFlashTimer = null;
+      }
+      const hadFlash = Boolean(hud.refreshFlashText);
+      hud.isChargingRefresh = false;
+      hud.cardRenderDeferred = false;
+      hud.refreshFlashText = '';
+      hud.suppressNextRefreshClick = false;
+      const root = document.getElementById(IDS.petRoot);
+      const panel = root ? root.querySelector('.agt-panel') : null;
+      if (panel && hadFlash) panel.__agtCardHtml = '';
+      const btn = root ? root.querySelector('[data-agt-pet="refresh"]') : null;
+      if (btn) {
+        btn.classList.remove('is-charging');
+        btn.classList.remove('is-force-flash');
+      }
+    }
+
     function syncPanelVisibility() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      if (hud.panelMode !== 'card') {
+        clearRefreshHoldState();
+      }
       const panel = root.querySelector('.agt-panel');
       if (panel && hud.panelMode) {
         panel.classList.toggle('is-light', isHostLightTheme(panel));
@@ -3022,6 +3238,7 @@
         renderSettingsPanel();
       }
       renderThoughtBubbleContent(false);
+      syncLocalCountdownTimer();
     }
 
     const CARD_MODEL_TOKEN_GROUPS = [
@@ -3114,34 +3331,60 @@
       return 'agt-plan-free';
     }
 
+    function collectCardNotices({ conv, hasActiveConv, ctxMax, groups, isQuotaUnavailable, targetFamily, matchError }) {
+      const list = [];
+      if (matchError === 'unknown_model') {
+        const rawLbl = (conv && (conv.modelLabel || conv.modelEnum)) || 'Unknown';
+        list.push({
+          short: `未识别模型额度归属: ${rawLbl}`,
+          detail: `未识别模型额度归属: label="${(conv && conv.modelLabel) || ''}" enum="${(conv && conv.modelEnum) || ''}"（请截图反馈）`
+        });
+      } else if (matchError === 'missing_group') {
+        const famLbl = targetFamily === 'claude' ? 'Claude' : 'Gemini';
+        const grpNames = groups.map((g) => g.label || g.key || '?').join(', ');
+        list.push({
+          short: `未找到 ${famLbl} 对应额度池`,
+          detail: `当前目标家族为 ${famLbl}，但返回额度组仅有 [${grpNames}]（请截图反馈）`
+        });
+      }
+      if (isQuotaUnavailable) {
+        list.push({
+          short: '额度数据获取失败或为空',
+          detail: 'RetrieveUserQuotaSummary 未返回有效额度分组，可按住刷新键1秒尝试强刷；若持续出现请反馈'
+        });
+      }
+      if (hasActiveConv && !(ctxMax > 0)) {
+        list.push({
+          short: '上下文窗口上限未知',
+          detail: `当前会话未获取到有效的 contextMaxTokens (source=${(conv && conv.contextSource) || 'none'})`
+        });
+      }
+      if (Array.isArray(hud.runtimeNotices)) {
+        for (const item of hud.runtimeNotices) {
+          if (!item) continue;
+          if (typeof item === 'string' && item.trim()) {
+            list.push({ short: item.trim(), detail: item.trim() });
+          } else if (typeof item === 'object' && item.short) {
+            list.push({ short: String(item.short), detail: String(item.detail || item.short) });
+          }
+        }
+      }
+      return list;
+    }
+
     function renderTelemetryCard() {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'card') return;
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
+      if (hud.isChargingRefresh) {
+        hud.cardRenderDeferred = true;
+        return;
+      }
 
-      const conv = hud.state && hud.state.conv;
+      const { conv, groups, activeGrp, targetFamily, matchError } = getQuotaMetrics();
       const quota = hud.state && hud.state.quota;
       const planName = (hud.state && hud.state.plan && hud.state.plan.planName) || '';
-      const groups = (quota && Array.isArray(quota.groups)) ? quota.groups : [];
-      const pose = computePetPose();
-      const waitKind = getWaitKindNow();
-      const poseMap = {
-        think_light: { cls: 'is-eat', txt: '思考中(浅)…' },
-        think_deep: { cls: 'is-eat', txt: '深度思考中…' },
-        ask: {
-          cls: 'is-ask',
-          txt: (waitKind === 'permission' || waitKind === 'command' || waitKind === 'browser')
-            ? '等待权限审批…'
-            : (waitKind === 'review' ? '等待审查确认…' : '等待你的回复…')
-        },
-        poke: { cls: 'is-xd', txt: '被戳啦 ><' },
-        easter: { cls: 'is-grin', txt: '三连彩蛋 ✦' },
-        done_light: { cls: 'is-grin', txt: '对话完成(浅)' },
-        done_deep: { cls: 'is-grin', txt: '深度任务完成' },
-        idle: { cls: '', txt: '待机中' }
-      };
-      const poseInfo = poseMap[pose] || poseMap.idle;
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
@@ -3154,54 +3397,83 @@
       const hitStr = hitPct !== null ? `${conv.cacheHitPct}%` : '—';
       const hTier = cacheHitTier(hitPct);
 
-      let quotaHtml = '<div class="agt-quota-sync">正在同步额度数据…</div>';
+      const isQuotaUnavailable = groups.length === 0 && Boolean(
+        hud.quotaFetchSettled || (quota && Array.isArray(quota.groups))
+      );
+      const notices = collectCardNotices({
+        conv,
+        hasActiveConv,
+        ctxMax,
+        groups,
+        isQuotaUnavailable,
+        targetFamily,
+        matchError
+      });
+      let noticeHtml = '';
+      if (notices.length > 0) {
+        const primaryTxt = notices.length > 1
+          ? `⚠ ${notices[0].short} (+${notices.length - 1})`
+          : `⚠ ${notices[0].short}`;
+        const fullTitle = notices.map((n) => (notices.length > 1 ? `• ${n.detail}` : n.detail)).join('\n');
+        noticeHtml = `<div class="agt-card-notice agt-mono" title="${esc(fullTitle)}"><span class="agt-card-notice-txt">${esc(primaryTxt)}</span></div>`;
+      }
+
+      let quotaHtml = `<div class="agt-quota-sync">${isQuotaUnavailable ? '无法获取额度' : '正在同步额度数据…'}</div>`;
       if (groups.length > 0) {
-        const activeModel = (hasActiveConv && conv && conv.modelLabel) || '';
-        const sorted = [...groups].sort((a, b) => {
-          const aMatch = activeModel && /claude|gpt/i.test(activeModel) ? /claude/i.test(a.label) : /gemini/i.test(a.label) && !/argon/i.test(a.label);
-          const bMatch = activeModel && /claude|gpt/i.test(activeModel) ? /claude/i.test(b.label) : /gemini/i.test(b.label) && !/argon/i.test(b.label);
-          return (bMatch ? 1 : 0) - (aMatch ? 1 : 0);
-        });
-        quotaHtml = sorted.map((g, idx) => {
-          const shortLbl = String(g.label || 'Quota').replace(/\s*models?\s*/gi, '').trim();
-          const buckets = Array.isArray(g.buckets) ? g.buckets : [];
-          if (idx === 0) {
+        if (matchError || !activeGrp) {
+          quotaHtml = groups.map((g) => {
+            const shortLbl = String(g.label || g.key || 'Quota').replace(/\s*models?\s*/gi, '').trim();
+            const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+            const rawBits = buckets.map((b) => {
+              const remStr = typeof b.remainingPct === 'number' ? `${b.remainingPct}%` : '—';
+              return `${esc(fmtQuotaWindowLabel(b))} ${esc(remStr)}`;
+            }).join(' / ');
             return `
-              <div class="agt-quota-primary">
-                ${buckets.map((b) => {
-                  const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-                  const qTier = quotaTier(rem);
-                  const diffMs = getResetDiffMs(b);
-                  const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs, true);
-                  const rTier = quotaResetTier(b, diffMs);
-                  return `
-                    <div class="agt-bar-row">
-                      <div class="agt-bar-meta">
-                        <span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>
-                        <span class="agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
-                      </div>
-                      <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
-                    </div>`;
-                }).join('')}
+              <div class="agt-quota-sub-row agt-mono agt-quota-muted">
+                <span>${esc(shortLbl)}</span>
+                <span>${rawBits || '—'}</span>
               </div>`;
-          }
-          const summaryBits = buckets.map((b) => {
-            const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
-            return `<span class="agt-mono agt-${quotaTier(rem)}">${esc(fmtQuotaWindowLabel(b))} ${rem}%</span>`;
-          }).join('<span class="agt-quota-sep"> / </span>');
-          return `
-            <div class="agt-quota-sub-row">
-              <span class="agt-quota-muted">${esc(shortLbl)}</span>
-              <span>${summaryBits || '—'}</span>
-            </div>`;
-        }).join('');
+          }).join('');
+        } else {
+          const sorted = [activeGrp, ...groups.filter((g) => g !== activeGrp)];
+          quotaHtml = sorted.map((g, idx) => {
+            const shortLbl = String(g.label || 'Quota').replace(/\s*models?\s*/gi, '').trim();
+            const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+            if (idx === 0) {
+              return `
+                <div class="agt-quota-primary">
+                  ${buckets.map((b) => {
+                    const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
+                    const qTier = quotaTier(rem);
+                    const diffMs = getResetDiffMs(b);
+                    const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs, true);
+                    const rTier = quotaResetTier(b, diffMs);
+                    return `
+                      <div class="agt-bar-row">
+                        <div class="agt-bar-meta">
+                          <span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>
+                          <span class="agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
+                        </div>
+                        <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
+                      </div>`;
+                  }).join('')}
+                </div>`;
+            }
+            const summaryBits = buckets.map((b) => {
+              const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
+              return `<span class="agt-mono agt-${quotaTier(rem)}">${esc(fmtQuotaWindowLabel(b))} ${rem}%</span>`;
+            }).join('<span class="agt-quota-sep"> / </span>');
+            return `
+              <div class="agt-quota-sub-row">
+                <span class="agt-quota-muted">${esc(shortLbl)}</span>
+                <span>${summaryBits || '—'}</span>
+              </div>`;
+          }).join('');
+        }
       }
 
       const modelDisplay = (conv && conv.modelLabel) || '待命';
       panel.classList.toggle('is-light', isHostLightTheme(panel));
-      // 暂时移除 等待观察反馈是否有必要留存
-      // <span class="agt-state-tag ${poseInfo.cls}">${poseInfo.txt}</span>
-      void poseInfo;
       const html = `
         <div class="agt-card-head is-borderless">
           <div class="agt-card-title">
@@ -3211,6 +3483,8 @@
         </div>
 
         <div class="agt-card-divider"></div>
+
+        ${noticeHtml}
 
         ${hasActiveConv ? `
           <div class="agt-card-model-row" title="${esc(modelDisplay)}">
@@ -3259,7 +3533,7 @@
         </div>
 
         <div class="agt-card-actions">
-          <button type="button" class="agt-btn" data-agt-pet="refresh">🔄 刷新</button>
+          <button type="button" class="agt-btn agt-btn-refresh${hud.refreshFlashText ? ' is-force-flash' : ''}" data-agt-pet="refresh" title="点按：读取缓存刷新 ｜ 按住1秒：全量强制刷新"><span class="agt-btn-refresh-fill"></span><span class="agt-btn-refresh-txt">${hud.refreshFlashText ? esc(hud.refreshFlashText) : '🔄 刷新'}</span></button>
           <button type="button" class="agt-btn" data-agt-pet="open-settings">⚙️ 挂件设置</button>
         </div>
       `;
@@ -3280,13 +3554,16 @@
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.8.3-rc.1+1129';
+      const pluginVer = hud.pluginVersion || '0.9.1+1202';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
       const curOpacity = Math.round((hud.prefs.opacity ?? 1) * 100);
       const curIdleSec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 30));
       const curThinkSec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 5));
+      const curPollMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
+      const curTurnQuota = ['off', 'cache', 'standard'].includes(hud.prefs.turnQuotaMode) ? hud.prefs.turnQuotaMode : 'standard';
+      const curThinkQuota = ['off', 'cache', 'force'].includes(hud.prefs.thinkingQuotaMode) ? hud.prefs.thinkingQuotaMode : 'off';
       const curVol = Math.round((hud.prefs.volume ?? 0.78) * 100);
       const curSet = hud.prefs.soundSet || 'boing';
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
@@ -3295,6 +3572,7 @@
         ? hud.customAudio.name
         : (hud.prefs.customAudioPath ? hud.prefs.customAudioPath.split(/[\\/]/).pop() : '未选择');
 
+      const prevTop = panel.getAttribute('data-mode') === 'settings' ? (panel.scrollTop || 0) : 0;
       panel.setAttribute('data-mode', 'settings');
       panel.__agtCardHtml = '';
       panel.innerHTML = `
@@ -3346,6 +3624,20 @@
 
         <div class="agt-set-row">
           <div class="agt-set-label">
+            <span>⏱️ 本地状态轮询</span>
+            <span class="agt-mono">${curPollMs === 1000 ? '1.0s 低速' : '0.4s 快速'}</span>
+          </div>
+          <div class="agt-chip-row">
+            <button type="button" class="agt-chip ${curPollMs === 400 ? 'is-active' : ''}" data-agt-poll-ms="400">快速 0.4s</button>
+            <button type="button" class="agt-chip ${curPollMs === 1000 ? 'is-active' : ''}" data-agt-poll-ms="1000">低速 1.0s</button>
+          </div>
+          <div class="agt-set-hint">${curPollMs === 1000
+            ? '轻微减少电量消耗与磁盘读写，对话报告与动画切换可能略微迟滞'
+            : '高频读取本地状态（不触发云端请求），姿态切换与完成报告响应最快'}</div>
+        </div>
+
+        <div class="agt-set-row">
+          <div class="agt-set-label">
             <span>🔊 戳一下声音</span>
             <button type="button" class="agt-chip ${hud.prefs.soundEnabled ? 'is-active' : ''}" data-agt-pet="toggle-sound">${hud.prefs.soundEnabled ? '已开启' : '已静音'}</button>
           </div>
@@ -3382,10 +3674,48 @@
             </div>
           ` : ''}
           <div class="agt-set-label" style="margin-top:4px;">
-            <span>💬 对话完成额度报告</span>
+            <span>💬 对话完成报告</span>
             <button type="button" class="agt-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
           </div>
-          <div class="agt-set-label" style="margin-top:4px;">
+          ${hud.prefs.turnCostBubble !== false ? `
+            <div class="agt-set-sub">
+              <div class="agt-set-label" style="font-size:11px;margin-bottom:4px;">
+                <span>报告额度获取</span>
+              </div>
+              <div class="agt-chip-row">
+                ${[
+                  ['off', '关闭'],
+                  ['cache', '仅缓存'],
+                  ['standard', '标准']
+                ].map(([k, lbl]) => `<button type="button" class="agt-chip ${curTurnQuota === k ? 'is-active' : ''}" data-agt-turn-quota="${k}">${lbl}</button>`).join('')}
+              </div>
+              <div class="agt-set-hint">${
+                curTurnQuota === 'off'
+                  ? '关闭报告内额度显示（仅展示命中与上下文），完全安全；若在思考中途开启，当前轮次的额度报告可能不准确'
+                  : (curTurnQuota === 'cache'
+                      ? '仅读取本地缓存，零穿透风险但消耗显示可能不准确'
+                      : '结算时对比并获取准确额度消耗（默认）')
+              }</div>
+            </div>
+          ` : `
+            <div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度；若在思考中途开启，当前轮次的额度报告可能不准确</div>
+          `}
+          <div class="agt-set-label" style="margin-top:8px;margin-bottom:4px;">
+            <span>⚡ 思考中实时额度</span>
+          </div>
+          <div class="agt-chip-row">
+            <button type="button" class="agt-chip ${curThinkQuota === 'off' ? 'is-active' : ''}" data-agt-think-quota="off">关闭</button>
+            <button type="button" class="agt-chip ${curThinkQuota === 'cache' ? 'is-active' : ''}" data-agt-think-quota="cache">仅缓存</button>
+            <button type="button" class="agt-chip agt-chip-danger ${curThinkQuota === 'force' ? 'is-active' : ''}" data-agt-think-quota="force">!! 实时 !!</button>
+          </div>
+          <div class="agt-set-hint ${curThinkQuota === 'force' ? 'is-danger' : ''}">${
+            curThinkQuota === 'off'
+              ? '思考期间不查询额度，待回合结束后统一结算（默认）'
+              : (curThinkQuota === 'cache'
+                  ? '平衡安全与效果，思考中按锁读取本地缓存，数值可能滞后'
+                  : '!! 思考中每 5s 强制穿透查询最新额度，数值准确但存在云端探测风险 !!')
+          }</div>
+          <div class="agt-set-label" style="margin-top:8px;">
             <span>🔔 思考完提示音</span>
             <button type="button" class="agt-chip ${hud.prefs.completionSound ? 'is-active' : ''}" data-agt-pet="toggle-done-sound">${hud.prefs.completionSound ? '已开启' : '已关闭'}</button>
           </div>
@@ -3403,6 +3733,7 @@
           </div>
         </div>
       `;
+      panel.scrollTop = prevTop;
     }
 
     function updatePetWidget() {
@@ -3421,6 +3752,7 @@
     function mountPetWidget() {
       if (hud.prefs.enabled === false) {
         clearPoseRotationTimer();
+        clearRefreshHoldState();
         const old = document.getElementById(IDS.petRoot);
         if (old) old.remove();
         return;
@@ -3474,7 +3806,8 @@
           hud.panelMode = '';
         } else {
           hud.panelMode = 'card';
-          refreshTelemetry(true);
+          void refreshContextOnly();
+          void requestQuotaUpdate('natural');
         }
         syncPanelVisibility();
       });
@@ -3563,6 +3896,114 @@
       avatarBtn.addEventListener('pointerup', (e) => finishDragOrPoke(e, false));
       avatarBtn.addEventListener('pointercancel', (e) => finishDragOrPoke(e, true));
 
+      // Dual-tier refresh hold mechanics (<1.0s natural refresh | >=1.0s full-force refresh)
+      function cancelOrFinishRefreshHold(shouldShortRefresh) {
+        if (!hud.refreshHoldTimer) {
+          if (hud.isChargingRefresh) {
+            hud.isChargingRefresh = false;
+            const strayBtn = root.querySelector('[data-agt-pet="refresh"]');
+            if (strayBtn) strayBtn.classList.remove('is-charging');
+            if (hud.cardRenderDeferred) {
+              hud.cardRenderDeferred = false;
+              renderTelemetryCard();
+            }
+          }
+          return;
+        }
+        clearTimeout(hud.refreshHoldTimer);
+        hud.refreshHoldTimer = null;
+        hud.isChargingRefresh = false;
+        const btnEl = root.querySelector('[data-agt-pet="refresh"]');
+        if (btnEl) btnEl.classList.remove('is-charging');
+        if (shouldShortRefresh) {
+          hud.suppressNextRefreshClick = true;
+          void refreshContextOnly();
+          void requestQuotaUpdate('natural');
+        }
+        if (hud.cardRenderDeferred) {
+          hud.cardRenderDeferred = false;
+          renderTelemetryCard();
+        }
+      }
+
+      root.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const btnEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
+        if (!btnEl) return;
+        if (hud.refreshHoldTimer) {
+          clearTimeout(hud.refreshHoldTimer);
+          hud.refreshHoldTimer = null;
+        }
+        hud.isChargingRefresh = true;
+        hud.cardRenderDeferred = false;
+        hud.suppressNextRefreshClick = false;
+        btnEl.classList.remove('is-charging');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('is-charging');
+        hud.refreshHoldTimer = setTimeout(() => {
+          hud.refreshHoldTimer = null;
+          hud.isChargingRefresh = false;
+          hud.cardRenderDeferred = false;
+          hud.suppressNextRefreshClick = true;
+          if (hud.refreshFlashTimer) {
+            clearTimeout(hud.refreshFlashTimer);
+            hud.refreshFlashTimer = null;
+          }
+          hud.refreshFlashText = '⚡ 全量刷新…';
+          const panelEl = root.querySelector('.agt-panel');
+          if (panelEl) panelEl.__agtCardHtml = '';
+          const liveBtn = root.querySelector('[data-agt-pet="refresh"]') || btnEl;
+          if (liveBtn) {
+            liveBtn.classList.remove('is-charging');
+            liveBtn.classList.add('is-force-flash');
+            const txtEl = liveBtn.querySelector('.agt-btn-refresh-txt');
+            if (txtEl) txtEl.textContent = hud.refreshFlashText;
+          }
+          // DEBUG留用 禁止删除
+          // ipcRenderer.invoke('geminitan-hud:debug-dump-user-status').catch(() => {});
+          const flashStartedAt = Date.now();
+          void refreshContextOnly();
+          requestQuotaUpdate('full-force').finally(() => {
+            const remain = Math.max(0, 650 - (Date.now() - flashStartedAt));
+            if (hud.refreshFlashTimer) clearTimeout(hud.refreshFlashTimer);
+            hud.refreshFlashTimer = setTimeout(() => {
+              hud.refreshFlashTimer = null;
+              hud.refreshFlashText = '';
+              const p = root.querySelector('.agt-panel');
+              if (p) p.__agtCardHtml = '';
+              if (hud.panelMode === 'card' && !hud.isChargingRefresh) {
+                renderTelemetryCard();
+              }
+            }, remain);
+          });
+        }, 1000);
+      });
+
+      root.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const btnEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
+        cancelOrFinishRefreshHold(Boolean(btnEl));
+        if (hud.suppressNextRefreshClick) {
+          setTimeout(() => {
+            hud.suppressNextRefreshClick = false;
+          }, 80);
+        }
+      });
+
+      root.addEventListener('pointercancel', () => {
+        cancelOrFinishRefreshHold(false);
+        hud.suppressNextRefreshClick = false;
+      });
+
+      root.addEventListener('pointerout', (e) => {
+        const fromBtn = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
+        if (!fromBtn) return;
+        const toBtn = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-agt-pet="refresh"]') : null;
+        if (toBtn === fromBtn) return;
+        cancelOrFinishRefreshHold(false);
+        hud.suppressNextRefreshClick = false;
+      });
+
       // Click handlers inside right-click card & settings panel
       root.addEventListener('click', (e) => {
         const actEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet]') : null;
@@ -3581,7 +4022,12 @@
           } else if (act === 'refresh') {
             // DEBUG留用 禁止删除
             // ipcRenderer.invoke('geminitan-hud:debug-dump-user-status').catch(() => {});
-            refreshTelemetry(true);
+            if (hud.suppressNextRefreshClick) {
+              hud.suppressNextRefreshClick = false;
+              return;
+            }
+            void refreshContextOnly();
+            void requestQuotaUpdate('natural');
           } else if (act === 'toggle-sound') {
             const next = !hud.prefs.soundEnabled;
             savePrefsPatch({ soundEnabled: next });
@@ -3593,9 +4039,13 @@
             warmActiveSounds();
             playPokeReleaseSound(false);
           } else if (act === 'pick-audio') {
+            flushPendingPatSave();
             ipcRenderer.invoke('geminitan-hud:pick-audio').then((res) => {
               if (res && res.ok) {
-                if (res.prefs) hud.prefs = { ...hud.prefs, ...res.prefs };
+                if (res.prefs) {
+                  const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(res.prefs.patCount) || 0);
+                  hud.prefs = { ...hud.prefs, ...res.prefs, patCount: safePats };
+                }
                 if (res.customAudio) {
                   hud.customAudio = res.customAudio;
                   delete decodedAudio.custom;
@@ -3659,6 +4109,39 @@
           warmActiveSounds();
           playPokeReleaseSound(false);
           renderSettingsPanel();
+          return;
+        }
+
+        const pollEl = e.target && e.target.closest ? e.target.closest('[data-agt-poll-ms]') : null;
+        if (pollEl) {
+          e.stopPropagation();
+          const nextMs = Number(pollEl.getAttribute('data-agt-poll-ms')) === 1000 ? 1000 : 400;
+          savePrefsPatch({ contextPollMs: nextMs });
+          renderSettingsPanel();
+          return;
+        }
+
+        const turnQEl = e.target && e.target.closest ? e.target.closest('[data-agt-turn-quota]') : null;
+        if (turnQEl) {
+          e.stopPropagation();
+          const mode = turnQEl.getAttribute('data-agt-turn-quota');
+          if (['off', 'cache', 'standard'].includes(mode)) {
+            savePrefsPatch({ turnQuotaMode: mode });
+            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
+            renderSettingsPanel();
+          }
+          return;
+        }
+
+        const thinkQEl = e.target && e.target.closest ? e.target.closest('[data-agt-think-quota]') : null;
+        if (thinkQEl) {
+          e.stopPropagation();
+          const mode = thinkQEl.getAttribute('data-agt-think-quota');
+          if (['off', 'cache', 'force'].includes(mode)) {
+            savePrefsPatch({ thinkingQuotaMode: mode });
+            syncThinkingQuotaTimer();
+            renderSettingsPanel();
+          }
           return;
         }
 
@@ -3736,46 +4219,171 @@
       schedulePoseRotation();
     }
 
-    // ---- Telemetry Loop ----
-    let refreshInFlight = false;
-    async function refreshTelemetry(force = false) {
-      syncActiveConversation();
-      if (refreshInFlight && !force) return;
-      refreshInFlight = true;
+    // ---- Telemetry Loop (Two-Plane Split: Local Context vs Account Quota) ----
+    let contextRefreshInFlight = false;
+    let contextRefreshPromise = null;
+    let contextRefreshSeq = -1;
+
+    function refreshContextOnly() {
+      syncActiveConversation(true);
+      if (contextRefreshInFlight && contextRefreshPromise) {
+        if (contextRefreshSeq === hud.refreshSeq) {
+          return contextRefreshPromise;
+        }
+        const prev = contextRefreshPromise;
+        return prev.then(() => refreshContextOnly(), () => refreshContextOnly());
+      }
+      contextRefreshInFlight = true;
       const reqConvId = detectActiveConvId();
       const reqSeq = hud.refreshSeq;
-      try {
-        const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqConvId, force);
-        if (reqSeq !== hud.refreshSeq || detectActiveConvId() !== reqConvId) {
-          return;
-        }
-        if (data && data.ok) {
-          if (reqConvId) {
-            if (data.conv && data.conv.id && String(data.conv.id).toLowerCase() !== reqConvId) {
+      contextRefreshSeq = reqSeq;
+      contextRefreshPromise = (async () => {
+        try {
+          const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqConvId);
+          if (reqSeq !== hud.refreshSeq || detectActiveConvId() !== reqConvId) {
+            return;
+          }
+          if (data && data.ok) {
+            if (reqConvId) {
+              if (data.conv && data.conv.id && String(data.conv.id).toLowerCase() !== reqConvId) {
+                data.conv = null;
+              }
+            } else {
               data.conv = null;
             }
-          } else {
-            data.conv = null;
-          }
-          if (data.conv) {
-            const modelHint = `${data.conv.modelLabel || ''} ${data.conv.modelEnum || ''}`.trim();
-            const effMax = resolveHalfDynamicContextMax(modelHint, data.conv.contextMaxTokens, data.conv.contextSource);
-            const ctxTok = Number(data.conv.contextTokens) || 0;
-            data.conv.contextMaxTokens = effMax;
-            data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
-            if (Number(data.conv.tokPerSec) > 0) {
-              hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
-            } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
-              data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
+            if (data.conv) {
+              const modelHint = `${data.conv.modelLabel || ''} ${data.conv.modelEnum || ''}`.trim();
+              const effMax = resolveHalfDynamicContextMax(modelHint, data.conv.contextMaxTokens, data.conv.contextSource);
+              const ctxTok = Number(data.conv.contextTokens) || 0;
+              data.conv.contextMaxTokens = effMax;
+              data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
+              if (Number(data.conv.tokPerSec) > 0) {
+                hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
+              } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
+                data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
+              }
             }
+            if (data.quota) hud.quotaFetchSettled = true;
+            hud.state = {
+              ...(hud.state || {}),
+              ...data,
+              quota: data.quota || (hud.state && hud.state.quota) || null,
+              plan: (data.plan && data.plan.planName) ? data.plan : ((hud.state && hud.state.plan) || data.plan)
+            };
+            hydrateTurnBaselineIfNeeded();
+            ensureStatsBar();
+            updatePetWidget();
+            syncThinkingQuotaTimer();
+            syncLocalCountdownTimer();
           }
-          hud.state = data;
-          hydrateTurnBaselineIfNeeded();
-          ensureStatsBar();
-          updatePetWidget();
+        } catch {} finally {
+          contextRefreshInFlight = false;
+          contextRefreshPromise = null;
         }
-      } catch {} finally {
-        refreshInFlight = false;
+      })();
+      return contextRefreshPromise;
+    }
+
+    async function requestQuotaUpdate(mode = 'natural') {
+      try {
+        const res = await ipcRenderer.invoke('geminitan-hud:fetch-quota', mode);
+        if (mode !== 'boot-init') {
+          hud.quotaFetchSettled = true;
+        }
+        if (res && res.ok) {
+          if (!hud.state) {
+            hud.state = {
+              ok: true,
+              ts: res.ts,
+              conv: null,
+              quota: null,
+              plan: { planName: '', email: '', userName: '' }
+            };
+          }
+          if (res.quota) hud.state.quota = res.quota;
+          if (res.plan) hud.state.plan = res.plan;
+          hydrateTurnBaselineIfNeeded();
+          if (hud.bubbleStage > 0) {
+            renderThoughtBubbleContent(false);
+          }
+          if (hud.panelMode === 'card') {
+            renderTelemetryCard();
+          }
+        } else if (mode !== 'boot-init' && hud.panelMode === 'card') {
+          renderTelemetryCard();
+        }
+        return res;
+      } catch {
+        if (mode !== 'boot-init') {
+          hud.quotaFetchSettled = true;
+          if (hud.panelMode === 'card') renderTelemetryCard();
+        }
+        return null;
+      }
+    }
+
+    function startOrSyncContextPollTimer() {
+      const targetMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
+      if (hud.pollTimer && hud.pollIntervalMs === targetMs) return;
+      if (hud.pollTimer) {
+        clearInterval(hud.pollTimer);
+        hud.pollTimer = null;
+      }
+      hud.pollIntervalMs = targetMs;
+      hud.pollTimer = setInterval(() => {
+        if (document.hidden) return;
+        const switched = syncActiveConversation();
+        if (mountStatsBarOnly()) updateStatsBar();
+        syncThinkingTransition();
+        updatePetPoseDom();
+        if (!switched) {
+          void refreshContextOnly();
+        }
+      }, targetMs);
+    }
+
+    function syncThinkingQuotaTimer() {
+      const mode = hud.prefs.thinkingQuotaMode || 'off';
+      const shouldRun = !document.hidden && mode !== 'off' && isThinkingNow();
+      if (!shouldRun) {
+        if (hud.thinkingQuotaTimer) {
+          clearInterval(hud.thinkingQuotaTimer);
+          hud.thinkingQuotaTimer = null;
+        }
+        return;
+      }
+      if (!hud.thinkingQuotaTimer) {
+        hud.thinkingQuotaTimer = setInterval(() => {
+          const curMode = hud.prefs.thinkingQuotaMode || 'off';
+          if (document.hidden || curMode === 'off' || !isThinkingNow()) {
+            clearInterval(hud.thinkingQuotaTimer);
+            hud.thinkingQuotaTimer = null;
+            return;
+          }
+          void requestQuotaUpdate(curMode === 'force' ? 'thinking-force' : 'natural');
+        }, 5000);
+      }
+    }
+
+    function syncLocalCountdownTimer() {
+      const shouldRun = !document.hidden && (hud.bubbleStage === 1 || hud.panelMode === 'card');
+      if (!shouldRun) {
+        if (hud.localCountdownTimer) {
+          clearInterval(hud.localCountdownTimer);
+          hud.localCountdownTimer = null;
+        }
+        return;
+      }
+      if (!hud.localCountdownTimer) {
+        hud.localCountdownTimer = setInterval(() => {
+          if (document.hidden || (hud.bubbleStage !== 1 && hud.panelMode !== 'card')) {
+            clearInterval(hud.localCountdownTimer);
+            hud.localCountdownTimer = null;
+            return;
+          }
+          if (hud.bubbleStage === 1) renderThoughtBubbleContent(false);
+          if (hud.panelMode === 'card' && !hud.isChargingRefresh) renderTelemetryCard();
+        }, 15000);
       }
     }
 
@@ -3834,11 +4442,13 @@
 
       const startDom = () => {
         if (!document.body) return;
+        hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
         syncActiveConversation();
         injectStyles();
         ensureStatsBar();
         mountPetWidget();
-        refreshTelemetry(true);
+        void refreshContextOnly();
+        void requestQuotaUpdate('boot-init');
 
         // IME composition tracking + lazy audio unlock
         document.addEventListener('compositionstart', () => {
@@ -3861,9 +4471,20 @@
         document.addEventListener('pointerdown', audioUnlock, true);
         document.addEventListener('keydown', audioUnlock, true);
 
-        // 3.a: dismiss done state on genuine user interaction with chat input box
+        // 3.a: dismiss done state on genuine user interaction with chat input box + 5min blur natural quota sync
+        window.addEventListener('blur', () => {
+          if (!hud.lastWindowBlurAt) hud.lastWindowBlurAt = Date.now();
+          abortRefreshChargeIfAny();
+        });
         window.addEventListener('focus', () => {
-          hud.lastWindowFocusAt = Date.now();
+          const now = Date.now();
+          hud.lastWindowFocusAt = now;
+          if (hud.lastWindowBlurAt > 0 && now - hud.lastWindowBlurAt >= 5 * 60 * 1000) {
+            hud.lastWindowBlurAt = 0;
+            void requestQuotaUpdate('natural');
+          } else {
+            hud.lastWindowBlurAt = 0;
+          }
         });
         document.addEventListener('pointerdown', (e) => {
           if (e.isTrusted !== false && (hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
@@ -3881,12 +4502,18 @@
 
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) {
+            abortRefreshChargeIfAny();
             flushPendingPatSave();
             suspendAudioNow();
             clearPoseRotationTimer();
+            syncThinkingQuotaTimer();
+            syncLocalCountdownTimer();
           } else {
             schedulePoseRotation();
-            refreshTelemetry(false);
+            startOrSyncContextPollTimer();
+            syncThinkingQuotaTimer();
+            syncLocalCountdownTimer();
+            void refreshContextOnly();
           }
         });
         window.addEventListener('beforeunload', flushPendingPatSave);
@@ -3961,12 +4588,6 @@
           if (petRoot && petRoot.contains(e.target)) {
             return;
           }
-          if (isWaitingNow() && isConfirmControlTarget(e.target)) {
-            hud.waitClearGraceUntil = Date.now() + 2200;
-            syncThinkingTransition();
-            updatePetPoseDom();
-            setTimeout(() => refreshTelemetry(true), 350);
-          }
           if (e.target && typeof e.target.closest === 'function') {
             if (e.target.closest('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], a[href="/"], a[href^="/c/"], button')) {
               scheduleNavSync();
@@ -4005,18 +4626,7 @@
           }
         }, true);
 
-        let pollTick = 0;
-        hud.pollTimer = setInterval(() => {
-          pollTick += 1;
-          const switched = syncActiveConversation();
-          if (mountStatsBarOnly()) updateStatsBar();
-          syncThinkingTransition();
-          updatePetPoseDom();
-          if (!switched && pollTick % 6 === 0) {
-            const busy = isThinkingNow() || isWaitingNow();
-            refreshTelemetry(busy);
-          }
-        }, 250);
+        startOrSyncContextPollTimer();
       };
 
       if (document.readyState === 'loading') {
