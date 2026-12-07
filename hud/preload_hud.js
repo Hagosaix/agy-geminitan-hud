@@ -1351,7 +1351,7 @@
     const TURN_END_DEBOUNCE_MS = 400;
 
     const hud = {
-      pluginVersion: '0.9.1+1202',
+      pluginVersion: '0.9.3+1207',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1361,11 +1361,13 @@
         opacity: 1,
         idleRotateSec: 30,
         thinkRotateSec: 5,
-        soundEnabled: true,
-        soundSet: 'boing',
-        volume: 0.78,
-        customAudioPath: '',
-        completionSound: false,
+        volume: 0.8,
+        soundInteract: true,
+        soundFgDone: true,
+        soundFgAsk: true,
+        soundFgError: true,
+        // Phase 2 (bgTracker): soundBgDone, soundBgInterrupt, soundBgError
+        bgPushEnabled: true,
         turnCostBubble: true,
         turnCostColor: true,
         thinkingBubble: true,
@@ -1378,10 +1380,8 @@
       },
       frames: {},
       preloadedImgs: [],
-      soundsB64: {},
       quotaDialogues: null,
       thinkingDialogues: null,
-      customAudio: null,
       activeConvId: '__init__',
       refreshSeq: 0,
       state: null,
@@ -1421,6 +1421,10 @@
       pokeCombo: 0,
       lastPokeAt: 0,
       turnPhase: 'idle', // 'idle' | 'active' | 'ending'
+      wasWaiting: false,
+      waitEdgeSeeded: false,
+      lastAskSoundAt: 0,
+      hiddenTurnMuted: false,
       turnWorkAccumMs: 0,
       turnWorkLastTickMs: 0,
       turnBaseline: null,
@@ -1437,14 +1441,373 @@
       lastConvSpeed: { id: '', tokPerSec: 0 }
     };
 
-    // ---- Web Audio Engine (Pre-decoded IPC buffers + IME guard + Idle Suspend) ----
+    // ---- Web Audio Engine (Zero-Dependency Procedural Float32Array Synthesizer + IME guard + Idle Suspend) ----
     const AUDIO_IDLE_MS = 60000;
     const RELEASE_LEAD_MS = 28;
+
+    const GEMINITAN_SOUND_SLOTS = [
+      'poke_press',
+      'poke_release',
+      'easter',
+      'turn_done',
+      'bg_done',
+      'ask',
+      'bg_interrupt',
+      'turn_error',
+      'bg_error'
+    ];
+
+    // v4 Celesta/Music-Box (crystal) + Tactile dual-mode motif layers
+    const MOTIF_LAYERS = {
+      // a & b. 戳一戳与回弹（tactile 分支，保持原样）
+      poke_press: [
+        { mode: 'tactile', t: 0, d: 56, freq: 523.25, bendSt: -3.5, bendMode: 'attack', harmonics: [1.0, 0.42, 0.12], lpf: 2400, a: 0.08, r: 2.2, amp: 1.0 },
+        { mode: 'tactile', t: 0, d: 28, freq: 220.00, bendSt: 4.0,  bendMode: 'attack', harmonics: [1.0, 0.20],       lpf: 950,  a: 0.06, r: 2.8, amp: 0.45 }
+      ],
+      poke_release: [
+        { mode: 'tactile', t: 0,  d: 135, freq: 783.99,  bendSt: -4.8, bendMode: 'up', harmonics: [1.0, 0.48, 0.16, 0.05], lpf: 3800, a: 0.08, r: 2.0, amp: 1.0 },
+        { mode: 'tactile', t: 20, d: 118, freq: 1567.98, bendSt: -2.0, bendMode: 'up', harmonics: [1.0, 0.25],             lpf: 4800, a: 0.10, r: 2.4, amp: 0.32 }
+      ],
+      // c. 3连戳彩蛋 v4 (G5 -> B5 -> D6 -> E6 -> G6)
+      easter: [
+        { mode: 'crystal', t: 0,   d: 260, freq: 783.99,  decay: 7.5, tine: 0.35, lpf: 6500, amp: 0.75 },
+        { mode: 'crystal', t: 70,  d: 260, freq: 987.77,  decay: 7.5, tine: 0.35, lpf: 6800, amp: 0.82 },
+        { mode: 'crystal', t: 140, d: 280, freq: 1174.66, decay: 7.0, tine: 0.38, lpf: 7200, amp: 0.88 },
+        { mode: 'crystal', t: 210, d: 300, freq: 1318.51, decay: 6.5, tine: 0.40, lpf: 7500, amp: 0.94 },
+        { mode: 'crystal', t: 285, d: 380, freq: 1567.98, decay: 5.2, tine: 0.45, lpf: 8000, amp: 1.00 }
+      ],
+      // d & e. 完成任务 v4 (A5 -> B5 -> D6 -> F#6)
+      done_motif: [
+        { mode: 'crystal', t: 0,   d: 240, freq: 880.00,  decay: 7.5, tine: 0.32, lpf: 6200, amp: 0.78 },
+        { mode: 'crystal', t: 82,  d: 240, freq: 987.77,  decay: 7.5, tine: 0.34, lpf: 6500, amp: 0.84 },
+        { mode: 'crystal', t: 164, d: 260, freq: 1174.66, decay: 6.8, tine: 0.36, lpf: 7000, amp: 0.90 },
+        { mode: 'crystal', t: 255, d: 360, freq: 1479.98, decay: 5.4, tine: 0.42, lpf: 7600, amp: 1.00 }
+      ],
+      // f & g. 提问/权限卡住 v4 (A5 -> E5 -> C6)
+      ask_motif: [
+        { mode: 'crystal', t: 0,   d: 220, freq: 880.00,  decay: 7.2, tine: 0.35, lpf: 6000, amp: 0.86 },
+        { mode: 'crystal', t: 105, d: 220, freq: 659.25,  decay: 7.2, tine: 0.30, lpf: 5400, amp: 0.80 },
+        { mode: 'crystal', t: 220, d: 320, freq: 1046.50, decay: 5.5, tine: 0.40, lpf: 6800, amp: 1.00, bendSt: -0.6 }
+      ],
+      // h & i. 异常结束 v4 (D5 -> Bb4 -> G4)
+      error_motif: [
+        { mode: 'crystal', t: 0,   d: 210, freq: 587.33,  decay: 7.0, tine: 0.15, lpf: 2600, amp: 0.85, bendSt: 0.4 },
+        { mode: 'crystal', t: 120, d: 210, freq: 466.16,  decay: 6.8, tine: 0.12, lpf: 2200, amp: 0.90, bendSt: -0.5 },
+        { mode: 'crystal', t: 245, d: 340, freq: 392.00,  decay: 5.2, tine: 0.10, lpf: 1800, amp: 1.00, bendSt: -1.8 }
+      ]
+    };
+
+    // Sound palette presets from workspace/geminitan_sound_presets_2026-12-07.json (agy-geminitan-sound-palette-v1)
+    const DEFAULT_SOUND_PRESETS = {
+      poke_press: {
+        label: 'a. 戳一戳 · 按下 (兼音量试音)',
+        motif: 'poke_press',
+        targetRms: 0.23,
+        macros: { pitchScale: 1.00, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.00, gain: 1.00 }
+      },
+      poke_release: {
+        label: 'b. 戳一戳 · 松开',
+        motif: 'poke_release',
+        targetRms: 0.19,
+        macros: { pitchScale: 1.00, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.06, gain: 1.00 }
+      },
+      easter: {
+        label: 'c. 3连戳彩蛋',
+        motif: 'easter',
+        targetRms: 0.17,
+        macros: { pitchScale: 1.50, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.16, gain: 1.00 }
+      },
+      turn_done: {
+        label: 'd. 完成任务 (当前前台)',
+        motif: 'done_motif',
+        targetRms: 0.18,
+        macros: { pitchScale: 1.50, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.10, gain: 1.00 }
+      },
+      bg_done: {
+        label: 'e. 完成任务 (隔壁后台)',
+        motif: 'done_motif',
+        syncWith: 'turn_done',
+        targetRms: 0.18,
+        macros: { pitchScale: 1.34, timeScale: 1.04, bendScale: 0.90, brightScale: 0.56, roomMix: 0.78, gain: 0.68 }
+      },
+      ask: {
+        label: 'f. 提问 / 审批卡住 (当前前台)',
+        motif: 'ask_motif',
+        targetRms: 0.19,
+        macros: { pitchScale: 1.00, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.08, gain: 1.00 }
+      },
+      bg_interrupt: {
+        label: 'g. 提问 / 审批卡住 (隔壁后台)',
+        motif: 'ask_motif',
+        syncWith: 'ask',
+        targetRms: 0.19,
+        macros: { pitchScale: 0.89, timeScale: 1.04, bendScale: 0.90, brightScale: 0.56, roomMix: 0.78, gain: 0.68 }
+      },
+      turn_error: {
+        label: 'h. 异常结束 (当前前台)',
+        motif: 'error_motif',
+        targetRms: 0.19,
+        macros: { pitchScale: 1.00, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.10, gain: 1.00 }
+      },
+      bg_error: {
+        label: 'i. 异常结束 (隔壁后台)',
+        motif: 'error_motif',
+        syncWith: 'turn_error',
+        targetRms: 0.19,
+        macros: { pitchScale: 0.89, timeScale: 1.04, bendScale: 0.90, brightScale: 0.54, roomMix: 0.78, gain: 0.68 }
+      }
+    };
+
+    function applyBiquadLPF(samples, sampleRate, cutoffHz) {
+      const fc = Math.max(80, Math.min(sampleRate * 0.44, cutoffHz));
+      const w0 = (2 * Math.PI * fc) / sampleRate;
+      const cosW0 = Math.cos(w0);
+      const alpha = Math.sin(w0) / (2 * 0.7071);
+
+      const b0 = (1 - cosW0) / 2;
+      const b1 = 1 - cosW0;
+      const b2 = (1 - cosW0) / 2;
+      const a0 = 1 + alpha;
+      const a1 = -2 * cosW0;
+      const a2 = 1 - alpha;
+
+      const nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0;
+      const na1 = a1 / a0, na2 = a2 / a0;
+
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const x0 = samples[i];
+        const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+        x2 = x1; x1 = x0;
+        y2 = y1; y1 = y0;
+        samples[i] = y0;
+      }
+    }
+
+    function applyNextDoorRoom(samples, sampleRate, roomMix) {
+      if (roomMix <= 0.01) return samples;
+      const mix = Math.min(1.0, Math.max(0, roomMix));
+
+      const combDelays = [
+        Math.round(sampleRate * 0.0173),
+        Math.round(sampleRate * 0.0247),
+        Math.round(sampleRate * 0.0331)
+      ];
+      const combGains = [0.46, 0.42, 0.38];
+      const combBuffers = combDelays.map((len) => new Float32Array(len));
+      const combIdx = [0, 0, 0];
+      const combLpState = [0, 0, 0];
+
+      const apLen = Math.round(sampleRate * 0.0061);
+      const apBuf = new Float32Array(apLen);
+      let apIdx = 0;
+
+      const out = new Float32Array(samples.length);
+      const dryGain = 1.0 - mix * 0.42;
+      const wetGain = mix * 0.65;
+      const damping = 0.45;
+
+      for (let i = 0; i < samples.length; i++) {
+        const x = samples[i];
+        let wet = 0;
+
+        for (let c = 0; c < 3; c++) {
+          const idx = combIdx[c];
+          const delayed = combBuffers[c][idx];
+          combLpState[c] = delayed * (1 - damping) + combLpState[c] * damping;
+          combBuffers[c][idx] = x + combLpState[c] * combGains[c];
+          combIdx[c] = (idx + 1) % combDelays[c];
+          wet += delayed;
+        }
+        wet *= 0.33;
+
+        const apDelayed = apBuf[apIdx];
+        const apIn = wet + apDelayed * 0.5;
+        apBuf[apIdx] = apIn;
+        apIdx = (apIdx + 1) % apLen;
+        const diffusedWet = apDelayed - apIn * 0.5;
+
+        out[i] = x * dryGain + diffusedWet * wetGain;
+      }
+
+      const wallCutoff = 7500 * Math.pow(0.18, mix * 0.85);
+      applyBiquadLPF(out, sampleRate, wallCutoff);
+      return out;
+    }
+
+    function synthesizeSlotSamples(slotId, customPresets = null, sampleRate = 44100) {
+      const table = customPresets || DEFAULT_SOUND_PRESETS;
+      const preset = table[slotId] || DEFAULT_SOUND_PRESETS[slotId];
+      const layers = MOTIF_LAYERS[preset.motif];
+      const m = Object.assign(
+        { pitchScale: 1, timeScale: 1, bendScale: 1, brightScale: 1, roomMix: 0, gain: 1 },
+        preset.macros
+      );
+
+      let maxEndMs = 0;
+      for (const l of layers) {
+        const end = (l.t + l.d) * m.timeScale;
+        if (end > maxEndMs) maxEndMs = end;
+      }
+      const reverbTailMs = m.roomMix > 0.05 ? Math.round(150 * m.roomMix) : 8;
+      const totalMs = maxEndMs + reverbTailMs;
+      const totalSamples = Math.max(64, Math.ceil((totalMs / 1000) * sampleRate));
+      let mixBuf = new Float32Array(totalSamples);
+
+      const isTactileSlot = layers[0] && layers[0].mode === 'tactile';
+
+      for (const l of layers) {
+        const startSample = Math.floor(((l.t * m.timeScale) / 1000) * sampleRate);
+        const durSamples = Math.max(16, Math.floor(((l.d * m.timeScale) / 1000) * sampleRate));
+        const layerBuf = new Float32Array(durSamples);
+        const baseFreq = l.freq * m.pitchScale;
+
+        if (l.mode === 'tactile') {
+          // poke_press / poke_release Q弹触感渲染分支
+          const bendSemitones = (l.bendSt || 0) * m.bendScale;
+          const attackRatio = Math.min(0.45, (l.a || 0.07) * (1 + m.roomMix * 0.7));
+          const attackSamples = Math.max(8, Math.floor(durSamples * attackRatio));
+          const releaseExp = l.r || 2.0;
+          const harmonics = l.harmonics || [1.0];
+          let phase = 0;
+
+          for (let i = 0; i < durSamples; i++) {
+            const progress = i / durSamples;
+            let bendEnv = 0;
+            if (l.bendMode === 'attack') {
+              bendEnv = Math.exp(-progress * 11);
+            } else if (l.bendMode === 'up') {
+              bendEnv = Math.pow(1 - progress, 1.8);
+            } else if (l.bendMode === 'down') {
+              bendEnv = Math.pow(progress, 1.35);
+            }
+
+            const instFreq = baseFreq * Math.pow(2, (bendSemitones * bendEnv) / 12);
+            phase += (2 * Math.PI * instFreq) / sampleRate;
+
+            let sampleVal = 0;
+            for (let hIdx = 0; hIdx < harmonics.length; hIdx++) {
+              const hOrder = hIdx + 1;
+              if (instFreq * hOrder >= sampleRate * 0.45) break;
+              sampleVal += Math.sin(phase * hOrder) * harmonics[hIdx] * Math.exp(-progress * hIdx * 1.6);
+            }
+
+            const env = i < attackSamples
+              ? 0.5 * (1 - Math.cos((Math.PI * i) / attackSamples))
+              : Math.pow(1 - (i - attackSamples) / Math.max(1, durSamples - attackSamples), releaseExp);
+
+            layerBuf[i] = sampleVal * env * (l.amp ?? 1.0);
+          }
+          applyBiquadLPF(layerBuf, sampleRate, (l.lpf || 3200) * m.brightScale);
+        } else {
+          // v4 八音盒 / 水晶钢片琴 (Celesta / Music-Box) 物理拨弦渲染分支
+          const attackSamples = Math.max(6, Math.floor(sampleRate * (0.0018 + m.roomMix * 0.004)));
+          const decayRate = l.decay || 6.5;
+          const tineStrength = (l.tine ?? 0.35) * m.brightScale;
+          const bendSemitones = (l.bendSt || 0) * m.bendScale;
+
+          let phase1 = 0;
+          let phaseShimmer = 0.4;
+
+          for (let i = 0; i < durSamples; i++) {
+            const progress = i / durSamples;
+            const bendEnv = bendSemitones < 0 && l.freq > 700
+              ? Math.pow(1 - progress, 2.2)
+              : Math.pow(progress, 1.4);
+            const instFreq = bendSemitones !== 0
+              ? baseFreq * Math.pow(2, (bendSemitones * bendEnv) / 12)
+              : baseFreq;
+
+            phase1 += (2 * Math.PI * instFreq) / sampleRate;
+            phaseShimmer += (2 * Math.PI * (instFreq + 2.4)) / sampleRate;
+
+            let tone = Math.sin(phase1) * 0.78 + Math.sin(phaseShimmer) * 0.22;
+            if (instFreq * 2 < sampleRate * 0.44) {
+              tone += Math.sin(phase1 * 2) * 0.24 * Math.exp(-progress * 9.0);
+            }
+
+            if (tineStrength > 0.01 && instFreq * 3 < sampleRate * 0.44) {
+              const tineEnv = Math.exp(-progress * 38.0);
+              tone += Math.sin(phase1 * 3 + 0.5) * (0.38 * tineStrength) * tineEnv;
+              if (instFreq * 4.2 < sampleRate * 0.44) {
+                tone += Math.sin(phase1 * 4.2) * (0.20 * tineStrength) * Math.exp(-progress * 55.0);
+              }
+            }
+
+            const attackEnv = i < attackSamples
+              ? 0.5 * (1 - Math.cos((Math.PI * i) / attackSamples))
+              : 1.0;
+            const expDecay = Math.exp(-progress * decayRate) * (1 - Math.pow(progress, 3.5));
+
+            layerBuf[i] = tone * attackEnv * expDecay * (l.amp ?? 1.0);
+          }
+          applyBiquadLPF(layerBuf, sampleRate, (l.lpf || 6000) * m.brightScale);
+        }
+
+        for (let i = 0; i < durSamples && startSample + i < totalSamples; i++) {
+          mixBuf[startSample + i] += layerBuf[i];
+        }
+      }
+
+      if (m.roomMix > 0.01) {
+        mixBuf = applyNextDoorRoom(mixBuf, sampleRate, m.roomMix);
+      }
+
+      if (isTactileSlot) {
+        let sumSq = 0;
+        let activeCount = 0;
+        for (let i = 0; i < mixBuf.length; i++) {
+          const v = mixBuf[i];
+          if (Math.abs(v) > 0.002) {
+            sumSq += v * v;
+            activeCount++;
+          }
+        }
+        const rms = activeCount > 0 ? Math.sqrt(sumSq / activeCount) : 0.01;
+        const normGain = ((preset.targetRms || 0.21) / Math.max(0.005, rms)) * m.gain;
+        for (let i = 0; i < mixBuf.length; i++) {
+          mixBuf[i] = Math.tanh(mixBuf[i] * normGain);
+        }
+      } else {
+        // 水晶八音盒槽位：无损线性峰值归一化，避免 tanh 软削波产生方波失真
+        let peak = 0.001;
+        for (let i = 0; i < mixBuf.length; i++) {
+          const a = Math.abs(mixBuf[i]);
+          if (a > peak) peak = a;
+        }
+        const scale = (0.82 * m.gain) / peak;
+        for (let i = 0; i < mixBuf.length; i++) {
+          mixBuf[i] = Math.max(-0.98, Math.min(0.98, mixBuf[i] * scale));
+        }
+      }
+
+      return {
+        samples: mixBuf,
+        sampleRate,
+        duration: mixBuf.length / sampleRate
+      };
+    }
+
+    function renderSlotToAudioBuffer(audioCtxInstance, slotId, customPresets = null) {
+      const sr = audioCtxInstance.sampleRate || 44100;
+      const { samples } = synthesizeSlotSamples(slotId, customPresets, sr);
+      const buffer = audioCtxInstance.createBuffer(1, samples.length, sr);
+      buffer.getChannelData(0).set(samples);
+      return buffer;
+    }
+
     let audioCtx = null;
     let audioSuspendTimer = null;
     const decodedAudio = Object.create(null);
-    const decodingAudio = Object.create(null);
-    let lastPressPlayback = { startedAt: 0, duration: 0, key: '' };
+    let decodedAudioSampleRate = 0;
+    let lastPressPlayback = { startedAt: 0, duration: 0 };
+
+    function getMasterVolume() {
+      const raw = hud.prefs.volume;
+      const hasVol = raw !== undefined && raw !== null && raw !== '' && typeof raw !== 'boolean';
+      const num = hasVol ? Number(raw) : 0.8;
+      return Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.8;
+    }
 
     function suspendAudioNow() {
       if (audioSuspendTimer) {
@@ -1465,7 +1828,7 @@
     }
 
     function getAudioCtx(createIfNeeded = true) {
-      if (!hud.prefs.soundEnabled) return null;
+      if (getMasterVolume() <= 0.001) return null;
       if (!audioCtx && createIfNeeded) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
@@ -1482,102 +1845,49 @@
       return audioCtx;
     }
 
-    function base64ToArrayBuffer(b64) {
-      const bin = atob(b64);
-      const len = bin.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        bytes[i] = bin.charCodeAt(i);
+    function ensureSlotBuffer(ctx, slotId) {
+      if (!ctx || !DEFAULT_SOUND_PRESETS[slotId]) return null;
+      const sr = ctx.sampleRate || 44100;
+      if (decodedAudioSampleRate !== sr) {
+        for (const k of Object.keys(decodedAudio)) delete decodedAudio[k];
+        decodedAudioSampleRate = sr;
       }
-      return bytes.buffer;
-    }
-
-    function decodeSoundKey(key, b64) {
-      if (!key || !b64) return Promise.resolve(null);
-      if (decodedAudio[key]) return Promise.resolve(decodedAudio[key]);
-      if (decodingAudio[key]) return decodingAudio[key];
-      const ctx = getAudioCtx(true);
-      if (!ctx) return Promise.resolve(null);
-      try {
-        const rawBuf = base64ToArrayBuffer(b64);
-        decodingAudio[key] = new Promise((resolve) => {
-          try {
-            ctx.decodeAudioData(
-              rawBuf,
-              (buf) => {
-                decodedAudio[key] = buf;
-                delete decodingAudio[key];
-                resolve(buf);
-              },
-              () => {
-                delete decodingAudio[key];
-                resolve(null);
-              }
-            );
-          } catch {
-            delete decodingAudio[key];
-            resolve(null);
-          }
-        });
-        return decodingAudio[key];
-      } catch {
-        return Promise.resolve(null);
+      if (!decodedAudio[slotId]) {
+        try {
+          decodedAudio[slotId] = renderSlotToAudioBuffer(ctx, slotId);
+        } catch {
+          return null;
+        }
       }
+      return decodedAudio[slotId];
     }
 
     function warmActiveSounds() {
-      if (!hud.prefs.soundEnabled) return;
       if (hud.composing) return;
-      const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom' && hud.customAudio && hud.customAudio.b64) {
-        void decodeSoundKey('custom', hud.customAudio.b64);
-      } else {
-        const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
-        if (hud.soundsB64[`${activeSet}_press`]) void decodeSoundKey(`${activeSet}_press`, hud.soundsB64[`${activeSet}_press`]);
-        if (hud.soundsB64[`${activeSet}_release`]) void decodeSoundKey(`${activeSet}_release`, hud.soundsB64[`${activeSet}_release`]);
-      }
-      if (hud.soundsB64.combo_chime) void decodeSoundKey('combo_chime', hud.soundsB64.combo_chime);
-    }
-
-    function playOscFallback(kind) {
+      if (getMasterVolume() <= 0.001) return;
       const ctx = getAudioCtx(true);
       if (!ctx) return;
-      try {
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const vol = Math.max(0, Math.min(1, Number(hud.prefs.volume) || 0.78)) * 0.22;
-        if (vol <= 0.001) return;
-        osc.type = 'sine';
-        if (kind === 'press') {
-          osc.frequency.setValueAtTime(340, now);
-          osc.frequency.exponentialRampToValueAtTime(240, now + 0.055);
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(vol, now + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.065);
-        } else {
-          osc.frequency.setValueAtTime(520, now);
-          osc.frequency.exponentialRampToValueAtTime(860, now + 0.09);
-          gain.gain.setValueAtTime(0.001, now);
-          gain.gain.linearRampToValueAtTime(vol, now + 0.01);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.15);
-        }
-      } catch {}
+      for (const slotId of GEMINITAN_SOUND_SLOTS) {
+        ensureSlotBuffer(ctx, slotId);
+      }
+    }
+
+    function isSlotEnabled(slotId) {
+      if (slotId === 'poke_press' || slotId === 'poke_release' || slotId === 'easter') {
+        return hud.prefs.soundInteract !== false;
+      }
+      if (slotId === 'turn_done') return hud.prefs.soundFgDone !== false;
+      if (slotId === 'ask') return hud.prefs.soundFgAsk !== false;
+      if (slotId === 'turn_error') return hud.prefs.soundFgError !== false;
+      // Phase 2 (bgTracker): soundBgDone / soundBgInterrupt / soundBgError
+      return true;
     }
 
     function playDecodedBuffer(buf, delaySec = 0) {
+      const vol = getMasterVolume();
+      if (vol <= 0.001) return false;
       const ctx = getAudioCtx(true);
       if (!ctx || !buf) return false;
-      const vol = Math.max(0, Math.min(1, Number(hud.prefs.volume) ?? 0.78));
-      if (vol <= 0.001) return true;
       try {
         const gain = ctx.createGain();
         gain.gain.value = vol;
@@ -1592,54 +1902,30 @@
       }
     }
 
-    function playKeyedSound(key, b64, delaySec = 0, fallbackKind = 'release') {
-      if (!hud.prefs.soundEnabled) return;
-      const vol = Math.max(0, Math.min(1, Number(hud.prefs.volume) ?? 0.78));
-      if (vol <= 0.001) return;
-      if (decodedAudio[key]) {
-        playDecodedBuffer(decodedAudio[key], delaySec);
-        return;
-      }
-      if (b64) {
-        decodeSoundKey(key, b64).then((buf) => {
-          if (buf) playDecodedBuffer(buf, 0);
-          else playOscFallback(fallbackKind);
-        });
-        return;
-      }
-      playOscFallback(fallbackKind);
+    function playSound(slotId, { delaySec = 0, bypassToggle = false } = {}) {
+      if (!DEFAULT_SOUND_PRESETS[slotId]) return null;
+      if (document.hidden && hud.prefs.bgPushEnabled === false) return null;
+      if (getMasterVolume() <= 0.001) return null;
+      if (!bypassToggle && !isSlotEnabled(slotId)) return null;
+      const ctx = getAudioCtx(true);
+      if (!ctx) return null;
+      const buf = ensureSlotBuffer(ctx, slotId);
+      if (!buf) return null;
+      return playDecodedBuffer(buf, delaySec) ? { duration: buf.duration } : null;
     }
 
     function playPressSound() {
-      if (!hud.prefs.soundEnabled) return;
-      const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom') return;
-      const key = `${set}_press`;
-      const b64 = hud.soundsB64[key];
-      const buf = decodedAudio[key];
-      if (buf) {
-        lastPressPlayback = { startedAt: performance.now(), duration: buf.duration, key };
-        playDecodedBuffer(buf, 0);
-      } else {
-        lastPressPlayback = { startedAt: performance.now(), duration: 0.06, key };
-        playKeyedSound(key, b64, 0, 'press');
-      }
+      const res = playSound('poke_press');
+      lastPressPlayback = res
+        ? { startedAt: performance.now(), duration: res.duration }
+        : { startedAt: 0, duration: 0 };
     }
 
     function playPokeReleaseSound(isCombo = false) {
-      if (!hud.prefs.soundEnabled) return;
-      if (isCombo && hud.soundsB64.combo_chime) {
-        playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0.02, 'release');
+      if (isCombo) {
+        playSound('easter', { delaySec: 0.02 });
         return;
       }
-      const set = hud.prefs.soundSet || 'boing';
-      if (set === 'custom' && hud.customAudio && hud.customAudio.b64) {
-        playKeyedSound('custom', hud.customAudio.b64, 0, 'release');
-        return;
-      }
-      const activeSet = ['boing', 'nya', 'duck'].includes(set) ? set : 'boing';
-      const key = `${activeSet}_release`;
-      const b64 = hud.soundsB64[key];
       let delaySec = 0;
       if (lastPressPlayback.startedAt > 0 && lastPressPlayback.duration > 0) {
         const elapsed = (performance.now() - lastPressPlayback.startedAt) / 1000;
@@ -1648,14 +1934,33 @@
           delaySec = Math.max(0, remain - RELEASE_LEAD_MS / 1000);
         }
       }
-      playKeyedSound(key, b64, delaySec, 'release');
+      playSound('poke_release', { delaySec });
     }
 
-    function playCompletionSound() {
-      if (!hud.prefs.soundEnabled || !hud.prefs.completionSound) return;
-      if (hud.soundsB64.combo_chime) {
-        playKeyedSound('combo_chime', hud.soundsB64.combo_chime, 0, 'release');
+    function playTurnTerminalSound(conv) {
+      if (hud.hiddenTurnMuted) {
+        hud.hiddenTurnMuted = false;
+        const lastActMs = Number(conv && conv.lastActMs) || 0;
+        if (lastActMs > 0 && Date.now() - lastActMs > 3000) {
+          return;
+        }
       }
+      const term = conv && conv.terminalState;
+      if (term === 'error' || term === 'canceled') {
+        playSound('turn_error');
+      } else {
+        playSound('turn_done');
+      }
+    }
+
+    function syncVisibilityToMain() {
+      try {
+        const cid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
+        ipcRenderer.send('geminitan-hud:sync-visibility', {
+          hidden: Boolean(document.hidden),
+          convId: cid || ''
+        });
+      } catch {}
     }
 
     // ---- Shared Conversation Sync ----
@@ -1674,8 +1979,13 @@
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
       hud.turnBaseline = null;
+      hud.hiddenTurnMuted = false;
+      hud.waitEdgeSeeded = !nextId;
+      hud.wasWaiting = detectDomWaitKind() !== '';
+      hud.lastAskSoundAt = 0;
       resetStage4State(true);
       exitDoneState();
+      syncVisibilityToMain();
       updateStatsBar();
       updatePetWidget();
       if (!skipRefresh && prevId !== '__init__') {
@@ -1898,11 +2208,12 @@
     }
 
     function getWaitKindNow() {
-      const domKind = detectDomWaitKind();
-      if (domKind) return domKind;
       const conv = hud.state && hud.state.conv;
       const w = conv && conv.waitState;
-      return (typeof w === 'string' && VALID_WAIT_KINDS.has(w)) ? w : '';
+      const lsKind = (typeof w === 'string' && VALID_WAIT_KINDS.has(w)) ? w : '';
+      if (document.hidden && conv) return lsKind;
+      const domKind = detectDomWaitKind();
+      return domKind || lsKind;
     }
 
     function isWaitingNow() {
@@ -1912,6 +2223,7 @@
     function isThinkingNow() {
       if (isWaitingNow()) return false;
       const conv = hud.state && hud.state.conv;
+      if (document.hidden && conv) return Boolean(conv.isThinking);
       return detectDomBusy() || Boolean(conv && conv.isThinking);
     }
 
@@ -2170,6 +2482,26 @@
         return;
       }
 
+      const endSeq = hud.refreshSeq;
+      await refreshContextOnly();
+      if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
+      if (targetConvId && detectActiveConvId() !== targetConvId) {
+        hud.turnPhase = 'idle';
+        hud.turnBaseline = null;
+        hud.turnWorkAccumMs = 0;
+        hud.turnWorkLastTickMs = 0;
+        syncThinkingQuotaTimer();
+        resetStage4State(true);
+        return;
+      }
+      if (isThinkingNow() || isWaitingNow()) {
+        hud.turnPhase = 'active';
+        if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
+        syncThinkingQuotaTimer();
+        updatePetPoseDom();
+        return;
+      }
+
       if (hud.prefs.turnCostBubble === false) {
         const workMs = getCurrentWorkMs(Date.now());
         hud.turnPhase = 'idle';
@@ -2182,7 +2514,7 @@
         const finalCtxPct = curConv && typeof curConv.contextPct === 'number' ? curConv.contextPct : 0;
         const isDeep = finalCtxPct > DEEP_CTX_THRESHOLD_PCT || workMs > DEEP_WORK_THRESHOLD_MS;
 
-        playCompletionSound();
+        playTurnTerminalSound(curConv);
         hud.doneSeq += 1;
         hud.doneState = isDeep ? 'done_deep' : 'done_light';
         hud.doneEnteredAt = Date.now();
@@ -2192,19 +2524,7 @@
         return;
       }
 
-      const endSeq = hud.refreshSeq;
       const quotaMode = hud.prefs.turnQuotaMode || 'standard';
-      await refreshContextOnly();
-      if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
-      if (targetConvId && detectActiveConvId() !== targetConvId) return;
-      if (isThinkingNow() || isWaitingNow()) {
-        hud.turnPhase = 'active';
-        if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
-        syncThinkingQuotaTimer();
-        updatePetPoseDom();
-        return;
-      }
-
       if (quotaMode === 'standard') {
         await requestQuotaUpdate('turn-end-force');
       } else if (quotaMode === 'cache') {
@@ -2212,7 +2532,15 @@
       }
 
       if (hud.turnPhase !== 'ending' || endSeq !== hud.refreshSeq) return;
-      if (targetConvId && detectActiveConvId() !== targetConvId) return;
+      if (targetConvId && detectActiveConvId() !== targetConvId) {
+        hud.turnPhase = 'idle';
+        hud.turnBaseline = null;
+        hud.turnWorkAccumMs = 0;
+        hud.turnWorkLastTickMs = 0;
+        syncThinkingQuotaTimer();
+        resetStage4State(true);
+        return;
+      }
       if (isThinkingNow() || isWaitingNow()) {
         hud.turnPhase = 'active';
         if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
@@ -2233,7 +2561,7 @@
       const finalCtxPct = conv && typeof conv.contextPct === 'number' ? conv.contextPct : 0;
       const isDeep = finalCtxPct > DEEP_CTX_THRESHOLD_PCT || workMs > DEEP_WORK_THRESHOLD_MS;
 
-      playCompletionSound();
+      playTurnTerminalSound(conv);
 
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
@@ -2295,7 +2623,7 @@
         ctxPct: afterCtxPct,
         deltaCtxPct,
         workMs
-      }, wasStage4);
+      }, !document.hidden && wasStage4);
     }
 
     function getStage4BaseMode(now = Date.now()) {
@@ -2364,6 +2692,31 @@
       const active = thinking || waiting;
 
       if (thinking) {
+        hud.waitEdgeSeeded = true;
+        hud.wasWaiting = false;
+        hud.lastAskSoundAt = 0;
+      } else if (!hud.waitEdgeSeeded) {
+        hud.wasWaiting = waiting;
+      } else {
+        if (waiting && !hud.wasWaiting) {
+          let suppressStaleAsk = false;
+          if (hud.hiddenTurnMuted) {
+            const curConv = hud.state && hud.state.conv;
+            const lastActMs = Number(curConv && curConv.lastActMs) || 0;
+            if (lastActMs > 0 && now - lastActMs > 3000) {
+              suppressStaleAsk = true;
+            }
+            hud.hiddenTurnMuted = false;
+          }
+          if (!suppressStaleAsk && now - hud.lastAskSoundAt >= 1000) {
+            hud.lastAskSoundAt = now;
+            playSound('ask');
+          }
+        }
+        hud.wasWaiting = waiting;
+      }
+
+      if (thinking) {
         if (hud.turnWorkLastTickMs > 0) {
           hud.turnWorkAccumMs += Math.max(0, now - hud.turnWorkLastTickMs);
         }
@@ -2397,9 +2750,13 @@
       } else if (hud.turnPhase === 'active') {
         hud.turnPhase = 'ending';
         clearTurnEndDebounce();
-        hud.turnEndDebounceTimer = setTimeout(() => {
+        if (document.hidden) {
           void finalizeTurnEnd();
-        }, TURN_END_DEBOUNCE_MS);
+        } else {
+          hud.turnEndDebounceTimer = setTimeout(() => {
+            void finalizeTurnEnd();
+          }, TURN_END_DEBOUNCE_MS);
+        }
       }
 
       syncStage4State(now);
@@ -3599,7 +3956,7 @@
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.9.1+1202';
+      const pluginVer = hud.pluginVersion || '0.9.3+1207';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -3609,13 +3966,9 @@
       const curPollMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
       const curTurnQuota = ['off', 'cache', 'standard'].includes(hud.prefs.turnQuotaMode) ? hud.prefs.turnQuotaMode : 'standard';
       const curThinkQuota = ['off', 'cache', 'force'].includes(hud.prefs.thinkingQuotaMode) ? hud.prefs.thinkingQuotaMode : 'off';
-      const curVol = Math.round((hud.prefs.volume ?? 0.78) * 100);
-      const curSet = hud.prefs.soundSet || 'boing';
+      const curVol = Math.round(getMasterVolume() * 100);
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
       const curCorner = `${a.vAnchor}-${a.hAnchor}`;
-      const customLabel = hud.customAudio && hud.customAudio.name
-        ? hud.customAudio.name
-        : (hud.prefs.customAudioPath ? hud.prefs.customAudioPath.split(/[\\/]/).pop() : '未选择');
 
       const prevTop = panel.getAttribute('data-mode') === 'settings' ? (panel.scrollTop || 0) : 0;
       panel.setAttribute('data-mode', 'settings');
@@ -3683,24 +4036,32 @@
 
         <div class="agt-set-row">
           <div class="agt-set-label">
-            <span>🔊 戳一下声音</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundEnabled ? 'is-active' : ''}" data-agt-pet="toggle-sound">${hud.prefs.soundEnabled ? '已开启' : '已静音'}</button>
+            <span>🔊 声音与提示音</span>
+            <span class="agt-mono" data-agt-val="volume">${curVol === 0 ? '0% (静音)' : `${curVol}%`}</span>
           </div>
-          <div class="agt-chip-row" style="margin-bottom:6px;">
-            ${[
-              ['boing', 'Q弹叮咚'],
-              ['nya', '软萌喵呜'],
-              ['duck', '小黄鸭'],
-              ['custom', '自定义']
-            ].map(([id, lbl]) => `<button type="button" class="agt-chip ${curSet === id ? 'is-active' : ''}" data-agt-soundset="${id}">${lbl}</button>`).join('')}
+          <input type="range" class="agt-range" min="0" max="100" step="1" value="${curVol}" data-agt-range="volume" />
+          <div class="agt-set-label" style="margin-top:6px;">
+            <span>互动音效</span>
+            <button type="button" class="agt-chip ${hud.prefs.soundInteract !== false ? 'is-active' : ''}" data-agt-sound-pref="soundInteract">${hud.prefs.soundInteract !== false ? '已开启' : '已关闭'}</button>
           </div>
-          <div class="agt-set-label"><span style="font-size:10.5px;opacity:.8;">音量</span><span class="agt-mono" data-agt-val="volume">${curVol}%</span></div>
-          <input type="range" class="agt-range" min="0" max="100" step="5" value="${curVol}" data-agt-range="volume" />
-          <div class="agt-card-actions" style="margin-top:6px;">
-            <button type="button" class="agt-btn" data-agt-pet="test-sound">▶ 试听</button>
-            <button type="button" class="agt-btn" data-agt-pet="pick-audio">🎵 选本地音频</button>
+          <div class="agt-set-label" style="margin-top:4px;">
+            <span>前台 · 任务完成</span>
+            <button type="button" class="agt-chip ${hud.prefs.soundFgDone !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgDone">${hud.prefs.soundFgDone !== false ? '已开启' : '已关闭'}</button>
           </div>
-          ${curSet === 'custom' ? `<div style="font-size:10px;opacity:.75;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">当前自定义: ${esc(customLabel)}</div>` : ''}
+          <div class="agt-set-label" style="margin-top:4px;">
+            <span>前台 · 权限 / 提问卡住</span>
+            <button type="button" class="agt-chip ${hud.prefs.soundFgAsk !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgAsk">${hud.prefs.soundFgAsk !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="agt-set-label" style="margin-top:4px;">
+            <span>前台 · 异常结束</span>
+            <button type="button" class="agt-chip ${hud.prefs.soundFgError !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgError">${hud.prefs.soundFgError !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          ${/* Phase 2 (bgTracker): 后台 · 任务完成 (soundBgDone) / 后台 · 权限 / 提问卡住 (soundBgInterrupt) / 后台 · 异常结束 (soundBgError) */ ''}
+          <div class="agt-set-label" style="margin-top:4px;margin-bottom:0;">
+            <span>窗口隐藏时保持推送与播音</span>
+            <button type="button" class="agt-chip ${hud.prefs.bgPushEnabled !== false ? 'is-active' : ''}" data-agt-sound-pref="bgPushEnabled">${hud.prefs.bgPushEnabled !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="agt-set-hint">关闭后，窗口最小化或被全屏遮挡期间暂停所有后台推送与提示音</div>
         </div>
 
         <div class="agt-set-row">
@@ -3761,10 +4122,6 @@
                   ? '平衡安全与效果，思考中按锁读取本地缓存，数值可能滞后'
                   : '!! 思考中每 5s 强制穿透查询最新额度，数值准确但存在云端探测风险 !!')
           }</div>
-          <div class="agt-set-label" style="margin-top:8px;">
-            <span>🔔 思考完提示音</span>
-            <button type="button" class="agt-chip ${hud.prefs.completionSound ? 'is-active' : ''}" data-agt-pet="toggle-done-sound">${hud.prefs.completionSound ? '已开启' : '已关闭'}</button>
-          </div>
         </div>
 
         <div class="agt-set-row">
@@ -4074,34 +4431,6 @@
             }
             void refreshContextOnly();
             void requestQuotaUpdate('natural');
-          } else if (act === 'toggle-sound') {
-            const next = !hud.prefs.soundEnabled;
-            savePrefsPatch({ soundEnabled: next });
-            if (next) warmActiveSounds();
-            else suspendAudioNow();
-            renderSettingsPanel();
-          } else if (act === 'test-sound') {
-            if (!hud.prefs.soundEnabled) savePrefsPatch({ soundEnabled: true });
-            warmActiveSounds();
-            playPokeReleaseSound(false);
-          } else if (act === 'pick-audio') {
-            flushPendingPatSave();
-            ipcRenderer.invoke('geminitan-hud:pick-audio').then((res) => {
-              if (res && res.ok) {
-                if (res.prefs) {
-                  const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(res.prefs.patCount) || 0);
-                  hud.prefs = { ...hud.prefs, ...res.prefs, patCount: safePats };
-                }
-                if (res.customAudio) {
-                  hud.customAudio = res.customAudio;
-                  delete decodedAudio.custom;
-                  delete decodingAudio.custom;
-                  warmActiveSounds();
-                  playPokeReleaseSound(false);
-                }
-                renderSettingsPanel();
-              }
-            }).catch(() => {});
           } else if (act === 'toggle-statsbar') {
             savePrefsPatch({ showStatsBar: hud.prefs.showStatsBar === false });
             mountStatsBarOnly();
@@ -4120,8 +4449,22 @@
           } else if (act === 'toggle-turn-bubble') {
             savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
             renderSettingsPanel();
-          } else if (act === 'toggle-done-sound') {
-            savePrefsPatch({ completionSound: !hud.prefs.completionSound });
+          }
+          return;
+        }
+
+        const soundPrefEl = e.target && e.target.closest ? e.target.closest('[data-agt-sound-pref]') : null;
+        if (soundPrefEl) {
+          e.stopPropagation();
+          const prefKey = soundPrefEl.getAttribute('data-agt-sound-pref');
+          // Phase 2 (bgTracker): append 'soundBgDone', 'soundBgInterrupt', 'soundBgError' here
+          if (['soundInteract', 'soundFgDone', 'soundFgAsk', 'soundFgError', 'bgPushEnabled'].includes(prefKey)) {
+            const next = hud.prefs[prefKey] === false;
+            savePrefsPatch({ [prefKey]: next });
+            if (prefKey === 'bgPushEnabled') {
+              syncVisibilityToMain();
+              if (!next && document.hidden) suspendAudioNow();
+            }
             renderSettingsPanel();
           }
           return;
@@ -4143,17 +4486,6 @@
           const delta = Number(bubbleStepEl.getAttribute('data-agt-bubble-step')) || 0;
           const nextScale = Math.max(0.65, Math.min(1.6, Math.round((cur + delta) * 100) / 100));
           savePrefsPatch({ bubbleScale: nextScale });
-          renderSettingsPanel();
-          return;
-        }
-
-        const setEl = e.target && e.target.closest ? e.target.closest('[data-agt-soundset]') : null;
-        if (setEl) {
-          e.stopPropagation();
-          const set = setEl.getAttribute('data-agt-soundset');
-          savePrefsPatch({ soundSet: set, soundEnabled: true });
-          warmActiveSounds();
-          playPokeReleaseSound(false);
           renderSettingsPanel();
           return;
         }
@@ -4234,9 +4566,11 @@
           const lbl = root.querySelector('[data-agt-val="thinkRotateSec"]');
           if (lbl) lbl.textContent = `${Math.round(val)}s`;
         } else if (kind === 'volume') {
-          hud.prefs.volume = Math.round(val) / 100;
+          const pct = Math.max(0, Math.min(100, Math.round(val)));
+          hud.prefs.volume = pct / 100;
           const lbl = root.querySelector('[data-agt-val="volume"]');
-          if (lbl) lbl.textContent = `${val}%`;
+          if (lbl) lbl.textContent = pct === 0 ? '0% (静音)' : `${pct}%`;
+          if (pct === 0) suspendAudioNow();
         }
       });
 
@@ -4257,7 +4591,14 @@
           savePrefsPatch({ thinkRotateSec: Math.round(val) });
           schedulePoseRotation();
         } else if (kind === 'volume') {
-          savePrefsPatch({ volume: Math.round(val) / 100 });
+          const pct = Math.max(0, Math.min(100, Math.round(val)));
+          const nextVol = pct / 100;
+          savePrefsPatch({ volume: nextVol });
+          if (pct === 0) {
+            suspendAudioNow();
+          } else {
+            playSound('poke_press', { bypassToggle: true });
+          }
         }
       });
 
@@ -4270,8 +4611,53 @@
     let contextRefreshPromise = null;
     let contextRefreshSeq = -1;
 
+    function applyIncomingStateData(data, reqConvId) {
+      if (!data || !data.ok) return;
+      if (reqConvId) {
+        if (data.conv && data.conv.id && String(data.conv.id).toLowerCase() !== reqConvId) {
+          data.conv = null;
+        }
+      } else {
+        data.conv = null;
+      }
+      if (data.conv) {
+        const modelHint = `${data.conv.modelLabel || ''} ${data.conv.modelEnum || ''}`.trim();
+        const effMax = resolveHalfDynamicContextMax(modelHint, data.conv.contextMaxTokens, data.conv.contextSource);
+        const ctxTok = Number(data.conv.contextTokens) || 0;
+        data.conv.contextMaxTokens = effMax;
+        data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
+        if (Number(data.conv.tokPerSec) > 0) {
+          hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
+        } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
+          data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
+        }
+      }
+      if (data.quota) hud.quotaFetchSettled = true;
+      hud.state = {
+        ...(hud.state || {}),
+        ...data,
+        quota: data.quota || (hud.state && hud.state.quota) || null,
+        plan: (data.plan && data.plan.planName) ? data.plan : ((hud.state && hud.state.plan) || data.plan)
+      };
+      if (!hud.waitEdgeSeeded) {
+        hud.wasWaiting = isWaitingNow();
+        hud.waitEdgeSeeded = true;
+      }
+      hydrateTurnBaselineIfNeeded();
+      if (document.hidden) {
+        syncThinkingTransition();
+      } else {
+        ensureStatsBar();
+        updatePetWidget();
+        syncThinkingQuotaTimer();
+        syncLocalCountdownTimer();
+      }
+    }
+
     function refreshContextOnly() {
-      syncActiveConversation(true);
+      if (!document.hidden) {
+        syncActiveConversation(true);
+      }
       if (contextRefreshInFlight && contextRefreshPromise) {
         if (contextRefreshSeq === hud.refreshSeq) {
           return contextRefreshPromise;
@@ -4280,48 +4666,21 @@
         return prev.then(() => refreshContextOnly(), () => refreshContextOnly());
       }
       contextRefreshInFlight = true;
-      const reqConvId = detectActiveConvId();
+      const reqConvId = document.hidden && hud.activeConvId && hud.activeConvId !== '__init__'
+        ? hud.activeConvId
+        : detectActiveConvId();
       const reqSeq = hud.refreshSeq;
       contextRefreshSeq = reqSeq;
       contextRefreshPromise = (async () => {
         try {
           const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqConvId);
-          if (reqSeq !== hud.refreshSeq || detectActiveConvId() !== reqConvId) {
+          const curActive = document.hidden && hud.activeConvId && hud.activeConvId !== '__init__'
+            ? hud.activeConvId
+            : detectActiveConvId();
+          if (reqSeq !== hud.refreshSeq || curActive !== reqConvId) {
             return;
           }
-          if (data && data.ok) {
-            if (reqConvId) {
-              if (data.conv && data.conv.id && String(data.conv.id).toLowerCase() !== reqConvId) {
-                data.conv = null;
-              }
-            } else {
-              data.conv = null;
-            }
-            if (data.conv) {
-              const modelHint = `${data.conv.modelLabel || ''} ${data.conv.modelEnum || ''}`.trim();
-              const effMax = resolveHalfDynamicContextMax(modelHint, data.conv.contextMaxTokens, data.conv.contextSource);
-              const ctxTok = Number(data.conv.contextTokens) || 0;
-              data.conv.contextMaxTokens = effMax;
-              data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
-              if (Number(data.conv.tokPerSec) > 0) {
-                hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
-              } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
-                data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
-              }
-            }
-            if (data.quota) hud.quotaFetchSettled = true;
-            hud.state = {
-              ...(hud.state || {}),
-              ...data,
-              quota: data.quota || (hud.state && hud.state.quota) || null,
-              plan: (data.plan && data.plan.planName) ? data.plan : ((hud.state && hud.state.plan) || data.plan)
-            };
-            hydrateTurnBaselineIfNeeded();
-            ensureStatsBar();
-            updatePetWidget();
-            syncThinkingQuotaTimer();
-            syncLocalCountdownTimer();
-          }
+          applyIncomingStateData(data, reqConvId);
         } catch {} finally {
           contextRefreshInFlight = false;
           contextRefreshPromise = null;
@@ -4476,20 +4835,27 @@
           hud.frames = boot.frames;
           preloadFrameImages(hud.frames);
         }
-        if (boot && boot.sounds) hud.soundsB64 = boot.sounds;
         if (boot && boot.quotaDialogues && typeof boot.quotaDialogues === 'object') {
           hud.quotaDialogues = boot.quotaDialogues;
         }
         if (boot && boot.thinkingDialogues && typeof boot.thinkingDialogues === 'object') {
           hud.thinkingDialogues = boot.thinkingDialogues;
         }
-        if (boot && boot.customAudio) hud.customAudio = boot.customAudio;
       } catch {}
+
+      ipcRenderer.on('geminitan-hud:state-push', (_event, data) => {
+        if (!document.hidden || hud.prefs.enabled === false || hud.prefs.bgPushEnabled === false) return;
+        const activeCid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
+        if (!data || !data.ok) return;
+        if (data.reqConvId && data.reqConvId !== activeCid) return;
+        applyIncomingStateData(data, activeCid);
+      });
 
       const startDom = () => {
         if (!document.body) return;
         hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
         syncActiveConversation();
+        syncVisibilityToMain();
         injectStyles();
         ensureStatsBar();
         mountPetWidget();
@@ -4509,10 +4875,12 @@
 
         const audioUnlock = (ev) => {
           if (hud.composing || (ev && (ev.isComposing === true || ev.keyCode === 229))) return;
-          if (!hud.prefs.soundEnabled) return;
+          if (getMasterVolume() <= 0.001) return;
           warmActiveSounds();
-          document.removeEventListener('pointerdown', audioUnlock, true);
-          document.removeEventListener('keydown', audioUnlock, true);
+          if (audioCtx) {
+            document.removeEventListener('pointerdown', audioUnlock, true);
+            document.removeEventListener('keydown', audioUnlock, true);
+          }
         };
         document.addEventListener('pointerdown', audioUnlock, true);
         document.addEventListener('keydown', audioUnlock, true);
@@ -4547,18 +4915,29 @@
         }, true);
 
         document.addEventListener('visibilitychange', () => {
+          syncVisibilityToMain();
           if (document.hidden) {
             abortRefreshChargeIfAny();
             flushPendingPatSave();
-            suspendAudioNow();
             clearPoseRotationTimer();
             syncThinkingQuotaTimer();
             syncLocalCountdownTimer();
+            if (hud.prefs.bgPushEnabled === false || getMasterVolume() <= 0.001) {
+              if (hud.turnPhase !== 'idle' || isWaitingNow()) {
+                hud.hiddenTurnMuted = true;
+              }
+              suspendAudioNow();
+            } else if (hud.turnPhase === 'ending' && hud.turnEndDebounceTimer) {
+              clearTurnEndDebounce();
+              void finalizeTurnEnd();
+            }
           } else {
             schedulePoseRotation();
             startOrSyncContextPollTimer();
             syncThinkingQuotaTimer();
             syncLocalCountdownTimer();
+            updateStatsBar();
+            updatePetWidget();
             void refreshContextOnly();
           }
         });

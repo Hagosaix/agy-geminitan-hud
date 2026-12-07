@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.9.1+1202';
+    const FALLBACK_PLUGIN_VERSION = '0.9.3+1207';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -46,11 +46,13 @@
       opacity: 1,
       idleRotateSec: 30,
       thinkRotateSec: 5,
-      soundEnabled: true,
-      soundSet: 'boing',
-      volume: 0.78,
-      customAudioPath: '',
-      completionSound: false,
+      volume: 0.8,
+      soundInteract: true,
+      soundFgDone: true,
+      soundFgAsk: true,
+      soundFgError: true,
+      // Phase 2 (bgTracker): soundBgDone, soundBgInterrupt, soundBgError
+      bgPushEnabled: true,
       turnCostBubble: true,
       turnCostColor: true,
       thinkingBubble: true,
@@ -60,26 +62,6 @@
       thinkingQuotaMode: 'off',
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0
-    };
-
-    const SOUND_FILES = [
-      'boing_press',
-      'boing_release',
-      'nya_press',
-      'nya_release',
-      'duck_press',
-      'duck_release',
-      'combo_chime'
-    ];
-
-    const AUDIO_MIME_MAP = {
-      '.wav': 'audio/wav',
-      '.mp3': 'audio/mpeg',
-      '.ogg': 'audio/ogg',
-      '.m4a': 'audio/mp4',
-      '.aac': 'audio/aac',
-      '.flac': 'audio/flac',
-      '.webm': 'audio/webm'
     };
 
     const IMAGE_MIME_MAP = {
@@ -120,7 +102,8 @@
       const op = Number(src.opacity);
       const idleSec = Number(src.idleRotateSec);
       const thinkSec = Number(src.thinkRotateSec);
-      const vol = Number(src.volume);
+      const hasVol = src.volume !== undefined && src.volume !== null && src.volume !== '' && typeof src.volume !== 'boolean';
+      const vol = hasVol ? Number(src.volume) : NaN;
       const pats = Number(src.patCount);
       return {
         prefsVersion: 2,
@@ -131,11 +114,13 @@
         opacity: Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1,
         idleRotateSec: Number.isFinite(idleSec) ? Math.max(3, Math.min(60, Math.round(idleSec))) : DEFAULT_PREFS.idleRotateSec,
         thinkRotateSec: Number.isFinite(thinkSec) ? Math.max(1, Math.min(30, Math.round(thinkSec))) : DEFAULT_PREFS.thinkRotateSec,
-        soundEnabled: src.soundEnabled !== false,
-        soundSet: ['boing', 'nya', 'duck', 'custom'].includes(src.soundSet) ? src.soundSet : 'boing',
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
-        customAudioPath: typeof src.customAudioPath === 'string' ? src.customAudioPath.trim() : '',
-        completionSound: Boolean(src.completionSound),
+        soundInteract: src.soundInteract !== false,
+        soundFgDone: src.soundFgDone !== false,
+        soundFgAsk: src.soundFgAsk !== false,
+        soundFgError: src.soundFgError !== false,
+        // Phase 2 (bgTracker): soundBgDone, soundBgInterrupt, soundBgError
+        bgPushEnabled: src.bgPushEnabled !== false,
         turnCostBubble: src.turnCostBubble !== false,
         turnCostColor: src.turnCostColor !== false,
         thinkingBubble: src.thinkingBubble !== false,
@@ -148,6 +133,8 @@
       };
     }
 
+    let _cachedPrefs = null;
+
     function loadPrefs() {
       const saved = readJsonSafe(PREFS_PATH);
       const normalized = normalizePrefs(saved);
@@ -157,13 +144,19 @@
           fs.writeFileSync(PREFS_PATH, JSON.stringify(normalized, null, 2), 'utf8');
         } catch {}
       }
+      _cachedPrefs = normalized;
       return normalized;
+    }
+
+    function getCachedPrefs() {
+      return _cachedPrefs || loadPrefs();
     }
 
     function savePrefs(patch) {
       const current = loadPrefs();
       const nextRaw = { ...current, ...(patch && typeof patch === 'object' ? patch : {}), prefsVersion: 2 };
       const next = normalizePrefs(nextRaw);
+      _cachedPrefs = next;
       try {
         fs.mkdirSync(PLUGIN_DIR, { recursive: true });
         const tmp = `${PREFS_PATH}.tmp.${process.pid}.${Date.now()}`;
@@ -217,9 +210,9 @@
       }
     }
 
-    let cachedStaticAssets = { sig: '', frames: null, sounds: null, quotaDialogues: null, thinkingDialogues: null };
+    let cachedStaticAssets = { sig: '', frames: null, quotaDialogues: null, thinkingDialogues: null };
 
-    function computeStaticAssetsSig(framesRoot, soundsRoot, dialoguesPath, thinkingDialoguesPath) {
+    function computeStaticAssetsSig(framesRoot, dialoguesPath, thinkingDialoguesPath) {
       const parts = [];
       for (const name of FRAME_KEYS) {
         const stateDir = path.join(framesRoot, name);
@@ -230,15 +223,6 @@
             parts.push(`f:${name}/${f}:${st.size}:${Math.trunc(st.mtimeMs)}`);
           } catch {}
         }
-      }
-      for (const name of SOUND_FILES) {
-        try {
-          const sp = path.join(soundsRoot, `${name}.wav`);
-          if (fs.existsSync(sp)) {
-            const st = fs.statSync(sp);
-            parts.push(`s:${name}:${st.size}:${Math.trunc(st.mtimeMs)}`);
-          }
-        } catch {}
       }
       if (dialoguesPath) {
         try {
@@ -259,18 +243,16 @@
       return parts.join('|');
     }
 
-    function loadBootAssets(prefs) {
+    function loadBootAssets() {
       const framesRoot = path.join(PLUGIN_DIR, 'assets', 'frames');
-      const soundsRoot = path.join(PLUGIN_DIR, 'assets', 'sounds');
       const dialoguesPath = path.join(PLUGIN_DIR, 'assets', 'quota_dialogues.json');
       const thinkingDialoguesPath = path.join(PLUGIN_DIR, 'assets', 'thinking_dialogues.json');
-      const sig = computeStaticAssetsSig(framesRoot, soundsRoot, dialoguesPath, thinkingDialoguesPath);
+      const sig = computeStaticAssetsSig(framesRoot, dialoguesPath, thinkingDialoguesPath);
 
       let frames = cachedStaticAssets.frames;
-      let sounds = cachedStaticAssets.sounds;
       let quotaDialogues = cachedStaticAssets.quotaDialogues;
       let thinkingDialogues = cachedStaticAssets.thinkingDialogues;
-      if (!frames || !sounds || cachedStaticAssets.sig !== sig) {
+      if (!frames || cachedStaticAssets.sig !== sig) {
         frames = {};
         for (const name of FRAME_KEYS) {
           const stateDir = path.join(framesRoot, name);
@@ -283,14 +265,6 @@
           frames[name] = urls;
         }
 
-        sounds = {};
-        for (const name of SOUND_FILES) {
-          const sp = path.join(soundsRoot, `${name}.wav`);
-          const b64 = readBase64Asset(sp, 2 * 1024 * 1024);
-          if (b64) {
-            sounds[name] = b64;
-          }
-        }
         const parsedDialogues = readJsonSafe(dialoguesPath);
         quotaDialogues = (parsedDialogues && typeof parsedDialogues === 'object' && parsedDialogues.pools)
           ? parsedDialogues
@@ -299,25 +273,10 @@
         thinkingDialogues = (parsedThinking && typeof parsedThinking === 'object' && parsedThinking.pools)
           ? parsedThinking
           : null;
-        cachedStaticAssets = { sig, frames, sounds, quotaDialogues, thinkingDialogues };
+        cachedStaticAssets = { sig, frames, quotaDialogues, thinkingDialogues };
       }
 
-      let customAudio = null;
-      if (prefs && prefs.customAudioPath) {
-        const ext = path.extname(prefs.customAudioPath).toLowerCase();
-        const mime = AUDIO_MIME_MAP[ext] || '';
-        const b64 = mime ? readBase64Asset(prefs.customAudioPath, 8 * 1024 * 1024) : '';
-        if (b64) {
-          customAudio = {
-            path: prefs.customAudioPath,
-            name: path.basename(prefs.customAudioPath),
-            mime,
-            b64
-          };
-        }
-      }
-
-      return { frames, sounds, quotaDialogues, thinkingDialogues, customAudio };
+      return { frames, quotaDialogues, thinkingDialogues };
     }
 
     function isPidAlive(pid) {
@@ -1248,6 +1207,8 @@
         tokPerSec: 0,
         isThinking: false,
         waitState: '',
+        lastStepType: '',
+        lastStepStatus: '',
         lastActMs: 0,
         postCompactPending: false
       };
@@ -1305,6 +1266,8 @@
 
         out.rounds = acc.rounds;
         out.steps = acc.steps;
+        out.lastStepType = acc.lastStepType || '';
+        out.lastStepStatus = acc.lastStepStatus || '';
         out.inputTokens = acc.inputTokens;
         out.cacheReadTokens = acc.cacheReadTokens;
         out.outputTokens = acc.outputTokens;
@@ -1378,6 +1341,34 @@
         return classifyWaitingStep(traj.waitingSteps[0]);
       }
       return '';
+    }
+
+    function resolveConvTerminalState(traj, parsed) {
+      const st = String((traj && traj.status) || '');
+      const reason = String((traj && traj.latestExecutorTerminationReason) || '');
+      if (
+        (traj && (
+          Boolean(traj.killed) ||
+          st === 'CASCADE_RUN_STATUS_CANCELING' ||
+          reason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ||
+          /CANCEL/i.test(reason)
+        )) ||
+        (parsed && parsed.lastStepStatus === 'CANCELED')
+      ) {
+        return 'canceled';
+      }
+      if (
+        (parsed && (parsed.lastStepType === 'ERROR_MESSAGE' || parsed.lastStepStatus === 'ERROR')) ||
+        (traj && (
+          /ERROR|FAIL|CRASH|PANIC|TIMEOUT/i.test(st) ||
+          (reason &&
+            !/UNSPECIFIED|NO_REASON|NONE|COMPLETE|DONE|FINISHED|SUCCESS|NORMAL|STOP|USER_CANCELED|CANCEL/i.test(reason) &&
+            /ERROR|FAIL|ABORT|EXCEED|LIMIT|EXHAUST|CRASH|PANIC|TIMEOUT|INTERNAL|UNAVAILABLE/i.test(reason))
+        ))
+      ) {
+        return 'error';
+      }
+      return 'ok';
     }
 
     function computeRawQuotaFingerprint(res) {
@@ -1756,13 +1747,15 @@
           ) {
             parsed.isThinking = true;
           } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
-            const idleGraceMs = traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ? 0 : 600;
+            const preTerm = resolveConvTerminalState(traj, parsed);
+            const idleGraceMs = preTerm !== 'ok' ? 0 : 600;
             if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
               parsed.isThinking = false;
               parsed.waitState = '';
             }
           }
         }
+        const terminalState = resolveConvTerminalState(traj, parsed);
 
         const gmCached = _genMetaCache.get(convId);
         let gm = (
@@ -1894,6 +1887,8 @@
           id: convId,
           isThinking: parsed.isThinking,
           waitState: parsed.waitState || '',
+          terminalState,
+          lastActMs: parsed.lastActMs || 0,
           modelEnum: gm.modelEnum || '',
           modelLabel: gm.modelLabel || '',
           rounds: parsed.rounds,
@@ -1933,67 +1928,145 @@
       return raw || FALLBACK_PLUGIN_VERSION;
     }
 
+    // --- Background Push Metronome for Hidden / Minimized Windows ---
+    const hiddenPushManager = (() => {
+      const HIDDEN_PUSH_INTERVAL_MS = 1000;
+      const _winMap = new Map(); // wcId -> { wc, hidden: boolean, convId: string }
+      let _timer = null;
+      let _tickInFlight = false;
+
+      function pruneAndCheckEligible() {
+        const prefs = getCachedPrefs();
+        const allowPush = Boolean(prefs && prefs.enabled !== false && prefs.bgPushEnabled !== false);
+        let hasTarget = false;
+        for (const [wcId, entry] of _winMap.entries()) {
+          if (!entry || !entry.wc || entry.wc.isDestroyed()) {
+            _winMap.delete(wcId);
+            continue;
+          }
+          // Phase 2 (bgTracker): cross-session pushes can also wake hidden windows without active convId
+          if (allowPush && entry.hidden && entry.convId) {
+            hasTarget = true;
+          }
+        }
+        return hasTarget;
+      }
+
+      async function runTick() {
+        if (_tickInFlight) return;
+        if (!pruneAndCheckEligible()) {
+          syncTimer();
+          return;
+        }
+        _tickInFlight = true;
+        try {
+          const targetsByConv = new Map();
+          for (const entry of _winMap.values()) {
+            if (!entry.wc || entry.wc.isDestroyed() || !entry.hidden || !entry.convId) continue;
+            let list = targetsByConv.get(entry.convId);
+            if (!list) {
+              list = [];
+              targetsByConv.set(entry.convId, list);
+            }
+            list.push(entry);
+          }
+          for (const [convId, entries] of targetsByConv.entries()) {
+            const conv = await lsBridgeManager.getContextInfo(convId);
+            const payload = {
+              ok: true,
+              ts: Date.now(),
+              reqConvId: convId,
+              conv,
+              quota: lsBridgeManager.getQuotaSnapshot(),
+              plan: lsBridgeManager.getPlanSnapshot()
+            };
+            for (const entry of entries) {
+              try {
+                if (entry.wc && !entry.wc.isDestroyed() && entry.hidden && entry.convId === convId) {
+                  entry.wc.send('geminitan-hud:state-push', payload);
+                }
+              } catch {}
+            }
+          }
+        } catch {} finally {
+          _tickInFlight = false;
+          if (!pruneAndCheckEligible()) syncTimer();
+        }
+      }
+
+      function syncTimer() {
+        if (pruneAndCheckEligible()) {
+          if (!_timer) {
+            _timer = setInterval(() => {
+              void runTick();
+            }, HIDDEN_PUSH_INTERVAL_MS);
+          }
+        } else if (_timer) {
+          clearInterval(_timer);
+          _timer = null;
+        }
+      }
+
+      function registerOrUpdate(wc, patch) {
+        if (!wc || wc.isDestroyed()) return;
+        const wcId = wc.id;
+        let entry = _winMap.get(wcId);
+        if (!entry) {
+          entry = { wc, hidden: false, convId: '' };
+          _winMap.set(wcId, entry);
+          wc.once('destroyed', () => {
+            _winMap.delete(wcId);
+            syncTimer();
+          });
+        }
+        if (patch && typeof patch.hidden === 'boolean') {
+          entry.hidden = patch.hidden;
+        }
+        if (patch && typeof patch.convId === 'string') {
+          const clean = patch.convId.trim();
+          entry.convId = UUID_RE.test(clean) ? clean.toLowerCase() : '';
+        }
+        syncTimer();
+      }
+
+      return { registerOrUpdate, syncTimer };
+    })();
+
+    ipcMain.on('geminitan-hud:sync-visibility', (event, payload) => {
+      const wc = event && event.sender;
+      if (!wc) return;
+      const p = payload && typeof payload === 'object' ? payload : {};
+      hiddenPushManager.registerOrUpdate(wc, {
+        hidden: Boolean(p.hidden),
+        ...(typeof p.convId === 'string' ? { convId: p.convId } : {})
+      });
+    });
+
     ipcMain.handle('geminitan-hud:get-boot', async () => {
       const prefs = loadPrefs();
-      const assets = loadBootAssets(prefs);
+      const assets = loadBootAssets();
       return {
         ok: true,
         pluginVersion: loadPluginVersion(),
         prefs,
         frames: assets.frames,
-        sounds: assets.sounds,
         quotaDialogues: assets.quotaDialogues || null,
-        thinkingDialogues: assets.thinkingDialogues || null,
-        customAudio: assets.customAudio
+        thinkingDialogues: assets.thinkingDialogues || null
       };
     });
 
     ipcMain.handle('geminitan-hud:save-prefs', async (_event, patch) => {
       const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
-      delete safePatch.customAudioPath;
-      return savePrefs(safePatch);
+      const next = savePrefs(safePatch);
+      hiddenPushManager.syncTimer();
+      return next;
     });
 
-    ipcMain.handle('geminitan-hud:pick-audio', async (event) => {
-      try {
-        const dialog = electron && electron.dialog;
-        const BrowserWindow = electron && electron.BrowserWindow;
-        if (!dialog) return { ok: false, error: 'Dialog unavailable' };
-        const win = (BrowserWindow && event && event.sender) ? BrowserWindow.fromWebContents(event.sender) : null;
-        const res = await dialog.showOpenDialog(win || undefined, {
-          title: '选择 Gemini-tan 戳一戳音效文件',
-          filters: [
-            { name: '音频文件', extensions: ['wav', 'mp3', 'ogg', 'm4a', 'aac', 'flac', 'webm'] }
-          ],
-          properties: ['openFile']
-        });
-        if (!res || res.canceled || !Array.isArray(res.filePaths) || res.filePaths.length === 0) {
-          return { ok: false, canceled: true };
-        }
-        const filePath = res.filePaths[0];
-        const ext = path.extname(filePath).toLowerCase();
-        const mime = AUDIO_MIME_MAP[ext];
-        if (!mime) return { ok: false, error: '不支持的音频格式' };
-        const b64 = readBase64Asset(filePath, 8 * 1024 * 1024);
-        if (!b64) return { ok: false, error: '音频文件为空或超过 8MB 限制' };
-        const prefs = savePrefs({ customAudioPath: filePath, soundSet: 'custom', soundEnabled: true });
-        return {
-          ok: true,
-          prefs,
-          customAudio: {
-            path: filePath,
-            name: path.basename(filePath),
-            mime,
-            b64
-          }
-        };
-      } catch (err) {
-        return { ok: false, error: err.message || '打开文件选择器失败' };
-      }
-    });
-
-    ipcMain.handle('geminitan-hud:get-state', async (_event, convId) => {
+    ipcMain.handle('geminitan-hud:get-state', async (event, convId) => {
       const normalizedConvId = (typeof convId === 'string' && UUID_RE.test(convId.trim())) ? convId.trim().toLowerCase() : '';
+      if (event && event.sender) {
+        hiddenPushManager.registerOrUpdate(event.sender, { convId: normalizedConvId });
+      }
       const conv = await lsBridgeManager.getContextInfo(normalizedConvId);
       return {
         ok: true,

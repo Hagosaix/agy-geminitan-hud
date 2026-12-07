@@ -189,17 +189,8 @@ function installHudAssets() {
     frameCounts[stateKey] = files.length;
   }
 
-  const soundsSrcDir = path.join(REPO_ROOT, 'assets', 'sounds');
-  const soundsDestDir = path.join(ASSETS_DEST_DIR, 'sounds');
-  fs.rmSync(soundsDestDir, { recursive: true, force: true });
-  if (fs.existsSync(soundsSrcDir)) {
-    fs.mkdirSync(soundsDestDir, { recursive: true });
-    for (const f of fs.readdirSync(soundsSrcDir)) {
-      if (/\.(wav|mp3|ogg)$/i.test(f)) {
-        fs.copyFileSync(path.join(soundsSrcDir, f), path.join(soundsDestDir, f));
-      }
-    }
-  }
+  // Clean up legacy external sound assets on upgrade (all audio is procedurally synthesized in preload_hud.js)
+  fs.rmSync(path.join(ASSETS_DEST_DIR, 'sounds'), { recursive: true, force: true });
 
   return { pluginDir: PLUGIN_DEST_DIR, frameCounts };
 }
@@ -365,9 +356,7 @@ function inspectInstalledAssets() {
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json')) &&
     allFrameDirsExist &&
-    frameCounts.idle > 0 &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_press.wav')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'boing_release.wav'));
+    frameCounts.idle > 0;
   return { pluginOk, assetsOk, frameCounts };
 }
 
