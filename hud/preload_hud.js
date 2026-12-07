@@ -855,8 +855,26 @@
 .agt-quota-primary .agt-bar-row {
   margin-bottom: 4px;
 }
+.agt-quota-label {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.agt-quota-val {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .agt-quota-muted {
   color: var(--muted-foreground, #94a3b8);
+}
+.agt-quota-reset-at {
+  margin-left: 6px;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--foreground, #e5e7eb) 84%, var(--muted-foreground, #8e929b));
+  font-variant-numeric: tabular-nums;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-quota-reset-at {
+  color: color-mix(in srgb, var(--foreground, #0f172a) 84%, var(--muted-foreground, #64748b));
 }
 .agt-quota-reset {
   margin-left: 6px;
@@ -1094,6 +1112,16 @@
       return `${Math.max(1, mins)}分钟后重置`;
     }
 
+    function fmtResetClockTime(isoOrMs) {
+      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs || '');
+      if (!ms || !Number.isFinite(ms) || ms <= Date.now()) return '';
+      const d = new Date(ms);
+      const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${d.getMonth() + 1}/${d.getDate()}[${weekDays[d.getDay()]}] ${hh}:${mm}`;
+    }
+
     function esc(s) {
       return String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -1146,6 +1174,19 @@
       if (mins > 180) return 't4';
       if (mins > 90) return 't3';
       return 't2';
+    }
+
+    const TURN_COST_TIERS_5H = [10, 20];
+    const TURN_COST_TIERS_WEEK = [3, 8];
+
+    function turnCostTier(kind, delta) {
+      if (delta === null || delta === undefined || delta === '' || typeof delta === 'boolean' || !Number.isFinite(Number(delta))) return 't-na';
+      if (hud.prefs.turnCostColor === false) return 't1';
+      const val = Number(delta);
+      const [tWarn, tDanger] = kind === 'weekly' ? TURN_COST_TIERS_WEEK : TURN_COST_TIERS_5H;
+      if (val < tWarn) return 't1';
+      if (val <= tDanger) return 't3';
+      return 't5';
     }
 
     function hasActiveConversation(conv) {
@@ -1326,6 +1367,7 @@
         customAudioPath: '',
         completionSound: false,
         turnCostBubble: true,
+        turnCostColor: true,
         thinkingBubble: true,
         thinkingBubbleAutoPop: true,
         contextPollMs: 400,
@@ -2863,15 +2905,16 @@
         }
         if (hud.bubbleStage === 3 && hud.turnSummary) {
           const ts = hud.turnSummary;
-          const fmtCostHtml = (delta) => {
-            if (delta === null || delta === undefined || delta === '' || typeof delta === 'boolean' || !Number.isFinite(Number(delta))) {
+          const fmtCostHtml = (delta, kind) => {
+            const tier = turnCostTier(kind, delta);
+            if (tier === 't-na') {
               return '<span class="agt-t-na">—</span>';
             }
             const num = Number(delta);
             if (num < 0.1) {
-              return '<span class="agt-t1"><span class="agt-th-rep-lt">&lt;</span>0.1%</span>';
+              return `<span class="agt-${tier}"><span class="agt-th-rep-lt">&lt;</span>0.1%</span>`;
             }
-            return `<span class="agt-t1">${esc(String(num))}%</span>`;
+            return `<span class="agt-${tier}">${esc(String(num))}%</span>`;
           };
 
           const rem5Str = ts.rem5h !== null && ts.rem5h !== undefined ? `${ts.rem5h}%` : '—';
@@ -2939,7 +2982,7 @@
             <div class="agt-th-row">
               <span class="agt-th-label is-cost">消耗</span>
               <span class="agt-th-rep-cost-val">
-                ${fmtCostHtml(ts.delta5h)}<span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span>${fmtCostHtml(ts.deltaWeek)}<span class="agt-th-unit">周</span>
+                ${fmtCostHtml(ts.delta5h, '5h')}<span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span>${fmtCostHtml(ts.deltaWeek, 'weekly')}<span class="agt-th-unit">周</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-rep-rem">
@@ -3445,14 +3488,16 @@
                   ${buckets.map((b) => {
                     const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
                     const qTier = quotaTier(rem);
+                    const rawReset = b.resetMs || b.resetAtIso || b.resetAtMs;
                     const diffMs = getResetDiffMs(b);
-                    const reset = fmtResetCountdown(b.resetMs || b.resetAtIso || b.resetAtMs, true);
+                    const reset = fmtResetCountdown(rawReset, true);
+                    const resetAt = getQuotaWindowKind(b) === 'weekly' ? fmtResetClockTime(rawReset) : '';
                     const rTier = quotaResetTier(b, diffMs);
                     return `
                       <div class="agt-bar-row">
                         <div class="agt-bar-meta">
-                          <span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>
-                          <span class="agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
+                          <span class="agt-quota-label"><span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>${resetAt ? `<span class="agt-quota-reset-at">(下次重置: ${esc(resetAt)})</span>` : ''}</span>
+                          <span class="agt-quota-val agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
                         </div>
                         <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
                       </div>`;
@@ -3696,6 +3741,7 @@
                       ? '仅读取本地缓存，零穿透风险但消耗显示可能不准确'
                       : '结算时对比并获取准确额度消耗（默认）')
               }</div>
+              <div class="agt-set-hint agt-mono" style="margin-top:6px;opacity:.6;">// 自定义报告预警(WIP)</div>
             </div>
           ` : `
             <div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度；若在思考中途开启，当前轮次的额度报告可能不准确</div>
