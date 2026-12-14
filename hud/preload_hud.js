@@ -745,10 +745,10 @@
   flex-shrink: 0;
 }
 .agt-card-tri-row {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 10.5px;
   color: var(--muted-foreground, #94a3b8);
   margin-top: 4px;
@@ -759,10 +759,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.agt-card-tri-row > :first-child { justify-self: start; }
-.agt-card-tri-row > :nth-child(2):last-child { grid-column: 3; justify-self: end; }
-.agt-card-tri-row > :nth-child(2):not(:last-child) { justify-self: center; }
-.agt-card-tri-row > :nth-child(3) { justify-self: end; }
 .agt-card-plan-val {
   font-size: 12px;
   font-style: italic;
@@ -1283,19 +1279,26 @@
       return null;
     }
 
-    function detectActiveConvId() {
+    function extractUrlConvId() {
       const locPath = (window.location && window.location.pathname) ? String(window.location.pathname) : '';
       const locHash = (window.location && window.location.hash) ? String(window.location.hash) : '';
       const urlMatch = (`${locPath} ${locHash}`).match(/\/c\/([0-9a-f-]{8,})/i);
-      const urlConvId = urlMatch ? urlMatch[1].toLowerCase() : '';
-      const docTitle = typeof document.title === 'string' ? document.title.trim() : '';
+      return urlMatch ? urlMatch[1].toLowerCase() : '';
+    }
 
+    function getActiveConversationView(urlConvId = extractUrlConvId()) {
       const visibleViews = queryVisibleAll('[data-testid="conversation-view"]');
-      let activeView = null;
-      if (visibleViews.length > 0) {
-        activeView = (urlConvId && visibleViews.find((v) => (v.getAttribute('data-cascade-id') || '').trim().toLowerCase() === urlConvId))
-          || visibleViews[visibleViews.length - 1];
-      }
+      if (visibleViews.length === 0) return null;
+      return (urlConvId && visibleViews.find((v) => (v.getAttribute('data-cascade-id') || '').trim().toLowerCase() === urlConvId))
+        || visibleViews[visibleViews.length - 1];
+    }
+
+    function detectActiveConvId() {
+      const locPath = (window.location && window.location.pathname) ? String(window.location.pathname) : '';
+      const urlConvId = extractUrlConvId();
+      const docTitle = typeof document.title === 'string' ? document.title.trim() : '';
+      const visibleViews = queryVisibleAll('[data-testid="conversation-view"]');
+      const activeView = visibleViews.length > 0 ? getActiveConversationView(urlConvId) : null;
 
       if (activeView) {
         const attr = (activeView.getAttribute('data-cascade-id') || '').trim();
@@ -1334,7 +1337,9 @@
     }
 
     function detectDomBusy() {
-      return Boolean(document.querySelector('[data-tooltip-id="input-send-button-cancel-tooltip"]'));
+      const activeView = getActiveConversationView();
+      const scope = (activeView && activeView.querySelector('[data-testid="agent-input-box"]')) ? activeView : document;
+      return Boolean(findVisibleEl('[data-tooltip-id="input-send-button-cancel-tooltip"]', scope));
     }
 
     function injectStyles() {
@@ -1349,6 +1354,7 @@
     const DEEP_CTX_THRESHOLD_PCT = 50;
     const DEEP_WORK_THRESHOLD_MS = 5 * 60 * 1000;
     const TURN_END_DEBOUNCE_MS = 400;
+    const ASK_CONFIRM_MS = 250;
 
     const hud = {
       pluginVersion: '0.9.3+1207',
@@ -1422,6 +1428,7 @@
       lastPokeAt: 0,
       turnPhase: 'idle', // 'idle' | 'active' | 'ending'
       wasWaiting: false,
+      waitSinceMs: 0,
       waitEdgeSeeded: false,
       lastAskSoundAt: 0,
       hiddenTurnMuted: false,
@@ -1437,8 +1444,7 @@
       curPose: 'idle',
       curFrameSrc: '',
       rotateTimer: null,
-      patSaveTimer: null,
-      lastConvSpeed: { id: '', tokPerSec: 0 }
+      patSaveTimer: null
     };
 
     // ---- Web Audio Engine (Zero-Dependency Procedural Float32Array Synthesizer + IME guard + Idle Suspend) ----
@@ -1973,7 +1979,6 @@
       if (hud.state) {
         hud.state = { ...hud.state, conv: null };
       }
-      hud.lastConvSpeed = { id: nextId, tokPerSec: 0 };
       clearTurnEndDebounce();
       hud.turnPhase = 'idle';
       hud.turnWorkAccumMs = 0;
@@ -1982,6 +1987,7 @@
       hud.hiddenTurnMuted = false;
       hud.waitEdgeSeeded = !nextId;
       hud.wasWaiting = detectDomWaitKind() !== '';
+      hud.waitSinceMs = hud.wasWaiting ? Date.now() : 0;
       hud.lastAskSoundAt = 0;
       resetStage4State(true);
       exitDoneState();
@@ -2080,8 +2086,6 @@
         : 0;
       const hitCls = hasHitVal ? `agt-fw-semi agt-${cacheHitTier(conv.cacheHitPct)}` : '';
       const totalStr = fmtBarTotalTok(conv ? conv.totalTokens : 0);
-      const speedVal = conv && Number(conv.tokPerSec) > 0 ? Number(conv.tokPerSec) : 0;
-      const speedStr = `${speedVal} tok/s`;
       const rounds = conv ? (Number(conv.rounds) || 0) : 0;
       const steps = conv ? (Number(conv.steps) || 0) : 0;
 
@@ -2092,8 +2096,7 @@
           ${compactions > 0 ? `<span class="agt-compact-pill">压缩 ${compactions}次</span>` : ''}
           <span class="agt-ctx-hit">命中 <span${hitCls ? ` class="${hitCls}"` : ''}>${hitInt}%</span></span>
         </span>
-        <span class="agt-seg">${totalStr}</span>
-        <span class="agt-seg">${speedStr}</span>
+        <span class="agt-seg">总吞吐 ${totalStr}</span>
         <span class="agt-seg">${rounds} 轮 ${steps} 步</span>
       `;
       if (bar.innerHTML !== nextHtml) bar.innerHTML = nextHtml;
@@ -2172,35 +2175,44 @@
     const VALID_WAIT_KINDS = new Set(['question', 'permission', 'command', 'browser', 'review']);
 
     function detectDomWaitKind() {
-      if (findVisibleEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]')) {
+      const activeView = getActiveConversationView();
+      const chatScope = activeView || document;
+      if (findVisibleEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]', chatScope)) {
         return 'question';
       }
       if (
+        findVisibleEl('[data-testid="inline-permission-card"], [data-testid="subagent-approve"]', chatScope) ||
         findVisibleEl(
-          '[data-testid="inline-permission-card"], [data-testid="subagent-approve"], ' +
           '[data-testid="webview-prompt-card"], [data-testid="declared-permissions-modal"], ' +
           '[data-testid="computer-permissions-card"], [data-testid="external-link-confirm-modal"], ' +
-          '[data-testid="toast-permission"]'
+          '[data-testid="toast-permission"]',
+          document
         )
       ) {
         return 'permission';
       }
-      if (findVisibleEl('[data-testid="interaction-takeover-card"]')) {
+      if (findVisibleEl('[data-testid="interaction-takeover-card"]', document)) {
         return 'review';
       }
-      const inlineCards = queryVisibleAll('[data-testid="inline-card"]');
+      const userSteps = queryVisibleAll('[data-testid="user-input-step"]', chatScope);
+      const lastUserStep = userSteps.length > 0 ? userSteps[userSteps.length - 1] : null;
+      const inlineCards = queryVisibleAll('[data-testid="inline-card"]', chatScope);
       for (const card of inlineCards) {
+        if (lastUserStep && (card.compareDocumentPosition(lastUserStep) & 4)) continue;
         if (findVisibleEl('[data-testid="inline-card-submit"], [data-testid="inline-card-next"]', card)) {
           return 'review';
         }
       }
-      const reviewContainers = queryVisibleAll('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]');
-      for (const box of reviewContainers) {
-        const btns = queryVisibleAll('button', box);
-        for (const btn of btns) {
-          const txt = String(btn.textContent || '').trim();
-          if (/^(Proceed|Approve|Allow|继续|批准|允许|确认)(\s*•.*)?$/i.test(txt)) {
-            return 'review';
+      if (!detectDomBusy()) {
+        const reviewContainers = queryVisibleAll('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]', chatScope);
+        for (const box of reviewContainers) {
+          if (lastUserStep && (box.compareDocumentPosition(lastUserStep) & 4)) continue;
+          const btns = queryVisibleAll('button', box);
+          for (const btn of btns) {
+            const txt = String(btn.textContent || '').trim();
+            if (/^(Proceed|Approve|Allow|继续|批准|允许|确认)(\s*•.*)?$/i.test(txt)) {
+              return 'review';
+            }
           }
         }
       }
@@ -2691,29 +2703,34 @@
       const thinking = !waiting && isThinkingNow();
       const active = thinking || waiting;
 
+      if (!waiting) {
+        hud.waitSinceMs = 0;
+      } else if (!hud.waitSinceMs) {
+        hud.waitSinceMs = now;
+      }
+
       if (thinking) {
         hud.waitEdgeSeeded = true;
         hud.wasWaiting = false;
-        hud.lastAskSoundAt = 0;
       } else if (!hud.waitEdgeSeeded) {
         hud.wasWaiting = waiting;
-      } else {
-        if (waiting && !hud.wasWaiting) {
-          let suppressStaleAsk = false;
-          if (hud.hiddenTurnMuted) {
-            const curConv = hud.state && hud.state.conv;
-            const lastActMs = Number(curConv && curConv.lastActMs) || 0;
-            if (lastActMs > 0 && now - lastActMs > 3000) {
-              suppressStaleAsk = true;
-            }
-            hud.hiddenTurnMuted = false;
+      } else if (!waiting) {
+        hud.wasWaiting = false;
+      } else if (!hud.wasWaiting && (document.hidden || now - hud.waitSinceMs >= ASK_CONFIRM_MS)) {
+        let suppressStaleAsk = false;
+        if (hud.hiddenTurnMuted) {
+          const curConv = hud.state && hud.state.conv;
+          const lastActMs = Number(curConv && curConv.lastActMs) || 0;
+          if (lastActMs > 0 && now - lastActMs > 3000) {
+            suppressStaleAsk = true;
           }
-          if (!suppressStaleAsk && now - hud.lastAskSoundAt >= 1000) {
-            hud.lastAskSoundAt = now;
-            playSound('ask');
-          }
+          hud.hiddenTurnMuted = false;
         }
-        hud.wasWaiting = waiting;
+        if (!suppressStaleAsk && now - hud.lastAskSoundAt >= 1200) {
+          hud.lastAskSoundAt = now;
+          playSound('ask');
+        }
+        hud.wasWaiting = true;
       }
 
       if (thinking) {
@@ -3918,7 +3935,6 @@
             </div>
             <div class="agt-card-tri-row agt-mono">
               <span>${conv.rounds || 0}轮 ${conv.steps || 0}步</span>
-              ${conv.tokPerSec > 0 ? `<span>${conv.tokPerSec} tok/s</span>` : ''}
               <span class="agt-fw-semi">${fmtCardTotalTok(conv.totalTokens)}</span>
             </div>
           </div>
@@ -4626,11 +4642,6 @@
         const ctxTok = Number(data.conv.contextTokens) || 0;
         data.conv.contextMaxTokens = effMax;
         data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
-        if (Number(data.conv.tokPerSec) > 0) {
-          hud.lastConvSpeed = { id: reqConvId, tokPerSec: Number(data.conv.tokPerSec) };
-        } else if (hud.lastConvSpeed && hud.lastConvSpeed.id === reqConvId && hud.lastConvSpeed.tokPerSec > 0) {
-          data.conv.tokPerSec = hud.lastConvSpeed.tokPerSec;
-        }
       }
       if (data.quota) hud.quotaFetchSettled = true;
       hud.state = {
@@ -4641,6 +4652,7 @@
       };
       if (!hud.waitEdgeSeeded) {
         hud.wasWaiting = isWaitingNow();
+        hud.waitSinceMs = hud.wasWaiting ? Date.now() : 0;
         hud.waitEdgeSeeded = true;
       }
       hydrateTurnBaselineIfNeeded();

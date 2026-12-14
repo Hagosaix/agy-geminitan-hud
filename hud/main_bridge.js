@@ -676,15 +676,6 @@
       });
     }
 
-    function parseDurationMs(val) {
-      if (typeof val === 'number' && Number.isFinite(val)) return val;
-      if (typeof val !== 'string') return 0;
-      const m = /^([\d.]+)s$/i.exec(val.trim());
-      if (!m) return 0;
-      const sec = parseFloat(m[1]);
-      return Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : 0;
-    }
-
     // --- Model Config & Quota Parsers ---
     function parseModelFamilyAndTier(label) {
       const clean = (typeof label === 'string' ? label : '').trim();
@@ -1016,35 +1007,6 @@
       return trimmed.includes('<USER_REQUEST>') && cleanUserPrompt(trimmed).startsWith('[AGY Cockpit Smart Handoff]');
     }
 
-    function classifyToolCallsWait(toolCalls) {
-      if (!Array.isArray(toolCalls) || toolCalls.length === 0) return { kind: '', delayMs: 0 };
-      let hasPerm = false;
-      let maxDelayMs = 0;
-      for (const tc of toolCalls) {
-        if (!tc || typeof tc !== 'object') continue;
-        const name = typeof tc.name === 'string' ? tc.name.trim() : '';
-        const args = tc.args && typeof tc.args === 'object' ? tc.args : {};
-        if (name === 'ask_question' || name === 'ask_user' || name === 'ask_followup_question') {
-          return { kind: 'question', delayMs: 0 };
-        }
-        if (name === 'ask_custom_permission' || name.includes('permission')) {
-          return { kind: 'permission', delayMs: 0 };
-        }
-        if (name === 'run_command') {
-          const rawWait = parseInt(String(args.WaitMsBeforeAsync ?? '').replace(/^["'\s]+|["'\s]+$/g, ''), 10);
-          const waitMs = Number.isFinite(rawWait) && rawWait > 0 ? Math.min(Math.max(rawWait, 500), 15000) : 5000;
-          hasPerm = true;
-          maxDelayMs = Math.max(maxDelayMs, waitMs + 3000);
-          continue;
-        }
-        if (['read_file', 'write_file', 'edit_file', 'view_file', 'list_dir', 'delete_file'].includes(name)) {
-          hasPerm = true;
-          maxDelayMs = Math.max(maxDelayMs, 5000);
-        }
-      }
-      return hasPerm ? { kind: 'permission', delayMs: maxDelayMs } : { kind: '', delayMs: 0 };
-    }
-
     const transcriptCache = new Map();
     const MAX_TRANSCRIPT_CACHE = 32;
 
@@ -1072,9 +1034,7 @@
         lastStepType: '',
         lastStepStatus: '',
         lastToolCalls: [],
-        lastStepMs: 0,
-        lastPlannerCreatedMs: 0,
-        lastOut: 0
+        lastStepMs: 0
       };
     }
 
@@ -1143,8 +1103,6 @@
           acc.outputTokens = Math.max(0, acc.outputTokens + deltaOut);
         }
         acc.lastPlannerStepTok = { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok };
-        if (createdMs > 0) acc.lastPlannerCreatedMs = createdMs;
-        if (effOutTok > 0) acc.lastOut = effOutTok;
         if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
         return;
       }
@@ -1204,7 +1162,6 @@
         contextTokens: 0,
         compactions: 0,
         cacheHitPct: null,
-        tokPerSec: 0,
         isThinking: false,
         waitState: '',
         lastStepType: '',
@@ -1278,27 +1235,12 @@
         const denom = out.inputTokens + out.cacheReadTokens;
         out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
         if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-        if (acc.lastOut > 0 && acc.lastPlannerCreatedMs > 0) {
-          const dt = Math.max(0.5, (st.mtimeMs - acc.lastPlannerCreatedMs) / 1000);
-          if (dt <= 120) {
-            const spd = Math.round((acc.lastOut / dt) * 10) / 10;
-            if (spd <= 1500) out.tokPerSec = spd;
-          }
-        }
         const lastHasTools = acc.lastToolCalls.length > 0;
         const nowMs = Date.now();
         const lastActMs = Math.max(st.mtimeMs || 0, acc.lastStepMs || 0, acc.lastActiveMs || 0);
         out.lastActMs = lastActMs;
         const isTerminalErrOrCancel = acc.lastStepStatus === 'CANCELED' || acc.lastStepStatus === 'ERROR';
-        if (!isTerminalErrOrCancel && acc.lastStepType === 'PLANNER_RESPONSE' && lastHasTools && lastActMs > 0) {
-          const waitInfo = classifyToolCallsWait(acc.lastToolCalls);
-          const elapsed = nowMs - lastActMs;
-          if (waitInfo.kind && elapsed >= waitInfo.delayMs && elapsed <= 12 * 60 * 60 * 1000) {
-            out.waitState = waitInfo.kind;
-          }
-        }
         out.isThinking =
-          !out.waitState &&
           !isTerminalErrOrCancel &&
           lastActMs > 0 &&
           nowMs - lastActMs <= 180000 &&
@@ -1311,17 +1253,24 @@
       return out;
     }
 
-    function classifyWaitingStep(ws) {
-      const stepObj = (ws && ws.step && typeof ws.step === 'object') ? ws.step : {};
+    function classifyWaitingStep(ws, isRunningOrBusy = false) {
+      if (!ws || typeof ws !== 'object') return '';
+      const stepObj = (ws.step && typeof ws.step === 'object') ? ws.step : {};
       if (stepObj.case === 'askQuestion' || stepObj.askQuestion) return 'question';
-      if (stepObj.case === 'runCommand' || stepObj.runCommand) return 'permission';
-      if (stepObj.case === 'openBrowserUrl' || stepObj.openBrowserUrl) return 'permission';
       const ri =
         stepObj.requestedInteraction ||
         (stepObj.value && stepObj.value.requestedInteraction) ||
-        (ws && ws.requestedInteraction);
-      const inter = (ri && ri.interaction) || ri;
-      if (inter && (inter.case === 'permission' || inter.permission)) return 'permission';
+        ws.requestedInteraction;
+      const hasRi = Boolean(ri && typeof ri === 'object' && Object.keys(ri).length > 0);
+      const inter = hasRi ? ((ri.interaction && typeof ri.interaction === 'object') ? ri.interaction : ri) : null;
+      if (inter) {
+        if (inter.case === 'askQuestion' || inter.askQuestion || inter.case === 'question' || inter.question) return 'question';
+        if (inter.case === 'permission' || inter.permission) return 'permission';
+        return 'review';
+      }
+      if (isRunningOrBusy) return '';
+      if (stepObj.case === 'runCommand' || stepObj.runCommand) return 'permission';
+      if (stepObj.case === 'openBrowserUrl' || stepObj.openBrowserUrl) return 'permission';
       return 'review';
     }
 
@@ -1332,13 +1281,15 @@
       }
       if (!Array.isArray(traj.waitingSteps) || traj.waitingSteps.length === 0) return '';
       const st = String(traj.status || '');
-      if (
+      const isRunningOrBusy =
         st === 'CASCADE_RUN_STATUS_RUNNING' ||
         st === 'CASCADE_RUN_STATUS_BUSY' ||
-        st === 'CASCADE_RUN_STATUS_IDLE' ||
-        Boolean(traj.hasActiveChildren)
-      ) {
-        return classifyWaitingStep(traj.waitingSteps[0]);
+        Boolean(traj.hasActiveChildren);
+      if (isRunningOrBusy || st === 'CASCADE_RUN_STATUS_IDLE') {
+        for (let i = 0; i < traj.waitingSteps.length; i++) {
+          const kind = classifyWaitingStep(traj.waitingSteps[i], isRunningOrBusy);
+          if (kind) return kind;
+        }
       }
       return '';
     }
@@ -1740,11 +1691,11 @@
             parsed.isThinking = false;
             parsed.waitState = '';
           } else if (
-            (traj.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-              traj.status === 'CASCADE_RUN_STATUS_BUSY' ||
-              Boolean(traj.hasActiveChildren)) &&
-            !parsed.waitState
+            traj.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+            traj.status === 'CASCADE_RUN_STATUS_BUSY' ||
+            Boolean(traj.hasActiveChildren)
           ) {
+            parsed.waitState = '';
             parsed.isThinking = true;
           } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
             const preTerm = resolveConvTerminalState(traj, parsed);
@@ -1780,9 +1731,6 @@
           let estimatedTokensUsed = 0;
           let foundEnum = '';
           let foundLabel = '';
-          let ttftMs = 0;
-          let tokPerSec = 0;
-          let fallbackSpd = 0;
           for (let i = list.length - 1; i >= 0; i--) {
             const item = list[i];
             if (!item) continue;
@@ -1813,21 +1761,9 @@
                   estimatedTokensUsed = Number(cwm.estimatedTokensUsed);
                 }
               }
-              const sm = parseDurationMs(cm.streamingDuration);
-              const ot = Number(cm.usage && (cm.usage.responseOutputTokens || cm.usage.outputTokens)) || 0;
-              if (sm > 0 && ot > 0) {
-                const spd = Math.round((ot / (sm / 1000)) * 10) / 10;
-                if (spd > 0 && spd <= 1500) {
-                  if (!tokPerSec && sm >= 450) tokPerSec = spd;
-                  else if (!fallbackSpd && sm >= 150) fallbackSpd = spd;
-                }
-              }
-              if (!ttftMs) ttftMs = parseDurationMs(cm.timeToFirstToken);
             }
-            if ((foundEnum || foundLabel) && maxContextTokens > 0 && tokPerSec > 0) break;
+            if ((foundEnum || foundLabel) && maxContextTokens > 0) break;
           }
-          if (!tokPerSec && fallbackSpd) tokPerSec = fallbackSpd;
-          if (tokPerSec > 1500) tokPerSec = 0;
 
           if (foundEnum && !lookupModelByAny(foundEnum)) {
             if (_cachedModelsCatalog.models.length === 0) {
@@ -1856,9 +1792,7 @@
             maxContextTokens: maxContextTokens || (prevData ? prevData.maxContextTokens : 0),
             estimatedTokensUsed: estimatedTokensUsed || (prevData ? prevData.estimatedTokensUsed : 0),
             modelLabel: modelLabel || (prevData ? prevData.modelLabel : ''),
-            modelEnum: modelEnum || (prevData ? prevData.modelEnum : ''),
-            ttftMs: ttftMs || (prevData ? prevData.ttftMs : 0),
-            tokPerSec: tokPerSec || (prevData ? prevData.tokPerSec : 0)
+            modelEnum: modelEnum || (prevData ? prevData.modelEnum : '')
           };
           if (gmRes !== null) {
             if (_genMetaCache.has(convId)) _genMetaCache.delete(convId);
@@ -1879,8 +1813,6 @@
           ? rawSrvMax
           : ((modelHint && /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i.test(modelHint)) ? 512000 : rawSrvMax);
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
-        const rawSpd = gm.tokPerSec || parsed.tokPerSec || 0;
-        const finalTokPerSec = rawSpd > 0 && rawSpd <= 1500 ? rawSpd : 0;
         const contextSource = rawSrvMax > 0 ? 'server' : ((parsed.steps === 0 && ctxTok === 0) ? 'none' : 'observed');
 
         return {
@@ -1893,8 +1825,6 @@
           modelLabel: gm.modelLabel || '',
           rounds: parsed.rounds,
           steps: parsed.steps,
-          tokPerSec: finalTokPerSec,
-          ttftMs: gm.ttftMs || 0,
           totalTokens: parsed.totalTokens,
           inputTokens: parsed.inputTokens,
           cacheReadTokens: parsed.cacheReadTokens,
