@@ -24,6 +24,7 @@
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
+    const PROJECTS_DIR = path.join(CONFIG_DIR, 'projects');
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const FRAME_KEYS = ['idle', 'think_light', 'think_deep', 'ask', 'poke', 'easter', 'done_light', 'done_deep'];
     const MAX_FRAMES_PER_STATE = 5;
@@ -291,6 +292,8 @@
     }
 
     const MAX_HTTP_RESPONSE_BYTES = 5 * 1024 * 1024;
+    const lsHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 4, keepAliveMsecs: 15000 });
+    const lsHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4, keepAliveMsecs: 15000, rejectUnauthorized: false });
 
     function httpJsonRequest({ port, path: reqPath, method = 'GET', headers = {}, body = null, useHttps = false, timeoutMs = 1500 }) {
       return new Promise((resolve) => {
@@ -303,6 +306,7 @@
           port: Number(port),
           path: reqPath,
           method,
+          agent: useHttps ? lsHttpsAgent : lsHttpAgent,
           headers: {
             Accept: 'application/json',
             ...(bodyBuf ? { 'Content-Length': bodyBuf.length } : {}),
@@ -321,7 +325,7 @@
             if (totalBytes > MAX_HTTP_RESPONSE_BYTES) {
               aborted = true;
               req.destroy();
-              resolve({ ok: false, status: 0, error: 'Response too large' });
+              resolve({ ok: false, status: 0, code: 'ETOOBIG', error: 'Response too large' });
               return;
             }
             chunks.push(c);
@@ -330,21 +334,26 @@
             if (aborted) return;
             const raw = Buffer.concat(chunks).toString('utf8').trim();
             if (res.statusCode < 200 || res.statusCode >= 300) {
-              resolve({ ok: false, status: res.statusCode, error: raw || `HTTP ${res.statusCode}` });
+              resolve({ ok: false, status: res.statusCode, code: '', error: raw || `HTTP ${res.statusCode}` });
               return;
             }
             try {
-              resolve({ ok: true, status: res.statusCode, data: raw ? JSON.parse(raw) : {} });
+              resolve({ ok: true, status: res.statusCode, code: '', data: raw ? JSON.parse(raw) : {} });
             } catch {
-              resolve({ ok: false, status: res.statusCode, error: 'Invalid JSON' });
+              resolve({ ok: false, status: res.statusCode, code: 'EBADJSON', error: 'Invalid JSON' });
             }
           });
         });
         req.on('timeout', () => {
           req.destroy();
-          resolve({ ok: false, status: 0, error: 'Timeout' });
+          resolve({ ok: false, status: 0, code: 'ETIMEDOUT', error: 'Timeout' });
         });
-        req.on('error', (err) => resolve({ ok: false, status: 0, error: err.message }));
+        req.on('error', (err) => resolve({
+          ok: false,
+          status: 0,
+          code: (err && err.code) ? String(err.code) : '',
+          error: (err && err.message) || 'Request error'
+        }));
         if (bodyBuf) {
           req.write(bodyBuf);
         }
@@ -353,11 +362,33 @@
     }
 
     // --- Direct standalone pipeline against Language Server + transcript.jsonl ---
+    const HUB_DEAD_COOLDOWN_MS = 8000;
+    const HUB_ALL_DEAD_BACKOFF_MS = 5000;
     let cachedHub = { info: null, checkedAt: 0 };
+    const deadHubMap = new Map();       // hubKey -> expireAtMs
+    const verifiedHubProto = new Map(); // hubKey -> 'http' | 'https'
+    let lastAllDeadHubProbeAtMs = 0;
+
+    function makeHubKey(info) {
+      if (!info || typeof info !== 'object') return '';
+      return `${info.pid || 0}:${info.httpPort || 0}:${info.httpsPort || 0}`;
+    }
+
+    function pruneDeadHubMap(now) {
+      for (const [k, exp] of deadHubMap.entries()) {
+        if (exp <= now) deadHubMap.delete(k);
+      }
+    }
+
     function discoverLiveHubDaemon() {
       const now = Date.now();
+      pruneDeadHubMap(now);
       if (cachedHub.info && now - cachedHub.checkedAt < 10000 && isPidAlive(cachedHub.info.pid)) {
-        return cachedHub.info;
+        const ck = makeHubKey(cachedHub.info);
+        if (!deadHubMap.has(ck)) {
+          return cachedHub.info;
+        }
+        cachedHub = { info: null, checkedAt: 0 };
       }
       try {
         if (!fs.existsSync(DAEMON_DIR)) return null;
@@ -374,12 +405,21 @@
           })
           .filter(Boolean)
           .sort((a, b) => b.mtimeMs - a.mtimeMs);
+        const aliveCandidates = [];
         for (const f of files) {
           const info = readJsonSafe(f.fp);
           if (info && info.csrfToken && (info.httpPort || info.httpsPort) && isPidAlive(info.pid)) {
-            cachedHub = { info, checkedAt: now };
-            return info;
+            const hk = makeHubKey(info);
+            if (!deadHubMap.has(hk)) {
+              cachedHub = { info, checkedAt: now };
+              return info;
+            }
+            aliveCandidates.push(info);
           }
+        }
+        if (aliveCandidates.length > 0 && now - lastAllDeadHubProbeAtMs >= HUB_ALL_DEAD_BACKOFF_MS) {
+          lastAllDeadHubProbeAtMs = now;
+          return aliveCandidates[0];
         }
       } catch {}
       return null;
@@ -612,17 +652,51 @@
         debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: 'no_hub' }); // [DEBUG]
         return null;
       }
+      const hubKey = makeHubKey(hub);
+      const lockedProto = verifiedHubProto.get(hubKey) || '';
       const headers = {
         'Content-Type': 'application/json',
         'Connect-Protocol-Version': '1',
         'x-codeium-csrf-token': hub.csrfToken
       };
       const reqPath = `/exa.language_server_pb.LanguageServerService/${method}`;
-      let triedPort = false;
-      let allTransportFailed = true;
+      const isFatalHubStatus = (st) => st === 0 || st === 401 || st === 403 || st === 404;
+      const isImmediateConnRefused = (res) =>
+        Boolean(res && res.status === 0 && (res.code === 'ECONNREFUSED' || /ECONNREFUSED/i.test(res.error || '')));
+      const blacklistHub = () => {
+        if (hubKey) {
+          deadHubMap.set(hubKey, Date.now() + HUB_DEAD_COOLDOWN_MS);
+          verifiedHubProto.delete(hubKey);
+        }
+        cachedHub = { info: null, checkedAt: 0 };
+      };
+
       let lastErr = ''; // [DEBUG]
+
+      if ((lockedProto === 'http' && hub.httpPort) || (lockedProto === 'https' && hub.httpsPort)) {
+        const useHttps = lockedProto === 'https';
+        const res = await httpJsonRequest({
+          port: useHttps ? hub.httpsPort : hub.httpPort,
+          path: reqPath,
+          method: 'POST',
+          headers,
+          body: bodyObj || {},
+          useHttps,
+          timeoutMs
+        });
+        if (res.ok) {
+          debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
+          return res.data;
+        }
+        lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
+        if (isFatalHubStatus(res.status)) {
+          blacklistHub();
+        }
+        debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
+        return null;
+      }
+
       if (hub.httpPort) {
-        triedPort = true;
         const res = await httpJsonRequest({
           port: hub.httpPort,
           path: reqPath,
@@ -633,14 +707,21 @@
           timeoutMs
         });
         if (res.ok) {
+          if (hubKey) verifiedHubProto.set(hubKey, 'http');
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
         lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
-        if (res.status !== 0) allTransportFailed = false;
+        if (!(isImmediateConnRefused(res) && hub.httpsPort)) {
+          if (isFatalHubStatus(res.status)) {
+            blacklistHub();
+          }
+          debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
+          return null;
+        }
       }
+
       if (hub.httpsPort) {
-        triedPort = true;
         const res = await httpJsonRequest({
           port: hub.httpsPort,
           path: reqPath,
@@ -651,15 +732,16 @@
           timeoutMs
         });
         if (res.ok) {
+          if (hubKey) verifiedHubProto.set(hubKey, 'https');
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
         lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
-        if (res.status !== 0) allTransportFailed = false;
+        if (isFatalHubStatus(res.status)) {
+          blacklistHub();
+        }
       }
-      if (triedPort && allTransportFailed) {
-        cachedHub = { info: null, checkedAt: 0 };
-      }
+
       debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
       return null;
     }
@@ -1018,7 +1100,11 @@
         ino: 0,
         birthtimeMs: 0,
         lastParsedStepIndex: -1,
-        lastPlannerStepTok: null,
+        maxPlannerStepIndex: -1,
+        plannerStepTokens: new Map(),
+        seenUserStepIndices: new Set(),
+        seenCheckpointIndices: new Set(),
+        roundBase: null,
         lastPlannerTokens: 0,
         baseContextTokens: 0,
         firstPromptEstTok: 0,
@@ -1044,7 +1130,7 @@
       if (stepIdx >= 0 && stepIdx + 1 > acc.steps) {
         acc.steps = stepIdx + 1;
       }
-      const isRepeatStep = stepIdx >= 0 && stepIdx === acc.lastParsedStepIndex;
+      const isLatestOrUnindexed = stepIdx < 0 || stepIdx >= acc.lastParsedStepIndex;
       const createdMs = typeof obj.created_at === 'string' && obj.created_at ? (Date.parse(obj.created_at) || 0) : 0;
       if (createdMs > 0) {
         if (createdMs > acc.lastStepMs) acc.lastStepMs = createdMs;
@@ -1058,23 +1144,38 @@
         if (!clean || isSmartHandoffRequestText(content) || isSmartHandoffRequestText(clean)) {
           return;
         }
-        acc.lastStepType = 'USER_INPUT';
-        acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-        acc.lastToolCalls = [];
-        if (!isRepeatStep) {
+        if (isLatestOrUnindexed) {
+          acc.lastStepType = 'USER_INPUT';
+          acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
+          acc.lastToolCalls = [];
+        }
+        const isRepeatUser = stepIdx >= 0
+          ? acc.seenUserStepIndices.has(stepIdx)
+          : false;
+        if (!isRepeatUser) {
+          if (stepIdx >= 0) acc.seenUserStepIndices.add(stepIdx);
+          const preDenom = acc.inputTokens + acc.cacheReadTokens;
+          acc.roundBase = {
+            round: acc.rounds + 1,
+            totalTokens: acc.inputTokens + acc.cacheReadTokens + acc.outputTokens,
+            contextTokens: acc.contextTokens,
+            cacheHitPct: preDenom > 0 ? Math.min(100, Math.round((acc.cacheReadTokens / preDenom) * 1000) / 10) : null
+          };
           acc.rounds += 1;
           if (!acc.firstPromptEstTok) {
             acc.firstPromptEstTok = Math.round(clean.length / 4);
           }
-          if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
         }
+        if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
         return;
       }
 
       if (type === 'PLANNER_RESPONSE') {
-        acc.lastStepType = 'PLANNER_RESPONSE';
-        acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-        acc.lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
+        if (isLatestOrUnindexed) {
+          acc.lastStepType = 'PLANNER_RESPONSE';
+          acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
+          acc.lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
+        }
 
         const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
         const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
@@ -1084,13 +1185,14 @@
           if (!acc.baseContextTokens) {
             acc.baseContextTokens = Math.max(4000, totalTok - acc.firstPromptEstTok);
           }
-          acc.lastPlannerTokens = totalTok;
-          acc.contextTokens = totalTok;
-          acc.postCompactPending = false;
+          if (stepIdx < 0 || stepIdx >= acc.maxPlannerStepIndex) {
+            acc.lastPlannerTokens = totalTok;
+            acc.contextTokens = totalTok;
+            acc.postCompactPending = false;
+            if (stepIdx >= 0) acc.maxPlannerStepIndex = stepIdx;
+          }
         }
-        const prevTok = (isRepeatStep && acc.lastPlannerStepTok)
-          ? acc.lastPlannerStepTok
-          : { inTok: 0, cacheTok: 0, outTok: 0 };
+        const prevTok = (stepIdx >= 0 && acc.plannerStepTokens.get(stepIdx)) || { inTok: 0, cacheTok: 0, outTok: 0 };
         const effInTok = inTok > 0 ? inTok : prevTok.inTok;
         const effCacheTok = cacheTok > 0 ? cacheTok : prevTok.cacheTok;
         const effOutTok = outTok > 0 ? outTok : prevTok.outTok;
@@ -1102,40 +1204,51 @@
           acc.cacheReadTokens = Math.max(0, acc.cacheReadTokens + deltaCache);
           acc.outputTokens = Math.max(0, acc.outputTokens + deltaOut);
         }
-        acc.lastPlannerStepTok = { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok };
-        if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
+        if (stepIdx >= 0) {
+          acc.plannerStepTokens.set(stepIdx, { inTok: effInTok, cacheTok: effCacheTok, outTok: effOutTok });
+          if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
+        }
         return;
       }
 
       if (type === 'CHECKPOINT') {
-        if (isRepeatStep) return;
-        if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
+        if (stepIdx >= 0) {
+          if (acc.seenCheckpointIndices.has(stepIdx)) return;
+          acc.seenCheckpointIndices.add(stepIdx);
+        }
+        if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
         acc.compactions += 1;
         const truncMatch = /<truncated\s+(\d+)\s+bytes>/i.exec(content);
         const extraBytes = truncMatch ? (parseInt(truncMatch[1], 10) || 0) : 0;
         const summaryTokens = Math.max(500, Math.round((content.length + extraBytes) / 4));
         const baseTok = acc.baseContextTokens > 0 ? acc.baseContextTokens : 21000;
         const estimatedPostCompact = baseTok + summaryTokens;
-        acc.contextTokens = acc.lastPlannerTokens > 0
-          ? Math.min(acc.lastPlannerTokens, estimatedPostCompact)
-          : estimatedPostCompact;
-        acc.postCompactPending = true;
+        if (stepIdx < 0 || stepIdx >= acc.maxPlannerStepIndex) {
+          acc.contextTokens = acc.lastPlannerTokens > 0
+            ? Math.min(acc.lastPlannerTokens, estimatedPostCompact)
+            : estimatedPostCompact;
+          acc.postCompactPending = true;
+        }
         return;
       }
 
       if (type === 'GENERIC' || type === 'SYSTEM_MESSAGE') {
-        acc.lastStepType = type;
-        acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-        acc.lastToolCalls = [];
-        if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
+        if (isLatestOrUnindexed) {
+          acc.lastStepType = type;
+          acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
+          acc.lastToolCalls = [];
+        }
+        if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
         return;
       }
 
       if (type === 'ERROR_MESSAGE') {
-        acc.lastStepType = 'ERROR_MESSAGE';
-        acc.lastStepStatus = 'ERROR';
-        acc.lastToolCalls = [];
-        if (stepIdx >= 0) acc.lastParsedStepIndex = stepIdx;
+        if (isLatestOrUnindexed) {
+          acc.lastStepType = 'ERROR_MESSAGE';
+          acc.lastStepStatus = 'ERROR';
+          acc.lastToolCalls = [];
+        }
+        if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
       }
     }
 
@@ -1147,6 +1260,16 @@
         try {
           applyTranscriptLine(acc, JSON.parse(s));
         } catch {}
+      }
+    }
+
+    function getTranscriptMtimeMs(convId) {
+      try {
+        const tp = path.join(BRAIN_DIR, convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(tp)) return 0;
+        return Number(fs.statSync(tp).mtimeMs) || 0;
+      } catch {
+        return 0;
       }
     }
 
@@ -1162,6 +1285,7 @@
         contextTokens: 0,
         compactions: 0,
         cacheHitPct: null,
+        roundBase: null,
         isThinking: false,
         waitState: '',
         lastStepType: '',
@@ -1231,6 +1355,7 @@
         out.contextTokens = acc.contextTokens;
         out.compactions = acc.compactions;
         out.postCompactPending = Boolean(acc.postCompactPending);
+        out.roundBase = acc.roundBase ? { ...acc.roundBase } : null;
         out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
         const denom = out.inputTokens + out.cacheReadTokens;
         out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
@@ -1348,6 +1473,272 @@
       return parts.length > 0 ? parts.join('|') : '__EMPTY_QUOTA__';
     }
 
+    // --- 3-Tier Project Name & Session Title Cache ---
+    let _cachedProjectsRegistry = new Map();
+    let _cachedProjectsScan = { dirMtimeMs: -1, checkedAt: 0 };
+    const _convMetaCache = new Map();
+    const MAX_CONV_META_CACHE = 256;
+
+    function extractLabelFromWorkspaceUri(uri) {
+      if (!uri || typeof uri !== 'string') return '';
+      let p = uri.trim();
+      if (!p) return '';
+      try {
+        if (/^file:\/\//i.test(p)) {
+          const u = new URL(p);
+          p = decodeURIComponent(u.pathname || '');
+          if (/^\/[a-zA-Z]:/.test(p)) p = p.slice(1);
+        } else {
+          p = decodeURIComponent(p);
+        }
+      } catch {}
+      p = p.replace(/[\\/]+$/, '');
+      if (!p) return '';
+      const base = path.basename(p);
+      return base || p;
+    }
+
+    function loadProjectsRegistry() {
+      const now = Date.now();
+      if (now - _cachedProjectsScan.checkedAt < 2000 && _cachedProjectsRegistry.size > 0) {
+        return _cachedProjectsRegistry;
+      }
+      _cachedProjectsScan.checkedAt = now;
+      try {
+        if (!fs.existsSync(PROJECTS_DIR)) return _cachedProjectsRegistry;
+        const dirStat = fs.statSync(PROJECTS_DIR);
+        if (dirStat.mtimeMs === _cachedProjectsScan.dirMtimeMs && _cachedProjectsRegistry.size > 0) {
+          return _cachedProjectsRegistry;
+        }
+        _cachedProjectsScan.dirMtimeMs = dirStat.mtimeMs;
+        const next = new Map();
+        const files = fs.readdirSync(PROJECTS_DIR);
+        for (const f of files) {
+          if (!f.toLowerCase().endsWith('.json')) continue;
+          const projId = f.slice(0, -5).toLowerCase();
+          if (!UUID_RE.test(projId)) continue;
+          const raw = readJsonSafe(path.join(PROJECTS_DIR, f));
+          if (!raw || typeof raw !== 'object') continue;
+          let fallbackLabel = '';
+          const resources = raw.projectResources && Array.isArray(raw.projectResources.resources)
+            ? raw.projectResources.resources
+            : [];
+          for (const r of resources) {
+            if (!r || typeof r !== 'object') continue;
+            fallbackLabel = extractLabelFromWorkspaceUri(r.folderUri || (r.gitFolder && r.gitFolder.folderUri) || '');
+            if (fallbackLabel) break;
+          }
+          const name = (typeof raw.name === 'string' && raw.name.trim()) || fallbackLabel || '';
+          if (name) next.set(projId, name);
+        }
+        _cachedProjectsRegistry = next;
+      } catch {}
+      return _cachedProjectsRegistry;
+    }
+
+    function collectTrajectoryWorkspaceUris(traj) {
+      const uris = [];
+      if (!traj || typeof traj !== 'object') return uris;
+      if (Array.isArray(traj.workspaces)) {
+        for (const w of traj.workspaces) {
+          if (w && typeof w.workspaceFolderAbsoluteUri === 'string' && w.workspaceFolderAbsoluteUri.trim()) {
+            uris.push(w.workspaceFolderAbsoluteUri);
+          }
+        }
+      }
+      const tm = traj.trajectoryMetadata;
+      if (tm && typeof tm !== 'string' && typeof tm === 'object') {
+        if (Array.isArray(tm.workspaceUris)) {
+          for (const u of tm.workspaceUris) {
+            if (typeof u === 'string' && u.trim()) uris.push(u);
+          }
+        }
+        if (Array.isArray(tm.workspaces)) {
+          for (const w of tm.workspaces) {
+            if (w && typeof w.workspaceFolderAbsoluteUri === 'string' && w.workspaceFolderAbsoluteUri.trim()) {
+              uris.push(w.workspaceFolderAbsoluteUri);
+            }
+          }
+        }
+      }
+      return uris;
+    }
+
+    function resolveConvMeta(convId, traj) {
+      const cached = _convMetaCache.get(convId);
+      if (cached && !cached.isFallbackProj && !cached.isFallbackTitle) {
+        return cached;
+      }
+      const rawTitle = traj
+        ? String((typeof traj.summary === 'string' && traj.summary.trim()) || (typeof traj.title === 'string' && traj.title.trim()) || '').trim()
+        : '';
+      const tm = traj && traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object' ? traj.trajectoryMetadata : null;
+      const rawProjId = String((traj && traj.projectId) || (tm && tm.projectId) || '').trim().toLowerCase();
+
+      let projectName = '';
+      let isFallbackProj = false;
+      if (rawProjId) {
+        const reg = loadProjectsRegistry();
+        projectName = reg.get(rawProjId) || '';
+      }
+      if (!projectName) {
+        const uris = collectTrajectoryWorkspaceUris(traj);
+        for (const u of uris) {
+          const lbl = extractLabelFromWorkspaceUri(u);
+          if (lbl) {
+            projectName = lbl;
+            break;
+          }
+        }
+      }
+      if (!projectName) {
+        if (cached && cached.projectName && cached.projectName !== '当前项目') {
+          projectName = cached.projectName;
+          isFallbackProj = cached.isFallbackProj;
+        } else {
+          projectName = rawTitle || '当前项目';
+          isFallbackProj = true;
+        }
+      }
+
+      let title = rawTitle;
+      let isFallbackTitle = !rawTitle;
+      if (!title) {
+        if (cached && cached.title && !cached.isFallbackTitle) {
+          title = cached.title;
+          isFallbackTitle = false;
+        } else {
+          title = `对话 ${String(convId || '').slice(0, 8)}`;
+          isFallbackTitle = true;
+        }
+      }
+
+      const next = { projectName, title, isFallbackProj, isFallbackTitle };
+      if (_convMetaCache.has(convId)) _convMetaCache.delete(convId);
+      else if (_convMetaCache.size >= MAX_CONV_META_CACHE) {
+        const oldest = _convMetaCache.keys().next().value;
+        if (oldest !== undefined) _convMetaCache.delete(oldest);
+      }
+      _convMetaCache.set(convId, next);
+      return next;
+    }
+
+    // --- Single-Window State Registry (shared by lsBridgeManager, bgTracker, hiddenPushManager) ---
+    const windowRegistry = (() => {
+      const _winMap = new Map(); // wcId -> { wc, hidden: boolean, convId: string, lastPushedBgEventSeq: number, lastPushedConvSig: string }
+
+      function prune() {
+        for (const [wcId, entry] of _winMap.entries()) {
+          if (!entry || !entry.wc || entry.wc.isDestroyed()) {
+            _winMap.delete(wcId);
+          }
+        }
+      }
+
+      function entries() {
+        prune();
+        return _winMap;
+      }
+
+      function getEntry(wc) {
+        if (!wc || wc.isDestroyed()) return null;
+        return _winMap.get(wc.id) || null;
+      }
+
+      function isWindowVisible(wc) {
+        if (!wc || wc.isDestroyed()) return false;
+        const entry = _winMap.get(wc.id);
+        return entry ? !entry.hidden : true;
+      }
+
+      function areAllWindowsHidden() {
+        prune();
+        if (_winMap.size === 0) return false;
+        for (const entry of _winMap.values()) {
+          if (!entry.hidden) return false;
+        }
+        return true;
+      }
+
+      function isConvVisibleForeground(cid) {
+        if (!cid) return false;
+        prune();
+        for (const entry of _winMap.values()) {
+          if (!entry.hidden && entry.convId === cid) return true;
+        }
+        return false;
+      }
+
+      function isConvActiveInAnyWindow(cid) {
+        if (!cid) return false;
+        prune();
+        for (const entry of _winMap.values()) {
+          if (entry.convId === cid) return true;
+        }
+        return false;
+      }
+
+      return {
+        entries,
+        getEntry,
+        isWindowVisible,
+        areAllWindowsHidden,
+        isConvVisibleForeground,
+        isConvActiveInAnyWindow
+      };
+    })();
+
+    const GEMINI_FIXED_CONTEXT_MAX = 512000;
+    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i;
+    const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
+
+    function round1(n) {
+      return Math.round(Number(n) * 10) / 10;
+    }
+
+    function classifyModelFamilyText(text) {
+      const s = String(text || '').trim();
+      if (!s) return '';
+      if (CLAUDE_FAMILY_RE.test(s)) return 'claude';
+      if (GEMINI_FAMILY_RE.test(s)) return 'gemini';
+      return 'unknown';
+    }
+
+    function doesQuotaGroupMatchFamily(g, familyKey) {
+      if (!g || !familyKey || familyKey === 'unknown') return false;
+      if (g.family === familyKey || g.key === familyKey) return true;
+      if (Array.isArray(g.families) && g.families.includes(familyKey)) return true;
+      return familyKey === 'claude' ? CLAUDE_FAMILY_RE.test(g.label || '') : GEMINI_FAMILY_RE.test(g.label || '');
+    }
+
+    function resolveEffectiveContextMax(modelHint, rawServerMax, contextSource) {
+      const s = String(modelHint || '').trim();
+      const srv = Number(rawServerMax) > 0 ? Number(rawServerMax) : 0;
+      if (s && CLAUDE_FAMILY_RE.test(s)) {
+        return srv > 0 ? srv : GEMINI_FIXED_CONTEXT_MAX;
+      }
+      if (s && GEMINI_FAMILY_RE.test(s)) {
+        return GEMINI_FIXED_CONTEXT_MAX;
+      }
+      if (srv > 0 && (s || contextSource === 'server')) {
+        return srv;
+      }
+      return GEMINI_FIXED_CONTEXT_MAX;
+    }
+
+    function extractBucketUsedPct(bucket) {
+      if (!bucket) return null;
+      if (typeof bucket.usedPct === 'number' && Number.isFinite(bucket.usedPct)) return bucket.usedPct;
+      if (typeof bucket.remainingPct === 'number' && Number.isFinite(bucket.remainingPct)) {
+        return round1(100 - bucket.remainingPct);
+      }
+      return null;
+    }
+
+    let _hasGlobalActiveSessionHook = () => false;
+    let _onQuotaUpdatedHook = null;
+    let _onIdleParsedSnapshotHook = null;
+
     const lsBridgeManager = (() => {
       const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
       const THINK_FORCE_LOCK_MS = 5000;       // 5s lock for thinking real-time force mode
@@ -1355,8 +1746,11 @@
       const FULL_FORCE_LOCK_MS = 15000;       // 15s anti-spam lock for 1s hold full refresh
       const FAIL_RETRY_BACKOFF_MS = 5000;     // 5s backoff when LS is unreachable/cold
       const UNKNOWN_MODEL_PROBE_MS = 60000;   // 60s cooldown when probing catalog for an unseen modelEnum
-      const TRAJ_SUMMARY_TTL_MS = 300;        // 300ms cache + single-flight for local GetAllCascadeTrajectories
+      const TRAJ_SUMMARY_ACTIVE_TTL_MS = 300; // 300ms TTL when any session is working/interrupt on visible window
+      const TRAJ_SUMMARY_IDLE_TTL_MS = 1000;  // 1000ms TTL when all sessions are IDLE or all windows are hidden
+      const LS_STATE_FREEZE_TTL_MS = 15000;   // 15s freeze window during transient LS dropouts
       const MAX_GEN_META_CACHE = 64;
+      const MAX_LAST_KNOWN_CONV_STATE = 64;
 
       // Static Infinite-TTL Layer (Plan + Model Catalog bundled)
       let _cachedPlan = null;
@@ -1378,9 +1772,10 @@
       let _quotaInFlight = null;
 
       // Local Trajectory & Metadata Layer
-      let _cachedLsSummaries = { summaries: null, fetchedAt: 0 };
+      let _cachedLsSummaries = { summaries: null, fetchedAt: 0, lastOk: false };
       let _summariesInFlight = null;
       const _genMetaCache = new Map();
+      const _lastKnownLsConvState = new Map(); // convId -> { isThinking, waitState, terminalState, steps, ts }
 
       function lookupModelLabel(modelEnum) {
         if (!modelEnum) return '';
@@ -1404,6 +1799,23 @@
         const slug = toModelSlug(clean);
         if (!slug) return null;
         return _cachedModelsCatalog.models.find((m) => m.slug === slug) || null;
+      }
+
+      function getDefaultModelEnum() {
+        return _cachedModelsCatalog.defaultModelEnum || '';
+      }
+
+      function hasRecentThinkingVisibleConv() {
+        const now = Date.now();
+        for (const entry of windowRegistry.entries().values()) {
+          if (!entry.hidden && entry.convId) {
+            const st = _lastKnownLsConvState.get(entry.convId);
+            if (st && now - st.ts <= LS_STATE_FREEZE_TTL_MS && (st.isThinking || st.waitState)) {
+              return true;
+            }
+          }
+        }
+        return false;
       }
 
       function getUserStatus(force = false, debugOrigin = '') { // [DEBUG] debugOrigin
@@ -1540,6 +1952,9 @@
                 _lastQuotaFailAtMs = 0;
                 if (flight.markThinkForce) _lastThinkForceAtMs = doneAt;
                 if (flight.markTurnForce) _lastTurnForceAtMs = doneAt;
+                if (typeof _onQuotaUpdatedHook === 'function') {
+                  try { _onQuotaUpdatedHook(_cachedQuota); } catch {}
+                }
               } else {
                 _lastQuotaFailAtMs = Date.now();
               }
@@ -1647,10 +2062,25 @@
         return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: false };
       }
 
-      function _fetchLsTrajectorySummaries() {
+      function computeTrajSummaryTtlMs(forceActiveTtl = false) {
+        if (forceActiveTtl) return TRAJ_SUMMARY_ACTIVE_TTL_MS;
+        if (windowRegistry.areAllWindowsHidden()) return TRAJ_SUMMARY_IDLE_TTL_MS;
+        if (_hasGlobalActiveSessionHook() || hasRecentThinkingVisibleConv()) {
+          return TRAJ_SUMMARY_ACTIVE_TTL_MS;
+        }
+        return TRAJ_SUMMARY_IDLE_TTL_MS;
+      }
+
+      function _fetchLsTrajectorySummaries(opts = null) {
         const now = Date.now();
-        if (_cachedLsSummaries.summaries && now - _cachedLsSummaries.fetchedAt < TRAJ_SUMMARY_TTL_MS) {
-          return Promise.resolve(_cachedLsSummaries.summaries);
+        const forceActiveTtl = Boolean(opts && opts.forceActiveTtl);
+        const ttlMs = computeTrajSummaryTtlMs(forceActiveTtl);
+        if (_cachedLsSummaries.lastOk && _cachedLsSummaries.summaries && now - _cachedLsSummaries.fetchedAt < ttlMs) {
+          return Promise.resolve({
+            ok: true,
+            summaries: _cachedLsSummaries.summaries,
+            fetchedAt: _cachedLsSummaries.fetchedAt
+          });
         }
         if (_summariesInFlight) {
           return _summariesInFlight;
@@ -1659,159 +2089,236 @@
           try {
             const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: true }, 2500);
             if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
-              _cachedLsSummaries = { summaries: trajRes.trajectorySummaries, fetchedAt: Date.now() };
-              return _cachedLsSummaries.summaries;
+              const fetchedAt = Date.now();
+              _cachedLsSummaries = {
+                summaries: trajRes.trajectorySummaries,
+                fetchedAt,
+                lastOk: true
+              };
+              return {
+                ok: true,
+                summaries: _cachedLsSummaries.summaries,
+                fetchedAt
+              };
             }
           } catch {} finally {
             _summariesInFlight = null;
           }
-          return _cachedLsSummaries.summaries || {};
+          _cachedLsSummaries.lastOk = false;
+          return {
+            ok: false,
+            summaries: _cachedLsSummaries.summaries || {},
+            fetchedAt: _cachedLsSummaries.fetchedAt
+          };
         })();
         return _summariesInFlight;
       }
 
-      async function getContextInfo(reqConvId) {
+      function rememberKnownLsConvState(convId, entry) {
+        if (_lastKnownLsConvState.has(convId)) _lastKnownLsConvState.delete(convId);
+        else if (_lastKnownLsConvState.size >= MAX_LAST_KNOWN_CONV_STATE) {
+          const oldest = _lastKnownLsConvState.keys().next().value;
+          if (oldest !== undefined) _lastKnownLsConvState.delete(oldest);
+        }
+        _lastKnownLsConvState.set(convId, entry);
+      }
+
+      function applyTrajLiveStateToParsed(traj, parsed, now) {
+        if (!traj || typeof traj !== 'object') return;
+        if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
+        const lsWaitKind = extractTrajectoryWaitKind(traj);
+        if (lsWaitKind) {
+          parsed.waitState = lsWaitKind;
+          parsed.isThinking = false;
+        } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING' || traj.killed) {
+          parsed.isThinking = false;
+          parsed.waitState = '';
+        } else if (
+          traj.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+          traj.status === 'CASCADE_RUN_STATUS_BUSY' ||
+          Boolean(traj.hasActiveChildren)
+        ) {
+          parsed.waitState = '';
+          parsed.isThinking = true;
+        } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
+          const preTerm = resolveConvTerminalState(traj, parsed);
+          const idleGraceMs = preTerm !== 'ok' ? 0 : 600;
+          if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
+            parsed.isThinking = false;
+            parsed.waitState = '';
+          }
+        }
+      }
+
+      async function ensureConvGenMetadata(convId, curSteps, isThinking, forSettlement = false) {
+        const now = Date.now();
+        const gmCached = _genMetaCache.get(convId);
+        if (gmCached && gmCached.data) {
+          if (forSettlement) {
+            if (gmCached.steps === curSteps && (gmCached.data.modelLabel || gmCached.data.modelEnum)) {
+              return gmCached.data;
+            }
+          } else if (
+            now - gmCached.ts < 3000 &&
+            gmCached.steps === curSteps &&
+            gmCached.isThinking === isThinking
+          ) {
+            return gmCached.data;
+          }
+        }
+
+        const gmRes = await callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
+          cascadeId: convId,
+          generatorMetadataOffset: 0,
+          includeMessages: false
+        }, 3000);
+        const list = gmRes && Array.isArray(gmRes.generatorMetadata)
+          ? gmRes.generatorMetadata
+          : (gmRes && gmRes.data && Array.isArray(gmRes.data.generatorMetadata) ? gmRes.data.generatorMetadata : []);
+        let maxContextTokens = 0;
+        let estimatedTokensUsed = 0;
+        let foundEnum = '';
+        let foundLabel = '';
+        for (let i = list.length - 1; i >= 0; i--) {
+          const item = list[i];
+          if (!item) continue;
+          const cm = item.chatModel;
+          const mEnum =
+            (item.plannerConfig &&
+              item.plannerConfig.requestedModel &&
+              (item.plannerConfig.requestedModel.model || item.plannerConfig.requestedModel.alias)) ||
+            (item.plannerConfig && item.plannerConfig.planModel) ||
+            (cm && cm.model) ||
+            '';
+          const mLabel =
+            (cm && cm.modelDisplayName) ||
+            (item.plannerConfig && item.plannerConfig.modelName) ||
+            (cm && cm.responseModel) ||
+            '';
+          if (!foundEnum && !foundLabel && ((mEnum && mEnum !== 'MODEL_UNSPECIFIED') || mLabel)) {
+            foundEnum = mEnum && mEnum !== 'MODEL_UNSPECIFIED' ? String(mEnum) : '';
+            foundLabel = mLabel ? String(mLabel) : '';
+          }
+          if (cm) {
+            const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
+            if (cwm) {
+              if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) {
+                maxContextTokens = Number(cwm.maxContextTokens);
+              }
+              if (!estimatedTokensUsed && Number(cwm.estimatedTokensUsed) > 0) {
+                estimatedTokensUsed = Number(cwm.estimatedTokensUsed);
+              }
+            }
+          }
+          if ((foundEnum || foundLabel) && maxContextTokens > 0) break;
+        }
+
+        if (foundEnum && !lookupModelByAny(foundEnum)) {
+          if (_cachedModelsCatalog.models.length === 0) {
+            await getModelCatalog(false, 'catalog-init'); // [DEBUG]
+          } else if (Date.now() - _lastUnknownModelProbeAtMs >= UNKNOWN_MODEL_PROBE_MS) {
+            _lastUnknownModelProbeAtMs = Date.now();
+            await getModelCatalog(true, 'model-probe'); // [DEBUG]
+          }
+        }
+
+        let modelEnum = foundEnum;
+        let modelLabel = foundLabel || lookupModelLabel(foundEnum) || foundEnum;
+        if (foundEnum || foundLabel) {
+          const catalogHit =
+            (foundEnum && lookupModelByAny(foundEnum)) ||
+            (foundLabel && lookupModelByAny(foundLabel)) ||
+            null;
+          if (catalogHit) {
+            modelEnum = catalogHit.modelEnum;
+            modelLabel = catalogHit.label;
+          }
+        }
+
+        const prevData = gmCached && gmCached.data ? gmCached.data : null;
+        const gm = {
+          maxContextTokens: maxContextTokens || (prevData ? prevData.maxContextTokens : 0),
+          estimatedTokensUsed: estimatedTokensUsed || (prevData ? prevData.estimatedTokensUsed : 0),
+          modelLabel: modelLabel || (prevData ? prevData.modelLabel : ''),
+          modelEnum: modelEnum || (prevData ? prevData.modelEnum : '')
+        };
+        if (gmRes !== null) {
+          if (_genMetaCache.has(convId)) _genMetaCache.delete(convId);
+          else if (_genMetaCache.size >= MAX_GEN_META_CACHE) {
+            const oldestKey = _genMetaCache.keys().next().value;
+            if (oldestKey !== undefined) _genMetaCache.delete(oldestKey);
+          }
+          _genMetaCache.set(convId, { ts: Date.now(), steps: curSteps, isThinking: Boolean(isThinking), data: gm });
+        }
+        return gm;
+      }
+
+      async function getContextInfo(reqConvId, preFetchedSummariesRes = null) {
         if (!_cachedPlan && (_lastPlanFailAtMs === 0 || Date.now() - _lastPlanFailAtMs >= FAIL_RETRY_BACKOFF_MS)) {
           void ensureStaticBundle(false, 'lazy-boot'); // [DEBUG]
         }
         const convId = (reqConvId && UUID_RE.test(String(reqConvId).trim())) ? String(reqConvId).trim().toLowerCase() : '';
         if (!convId) return null;
 
-        const summaries = await _fetchLsTrajectorySummaries();
+        const summariesRes = preFetchedSummariesRes || (await _fetchLsTrajectorySummaries());
         const now = Date.now();
         const parsed = parseTranscript(convId);
-        const traj = summaries ? (summaries[convId] || null) : null;
-        if (traj) {
-          if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
-          const lsWaitKind = extractTrajectoryWaitKind(traj);
-          if (lsWaitKind) {
-            parsed.waitState = lsWaitKind;
-            parsed.isThinking = false;
-          } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING' || traj.killed) {
-            parsed.isThinking = false;
-            parsed.waitState = '';
+        let terminalState = 'ok';
+
+        if (summariesRes && summariesRes.ok) {
+          const summaries = summariesRes.summaries || {};
+          const traj = summaries[convId] || null;
+          if (traj) {
+            applyTrajLiveStateToParsed(traj, parsed, now);
+            terminalState = resolveConvTerminalState(traj, parsed);
+            rememberKnownLsConvState(convId, {
+              isThinking: parsed.isThinking,
+              waitState: parsed.waitState || '',
+              terminalState,
+              steps: parsed.steps,
+              ts: now
+            });
+            if (!parsed.isThinking && !parsed.waitState && typeof _onIdleParsedSnapshotHook === 'function') {
+              try { _onIdleParsedSnapshotHook(convId, parsed); } catch {}
+            }
+          } else {
+            terminalState = resolveConvTerminalState(null, parsed);
+          }
+        } else {
+          // Transient LS failure: freeze to last known online LS state (15s TTL) instead of blind 180s transcript guess
+          const frozen = _lastKnownLsConvState.get(convId);
+          if (frozen && now - frozen.ts <= LS_STATE_FREEZE_TTL_MS) {
+            parsed.isThinking = frozen.isThinking;
+            parsed.waitState = frozen.waitState;
+            if (frozen.steps > parsed.steps) parsed.steps = frozen.steps;
+            terminalState = frozen.terminalState;
           } else if (
-            traj.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-            traj.status === 'CASCADE_RUN_STATUS_BUSY' ||
-            Boolean(traj.hasActiveChildren)
+            summariesRes &&
+            summariesRes.summaries &&
+            summariesRes.summaries[convId] &&
+            summariesRes.fetchedAt > 0 &&
+            now - summariesRes.fetchedAt <= LS_STATE_FREEZE_TTL_MS
           ) {
+            const cachedTraj = summariesRes.summaries[convId];
+            applyTrajLiveStateToParsed(cachedTraj, parsed, now);
+            terminalState = resolveConvTerminalState(cachedTraj, parsed);
+          } else {
+            parsed.isThinking = false;
             parsed.waitState = '';
-            parsed.isThinking = true;
-          } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
-            const preTerm = resolveConvTerminalState(traj, parsed);
-            const idleGraceMs = preTerm !== 'ok' ? 0 : 600;
-            if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
-              parsed.isThinking = false;
-              parsed.waitState = '';
-            }
+            terminalState = resolveConvTerminalState(null, parsed);
           }
         }
-        const terminalState = resolveConvTerminalState(traj, parsed);
 
-        const gmCached = _genMetaCache.get(convId);
-        let gm = (
-          gmCached &&
-          (now - gmCached.ts < 3000) &&
-          gmCached.steps === parsed.steps &&
-          gmCached.isThinking === parsed.isThinking
-        )
-          ? gmCached.data
-          : null;
-
-        if (!gm) {
-          const gmRes = await callLsRpc('GetCascadeTrajectoryGeneratorMetadata', {
-            cascadeId: convId,
-            generatorMetadataOffset: 0,
-            includeMessages: false
-          }, 3000);
-          const list = gmRes && Array.isArray(gmRes.generatorMetadata)
-            ? gmRes.generatorMetadata
-            : (gmRes && gmRes.data && Array.isArray(gmRes.data.generatorMetadata) ? gmRes.data.generatorMetadata : []);
-          let maxContextTokens = 0;
-          let estimatedTokensUsed = 0;
-          let foundEnum = '';
-          let foundLabel = '';
-          for (let i = list.length - 1; i >= 0; i--) {
-            const item = list[i];
-            if (!item) continue;
-            const cm = item.chatModel;
-            const mEnum =
-              (item.plannerConfig &&
-                item.plannerConfig.requestedModel &&
-                (item.plannerConfig.requestedModel.model || item.plannerConfig.requestedModel.alias)) ||
-              (item.plannerConfig && item.plannerConfig.planModel) ||
-              (cm && cm.model) ||
-              '';
-            const mLabel =
-              (cm && cm.modelDisplayName) ||
-              (item.plannerConfig && item.plannerConfig.modelName) ||
-              (cm && cm.responseModel) ||
-              '';
-            if (!foundEnum && !foundLabel && ((mEnum && mEnum !== 'MODEL_UNSPECIFIED') || mLabel)) {
-              foundEnum = mEnum && mEnum !== 'MODEL_UNSPECIFIED' ? String(mEnum) : '';
-              foundLabel = mLabel ? String(mLabel) : '';
-            }
-            if (cm) {
-              const cwm = cm.chatStartMetadata && cm.chatStartMetadata.contextWindowMetadata;
-              if (cwm) {
-                if (!maxContextTokens && Number(cwm.maxContextTokens) > 0) {
-                  maxContextTokens = Number(cwm.maxContextTokens);
-                }
-                if (!estimatedTokensUsed && Number(cwm.estimatedTokensUsed) > 0) {
-                  estimatedTokensUsed = Number(cwm.estimatedTokensUsed);
-                }
-              }
-            }
-            if ((foundEnum || foundLabel) && maxContextTokens > 0) break;
-          }
-
-          if (foundEnum && !lookupModelByAny(foundEnum)) {
-            if (_cachedModelsCatalog.models.length === 0) {
-              await getModelCatalog(false, 'catalog-init'); // [DEBUG]
-            } else if (Date.now() - _lastUnknownModelProbeAtMs >= UNKNOWN_MODEL_PROBE_MS) {
-              _lastUnknownModelProbeAtMs = Date.now();
-              await getModelCatalog(true, 'model-probe'); // [DEBUG]
-            }
-          }
-
-          let modelEnum = foundEnum;
-          let modelLabel = foundLabel || lookupModelLabel(foundEnum) || foundEnum;
-          if (foundEnum || foundLabel) {
-            const catalogHit =
-              (foundEnum && lookupModelByAny(foundEnum)) ||
-              (foundLabel && lookupModelByAny(foundLabel)) ||
-              null;
-            if (catalogHit) {
-              modelEnum = catalogHit.modelEnum;
-              modelLabel = catalogHit.label;
-            }
-          }
-
-          const prevData = gmCached && gmCached.data ? gmCached.data : null;
-          gm = {
-            maxContextTokens: maxContextTokens || (prevData ? prevData.maxContextTokens : 0),
-            estimatedTokensUsed: estimatedTokensUsed || (prevData ? prevData.estimatedTokensUsed : 0),
-            modelLabel: modelLabel || (prevData ? prevData.modelLabel : ''),
-            modelEnum: modelEnum || (prevData ? prevData.modelEnum : '')
-          };
-          if (gmRes !== null) {
-            if (_genMetaCache.has(convId)) _genMetaCache.delete(convId);
-            else if (_genMetaCache.size >= MAX_GEN_META_CACHE) {
-              const oldestKey = _genMetaCache.keys().next().value;
-              if (oldestKey !== undefined) _genMetaCache.delete(oldestKey);
-            }
-            _genMetaCache.set(convId, { ts: Date.now(), steps: parsed.steps, isThinking: parsed.isThinking, data: gm });
-          }
-        }
+        const gm = await ensureConvGenMetadata(convId, parsed.steps, parsed.isThinking, false);
 
         const ctxTok = parsed.postCompactPending
           ? parsed.contextTokens
           : Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
         const modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
         const rawSrvMax = gm.maxContextTokens || 0;
-        const ctxMax = (modelHint && /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i.test(modelHint))
+        const ctxMax = (modelHint && CLAUDE_FAMILY_RE.test(modelHint))
           ? rawSrvMax
-          : ((modelHint && /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i.test(modelHint)) ? 512000 : rawSrvMax);
+          : ((modelHint && GEMINI_FAMILY_RE.test(modelHint)) ? GEMINI_FIXED_CONTEXT_MAX : rawSrvMax);
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
         const contextSource = rawSrvMax > 0 ? 'server' : ((parsed.steps === 0 && ctxTok === 0) ? 'none' : 'observed');
 
@@ -1841,6 +2348,8 @@
       return {
         getUserStatus,
         getModelCatalog,
+        getDefaultModelEnum,
+        lookupModelByAny,
         ensureStaticBundle,
         getQuotaSnapshot,
         getPlanSnapshot,
@@ -1848,9 +2357,712 @@
         getQuotaForceTurnEnd,
         getQuotaForceAtThinking,
         forceRefreshAll,
+        fetchTrajectorySummaries: _fetchLsTrajectorySummaries,
+        ensureConvGenMetadata,
         getContextInfo
       };
     })();
+
+    // --- Cross-Session Global Tracker (bgTracker) & Unified Turn Settlement Ledger ---
+    const bgTracker = (() => {
+      const MAX_RECENT_REPORTS = 40;
+      const MAX_BG_EVENTS = 16;
+      const BG_INTERRUPT_COOLDOWN_MS = 1500;
+      const DELAYED_HIST_MTIME_LIMIT_MS = 5000;
+      const FG_SETTLE_HEADSTART_MS = 650;
+
+      let _isBootSeeded = false;
+      const _knownStepMap = new Map();           // convId -> number
+      const _bgMap = new Map();                  // convId -> { convId, state, projectName, stepIndex, updatedAtMs }
+      const _idleSnapMap = new Map();            // convId -> { rounds, steps, totalTokens, contextTokens, cacheHitPct }
+      const _activeTurns = new Map();            // convId -> TurnEntry
+      const _settleInFlightMap = new Map();      // convId -> Promise<ReportItem | null>
+      const _lastSettledMap = new Map();         // convId -> { key: string, report: ReportItem }
+      const _idleGraceSinceMap = new Map();      // convId -> firstIdleObservedMs
+      const _lastInterruptEventAtMap = new Map();// convId -> lastEmittedMs
+      const _quotaWatermark = new Map();         // groupKey -> { used5h, reset5h, usedWeek, resetWeek }
+      const _settledSeqByGroup = Object.create(null);
+
+      const _recentReports = [];
+      let _reportsRev = 0;
+      const _bgEvents = [];
+      let _bgEventSeq = 0;
+
+      function classifyTrajState(traj) {
+        if (!traj || typeof traj !== 'object') {
+          return { state: 'idle', waitKind: '', isCanceled: false };
+        }
+        const st = String(traj.status || '');
+        const reason = String(traj.latestExecutorTerminationReason || '');
+        const isCanceled =
+          Boolean(traj.killed) ||
+          st === 'CASCADE_RUN_STATUS_CANCELING' ||
+          reason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ||
+          /CANCEL/i.test(reason);
+        const waitKind = !isCanceled ? extractTrajectoryWaitKind(traj) : '';
+        if (waitKind) {
+          return { state: 'interrupt', waitKind, isCanceled: false };
+        }
+        const isRunning =
+          !isCanceled &&
+          !waitKind &&
+          (st === 'CASCADE_RUN_STATUS_RUNNING' ||
+            st === 'CASCADE_RUN_STATUS_BUSY' ||
+            Boolean(traj.hasActiveChildren));
+        if (isRunning) {
+          return { state: 'working', waitKind: '', isCanceled: false };
+        }
+        return { state: 'idle', waitKind: '', isCanceled };
+      }
+
+      function pushBgEvent(type, convId, ts = Date.now()) {
+        const ev = {
+          seq: ++_bgEventSeq,
+          type,
+          convId,
+          ts
+        };
+        _bgEvents.push(ev);
+        if (_bgEvents.length > MAX_BG_EVENTS) {
+          _bgEvents.splice(0, _bgEvents.length - MAX_BG_EVENTS);
+        }
+        return ev;
+      }
+
+      function onQuotaUpdated(quotaSummary) {
+        if (!quotaSummary || !Array.isArray(quotaSummary.groups)) return;
+        const isClusterIdle = _activeTurns.size === 0 && _settleInFlightMap.size === 0;
+        for (const g of quotaSummary.groups) {
+          if (!g || !g.key) continue;
+          const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+          const b5 = buckets.find((b) => b.windowKind === '5h') || buckets[0] || null;
+          const bW = buckets.find((b) => b.windowKind === 'weekly') || null;
+          const nextWm = {
+            used5h: extractBucketUsedPct(b5),
+            reset5h: (b5 && Number(b5.resetMs)) || 0,
+            usedWeek: extractBucketUsedPct(bW),
+            resetWeek: (bW && Number(bW.resetMs)) || 0
+          };
+          if (!_quotaWatermark.has(g.key) || isClusterIdle) {
+            _quotaWatermark.set(g.key, nextWm);
+          }
+        }
+      }
+
+      function recordIdleSnapshotIfClean(convId, parsed) {
+        if (!convId || !parsed || _activeTurns.has(convId) || _settleInFlightMap.has(convId)) return;
+        const knownSteps = _knownStepMap.has(convId) ? _knownStepMap.get(convId) : parsed.steps;
+        if (parsed.steps > knownSteps) return;
+        _idleSnapMap.set(convId, {
+          rounds: parsed.rounds || 0,
+          steps: parsed.steps || 0,
+          totalTokens: parsed.totalTokens || 0,
+          contextTokens: parsed.contextTokens || 0,
+          cacheHitPct: parsed.cacheHitPct
+        });
+      }
+
+      function resolveTurnBaseline(convId, curSteps, preParsed = null) {
+        const snap = _idleSnapMap.get(convId);
+        if (snap && snap.steps <= curSteps) {
+          return {
+            totalTokens: snap.totalTokens || 0,
+            contextTokens: snap.contextTokens || 0,
+            cacheHitPct: snap.cacheHitPct !== undefined ? snap.cacheHitPct : null
+          };
+        }
+        const parsed = preParsed || parseTranscript(convId);
+        if (parsed && parsed.roundBase) {
+          return {
+            totalTokens: parsed.roundBase.totalTokens || 0,
+            contextTokens: parsed.roundBase.contextTokens || 0,
+            cacheHitPct: parsed.roundBase.cacheHitPct !== undefined ? parsed.roundBase.cacheHitPct : null
+          };
+        }
+        return { totalTokens: 0, contextTokens: 0, cacheHitPct: null };
+      }
+
+      function createTurnEntry(convId, liveState, curSteps, now, preParsed = null) {
+        return {
+          convId,
+          base: resolveTurnBaseline(convId, curSteps, preParsed),
+          startedAtMs: now,
+          lastWorkTickMs: liveState === 'working' ? now : 0,
+          accumWorkMs: 0,
+          overlapped: false,
+          startSettledSeqByGroup: { ..._settledSeqByGroup }
+        };
+      }
+
+      function syncOverlapFlags() {
+        if (_activeTurns.size >= 2) {
+          for (const entry of _activeTurns.values()) {
+            entry.overlapped = true;
+          }
+        }
+      }
+
+      function maybeAnchorFirstTurnQuota(prevActiveCount) {
+        if (prevActiveCount === 0 && _activeTurns.size >= 1) {
+          if (lsBridgeManager.getQuotaSnapshot() === null) {
+            const prefs = getCachedPrefs();
+            const effMode = prefs.turnCostBubble === false ? 'off' : (prefs.turnQuotaMode || 'standard');
+            if (effMode !== 'off') {
+              void lsBridgeManager.getQuotaInfoNatural();
+            }
+          }
+        }
+      }
+
+      function hasActiveWork() {
+        if (_activeTurns.size > 0 || _settleInFlightMap.size > 0) return true;
+        for (const item of _bgMap.values()) {
+          if (item.state === 'working' || item.state === 'interrupt') return true;
+        }
+        return false;
+      }
+
+      async function settleTurn(rawConvId, opts = {}) {
+        const convId = (typeof rawConvId === 'string' && UUID_RE.test(rawConvId.trim()))
+          ? rawConvId.trim().toLowerCase()
+          : '';
+        if (!convId) return null;
+
+        const existingFlight = _settleInFlightMap.get(convId);
+        if (existingFlight) {
+          const rep = await existingFlight;
+          if (rep && opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > rep.workMs) {
+            rep.workMs = Math.round(opts.fgWorkMs);
+          }
+          if (rep && opts && opts.isBackground === false) {
+            rep.isBg = false;
+          }
+          return rep;
+        }
+
+        const runPromise = (async () => {
+          const now = Date.now();
+          let traj = (opts && opts.traj && typeof opts.traj === 'object') ? opts.traj : null;
+          if (!traj) {
+            const sumRes = await lsBridgeManager.fetchTrajectorySummaries({ forceActiveTtl: true });
+            if (sumRes && sumRes.summaries && sumRes.summaries[convId]) {
+              traj = sumRes.summaries[convId];
+            }
+          }
+
+          const parsed = parseTranscript(convId);
+          const finalSteps = Math.max(
+            parsed.steps || 0,
+            traj && Number(traj.stepCount) > 0 ? Number(traj.stepCount) : 0
+          );
+          const finalRounds = parsed.rounds || (finalSteps > 0 ? 1 : 0);
+          const terminalState = resolveConvTerminalState(traj, parsed);
+          const settledKey = `${finalSteps}:${parsed.rounds}:${terminalState}`;
+
+          const prevSettled = _lastSettledMap.get(convId);
+          if (prevSettled && prevSettled.key === settledKey) {
+            _activeTurns.delete(convId);
+            _idleGraceSinceMap.delete(convId);
+            _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            if (opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > prevSettled.report.workMs) {
+              prevSettled.report.workMs = Math.round(opts.fgWorkMs);
+            }
+            if (opts && opts.isBackground === false) {
+              prevSettled.report.isBg = false;
+            }
+            return prevSettled.report;
+          }
+
+          let turnEntry = _activeTurns.get(convId) || null;
+          if (!turnEntry) {
+            let hasStepCatchup = false;
+            if (_knownStepMap.has(convId)) {
+              hasStepCatchup = finalSteps > _knownStepMap.get(convId);
+            } else if (finalSteps > 0) {
+              const mtimeMs = getTranscriptMtimeMs(convId);
+              if (mtimeMs > 0 && now - mtimeMs <= DELAYED_HIST_MTIME_LIMIT_MS) {
+                hasStepCatchup = true;
+              } else {
+                _knownStepMap.set(convId, finalSteps);
+              }
+            }
+            if (!hasStepCatchup) {
+              return null;
+            }
+            const hadOtherActive = _activeTurns.size >= 1;
+            turnEntry = createTurnEntry(convId, 'idle', finalSteps, now, parsed);
+            if (hadOtherActive) {
+              turnEntry.overlapped = true;
+              for (const other of _activeTurns.values()) {
+                other.overlapped = true;
+              }
+            }
+            _activeTurns.set(convId, turnEntry);
+          }
+
+          try {
+            if (turnEntry.lastWorkTickMs > 0) {
+              turnEntry.accumWorkMs += Math.max(0, now - turnEntry.lastWorkTickMs);
+              turnEntry.lastWorkTickMs = 0;
+            }
+
+            const gm = await lsBridgeManager.ensureConvGenMetadata(convId, finalSteps, false, true);
+            let modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
+            if (!modelHint) {
+              const defEnum = lsBridgeManager.getDefaultModelEnum();
+              const defHit = defEnum ? lsBridgeManager.lookupModelByAny(defEnum) : null;
+              modelHint = defHit ? `${defHit.label} ${defHit.modelEnum}` : defEnum;
+            }
+            const rawFamily = classifyModelFamilyText(modelHint);
+            const targetFamily = rawFamily && rawFamily !== 'unknown' ? rawFamily : 'gemini';
+
+            const prefs = getCachedPrefs();
+            const effectiveQuotaMode = prefs.turnCostBubble === false ? 'off' : (prefs.turnQuotaMode || 'standard');
+            if (effectiveQuotaMode === 'standard') {
+              await lsBridgeManager.getQuotaForceTurnEnd();
+            } else if (effectiveQuotaMode === 'cache') {
+              await lsBridgeManager.getQuotaInfoNatural();
+            }
+
+            const quota = lsBridgeManager.getQuotaSnapshot();
+            const groups = quota && Array.isArray(quota.groups) ? quota.groups : [];
+            const matchedGrp = rawFamily === 'unknown'
+              ? null
+              : (groups.find((g) => doesQuotaGroupMatchFamily(g, targetFamily)) || null);
+            const isFastFail =
+              rawFamily === 'unknown' ||
+              (groups.length > 0 && !matchedGrp) ||
+              (!gm.modelLabel && !gm.modelEnum && (parsed.totalTokens || 0) === 0 && terminalState !== 'ok');
+
+            const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
+              ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || null)
+              : null;
+            const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
+              ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || null)
+              : null;
+
+            const rem5h = mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null;
+            const remWeek = mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null;
+            let delta5h = null;
+            let deltaWeek = null;
+
+            if (effectiveQuotaMode !== 'off' && !isFastFail && matchedGrp) {
+              const curUsed5h = extractBucketUsedPct(mFiveH);
+              const curReset5h = (mFiveH && Number(mFiveH.resetMs)) || 0;
+              const curUsedWeek = extractBucketUsedPct(mWeekly);
+              const curResetWeek = (mWeekly && Number(mWeekly.resetMs)) || 0;
+
+              let wm = _quotaWatermark.get(matchedGrp.key);
+              if (!wm) {
+                wm = {
+                  used5h: curUsed5h,
+                  reset5h: curReset5h,
+                  usedWeek: curUsedWeek,
+                  resetWeek: curResetWeek
+                };
+                _quotaWatermark.set(matchedGrp.key, wm);
+              } else {
+                if (curUsed5h !== null) {
+                  const reset5hDetected =
+                    (wm.reset5h > 0 && curReset5h > wm.reset5h + 60000) ||
+                    (wm.used5h !== null && curUsed5h < wm.used5h - 0.5);
+                  if (reset5hDetected) {
+                    delta5h = Math.max(0, round1(curUsed5h));
+                    wm.used5h = curUsed5h;
+                    wm.reset5h = curReset5h;
+                  } else {
+                    delta5h = wm.used5h !== null ? Math.max(0, round1(curUsed5h - wm.used5h)) : null;
+                    wm.used5h = curUsed5h;
+                    if (curReset5h > 0) wm.reset5h = curReset5h;
+                  }
+                }
+                if (curUsedWeek !== null) {
+                  const resetWeekDetected =
+                    (wm.resetWeek > 0 && curResetWeek > wm.resetWeek + 60000) ||
+                    (wm.usedWeek !== null && curUsedWeek < wm.usedWeek - 0.5);
+                  if (resetWeekDetected) {
+                    deltaWeek = Math.max(0, round1(curUsedWeek));
+                    wm.usedWeek = curUsedWeek;
+                    wm.resetWeek = curResetWeek;
+                  } else {
+                    deltaWeek = wm.usedWeek !== null ? Math.max(0, round1(curUsedWeek - wm.usedWeek)) : null;
+                    wm.usedWeek = curUsedWeek;
+                    if (curResetWeek > 0) wm.resetWeek = curResetWeek;
+                  }
+                }
+              }
+              _settledSeqByGroup[matchedGrp.key] = (_settledSeqByGroup[matchedGrp.key] || 0) + 1;
+            }
+
+            const isMerged = Boolean(
+              turnEntry.overlapped ||
+              (matchedGrp &&
+                effectiveQuotaMode !== 'off' &&
+                !isFastFail &&
+                (_settledSeqByGroup[matchedGrp.key] || 0) - 1 > (turnEntry.startSettledSeqByGroup[matchedGrp.key] || 0))
+            );
+
+            const afterCtxTok = parsed.postCompactPending
+              ? parsed.contextTokens
+              : Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
+            const rawSrvMax = gm.maxContextTokens || 0;
+            const effCtxMax = resolveEffectiveContextMax(
+              `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim() || modelHint,
+              rawSrvMax,
+              rawSrvMax > 0 ? 'server' : 'observed'
+            );
+            const afterCtxPct = effCtxMax > 0 ? Math.min(100, round1((afterCtxTok / effCtxMax) * 100)) : null;
+            const baseCtxTok = typeof turnEntry.base.contextTokens === 'number' ? turnEntry.base.contextTokens : 0;
+            const baseCtxPct = effCtxMax > 0 ? Math.min(100, round1((baseCtxTok / effCtxMax) * 100)) : null;
+            const deltaCtxPct = (baseCtxPct !== null && afterCtxPct !== null)
+              ? round1(afterCtxPct - baseCtxPct)
+              : null;
+
+            const afterCacheHit = parsed.cacheHitPct !== null && parsed.cacheHitPct !== undefined
+              ? Math.max(0, Math.min(100, Number(parsed.cacheHitPct)))
+              : null;
+            const baseCacheHit = turnEntry.base.cacheHitPct !== null && turnEntry.base.cacheHitPct !== undefined
+              ? Number(turnEntry.base.cacheHitPct)
+              : null;
+            const deltaCacheHit = (baseCacheHit !== null && afterCacheHit !== null)
+              ? round1(afterCacheHit - baseCacheHit)
+              : null;
+
+            const afterTotTok = Number(parsed.totalTokens) || 0;
+            const baseTotTok = typeof turnEntry.base.totalTokens === 'number' ? turnEntry.base.totalTokens : 0;
+            const deltaTokens = Math.max(0, afterTotTok - baseTotTok);
+
+            const doneAtMs = Date.now();
+            const trackedWorkMs = Math.max(0, Math.round(turnEntry.accumWorkMs));
+            const fgWorkMs = (opts && typeof opts.fgWorkMs === 'number' && Number.isFinite(opts.fgWorkMs))
+              ? Math.max(0, Math.round(opts.fgWorkMs))
+              : 0;
+            const workMs = Math.max(trackedWorkMs, fgWorkMs);
+            const meta = resolveConvMeta(convId, traj);
+            const groupShort = matchedGrp
+              ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim()
+              : '未匹配';
+
+            const reportItem = {
+              id: `${convId}:${finalSteps}:${doneAtMs}`,
+              convId,
+              projectName: meta.projectName,
+              title: meta.title,
+              round: finalRounds,
+              steps: finalSteps,
+              finishedAtMs: doneAtMs,
+              workMs,
+              isBg: Boolean(opts && opts.isBackground),
+              terminalState,
+              isMerged,
+              groupShort,
+              quotaHidden: effectiveQuotaMode === 'off' || isFastFail,
+              delta5h,
+              deltaWeek,
+              rem5h,
+              remWeek,
+              ctxPct: afterCtxPct,
+              deltaCtxPct,
+              cacheHitPct: afterCacheHit,
+              deltaCacheHit,
+              totalTokens: afterTotTok,
+              deltaTokens
+            };
+
+            _recentReports.unshift(reportItem);
+            if (_recentReports.length > MAX_RECENT_REPORTS) {
+              _recentReports.length = MAX_RECENT_REPORTS;
+            }
+            _reportsRev += 1;
+            _lastSettledMap.set(convId, { key: settledKey, report: reportItem });
+            _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            _idleSnapMap.set(convId, {
+              rounds: finalRounds,
+              steps: finalSteps,
+              totalTokens: afterTotTok,
+              contextTokens: afterCtxTok,
+              cacheHitPct: afterCacheHit
+            });
+            return reportItem;
+          } finally {
+            _activeTurns.delete(convId);
+            _idleGraceSinceMap.delete(convId);
+          }
+        })();
+
+        _settleInFlightMap.set(convId, runPromise);
+        try {
+          return await runPromise;
+        } finally {
+          if (_settleInFlightMap.get(convId) === runPromise) {
+            _settleInFlightMap.delete(convId);
+          }
+        }
+      }
+
+      function applyPostSettleBgPolicy(cid, report, traj, fromForegroundSettle = false) {
+        if (!report) return;
+        const curBg = _bgMap.get(cid);
+        if (curBg && (curBg.state === 'working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
+          return;
+        }
+        const term = report.terminalState;
+        if (term === 'canceled') {
+          _bgMap.delete(cid);
+          return;
+        }
+        if (fromForegroundSettle && windowRegistry.isConvActiveInAnyWindow(cid)) {
+          _bgMap.delete(cid);
+          return;
+        }
+        if (windowRegistry.isConvVisibleForeground(cid)) {
+          _bgMap.delete(cid);
+          return;
+        }
+        const meta = resolveConvMeta(cid, traj);
+        const now = Date.now();
+        if (term === 'error') {
+          _bgMap.set(cid, {
+            convId: cid,
+            state: 'error',
+            projectName: meta.projectName,
+            stepIndex: report.steps,
+            updatedAtMs: now
+          });
+          pushBgEvent('bg_error', cid, now);
+        } else {
+          _bgMap.set(cid, {
+            convId: cid,
+            state: 'done',
+            projectName: meta.projectName,
+            stepIndex: report.steps,
+            updatedAtMs: now
+          });
+          pushBgEvent('bg_done', cid, now);
+        }
+      }
+
+      async function settleAndFinalizeFromTracker(cid, traj) {
+        const isBackground = !windowRegistry.isConvActiveInAnyWindow(cid);
+        const report = await settleTurn(cid, { isBackground, traj });
+        applyPostSettleBgPolicy(cid, report, traj, false);
+      }
+
+      function isReadyToSettleIdle(cid, traj, now) {
+        const parsed = parseTranscript(cid);
+        const preTerm = resolveConvTerminalState(traj, parsed);
+        if (preTerm === 'ok') {
+          if (parsed.lastStepType === 'USER_INPUT' && parsed.lastActMs > 0 && now - parsed.lastActMs < 2500) {
+            return false;
+          }
+          if (parsed.lastActMs > 0 && now < parsed.lastActMs + 600) {
+            return false;
+          }
+          if (windowRegistry.isConvVisibleForeground(cid)) {
+            let idleSince = _idleGraceSinceMap.get(cid) || 0;
+            if (!idleSince) {
+              idleSince = now;
+              _idleGraceSinceMap.set(cid, now);
+            }
+            if (now - idleSince < FG_SETTLE_HEADSTART_MS) {
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function tick(summariesRes) {
+        if (!summariesRes || !summariesRes.ok || !summariesRes.summaries || typeof summariesRes.summaries !== 'object') {
+          return;
+        }
+        const summaries = summariesRes.summaries;
+        const now = Date.now();
+        const rawKeys = Object.keys(summaries);
+
+        if (!_isBootSeeded) {
+          _isBootSeeded = true;
+          const prevActiveCount = _activeTurns.size;
+          for (const rawCid of rawKeys) {
+            const cid = String(rawCid || '').trim().toLowerCase();
+            if (!UUID_RE.test(cid)) continue;
+            const traj = summaries[rawCid];
+            const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
+            _knownStepMap.set(cid, stepCount);
+            const cls = classifyTrajState(traj);
+            if (cls.state === 'working' || cls.state === 'interrupt') {
+              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now));
+              const meta = resolveConvMeta(cid, traj);
+              _bgMap.set(cid, {
+                convId: cid,
+                state: cls.state,
+                projectName: meta.projectName,
+                stepIndex: stepCount,
+                updatedAtMs: now
+              });
+            }
+          }
+          syncOverlapFlags();
+          maybeAnchorFirstTurnQuota(prevActiveCount);
+          return;
+        }
+
+        if (rawKeys.length > 0) {
+          const liveSet = new Set(rawKeys.map((k) => String(k || '').trim().toLowerCase()));
+          for (const trackedCid of Array.from(_bgMap.keys())) {
+            if (!liveSet.has(trackedCid)) {
+              _bgMap.delete(trackedCid);
+            }
+          }
+          for (const turnCid of Array.from(_activeTurns.keys())) {
+            if (!liveSet.has(turnCid) && !_settleInFlightMap.has(turnCid)) {
+              _activeTurns.delete(turnCid);
+              _idleGraceSinceMap.delete(turnCid);
+            }
+          }
+        }
+
+        const prevActiveCount = _activeTurns.size;
+
+        for (const rawCid of rawKeys) {
+          const cid = String(rawCid || '').trim().toLowerCase();
+          if (!UUID_RE.test(cid)) continue;
+          const traj = summaries[rawCid];
+          const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
+          const cls = classifyTrajState(traj);
+
+          if (cls.state === 'working' || cls.state === 'interrupt') {
+            _idleGraceSinceMap.delete(cid);
+            _knownStepMap.set(cid, Math.max(_knownStepMap.get(cid) || 0, stepCount));
+
+            let te = _activeTurns.get(cid);
+            if (!te) {
+              te = createTurnEntry(cid, cls.state, stepCount, now);
+              _activeTurns.set(cid, te);
+            } else if (cls.state === 'working') {
+              if (te.lastWorkTickMs > 0) {
+                te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
+              }
+              te.lastWorkTickMs = now;
+            } else if (te.lastWorkTickMs > 0) {
+              te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
+              te.lastWorkTickMs = 0;
+            }
+
+            const prevBg = _bgMap.get(cid);
+            const wasInterrupt = Boolean(prevBg && prevBg.state === 'interrupt');
+            const meta = resolveConvMeta(cid, traj);
+            const changed = !prevBg || prevBg.state !== cls.state || prevBg.stepIndex !== stepCount;
+            _bgMap.set(cid, {
+              convId: cid,
+              state: cls.state,
+              projectName: meta.projectName,
+              stepIndex: stepCount,
+              updatedAtMs: changed ? now : prevBg.updatedAtMs
+            });
+
+            if (cls.state === 'interrupt' && !wasInterrupt && !windowRegistry.isConvVisibleForeground(cid)) {
+              const lastIntAt = _lastInterruptEventAtMap.get(cid) || 0;
+              if (now - lastIntAt >= BG_INTERRUPT_COOLDOWN_MS) {
+                _lastInterruptEventAtMap.set(cid, now);
+                pushBgEvent('bg_interrupt', cid, now);
+              }
+            }
+            continue;
+          }
+
+          // cls.state === 'idle'
+          if (_settleInFlightMap.has(cid)) continue;
+
+          if (_activeTurns.has(cid)) {
+            const te = _activeTurns.get(cid);
+            if (te.lastWorkTickMs > 0) {
+              te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
+              te.lastWorkTickMs = 0;
+            }
+            if (!isReadyToSettleIdle(cid, traj, now)) {
+              continue;
+            }
+            _idleGraceSinceMap.delete(cid);
+            void settleAndFinalizeFromTracker(cid, traj);
+            continue;
+          }
+
+          if (!_knownStepMap.has(cid)) {
+            const mtimeMs = stepCount > 0 ? getTranscriptMtimeMs(cid) : 0;
+            if (!mtimeMs || now - mtimeMs > DELAYED_HIST_MTIME_LIMIT_MS) {
+              _knownStepMap.set(cid, stepCount);
+              continue;
+            }
+            if (!isReadyToSettleIdle(cid, traj, now)) {
+              continue;
+            }
+            _idleGraceSinceMap.delete(cid);
+            void settleAndFinalizeFromTracker(cid, traj);
+            continue;
+          }
+
+          const prevKnownSteps = _knownStepMap.get(cid);
+          if (stepCount > prevKnownSteps) {
+            if (!isReadyToSettleIdle(cid, traj, now)) {
+              continue;
+            }
+            _idleGraceSinceMap.delete(cid);
+            void settleAndFinalizeFromTracker(cid, traj);
+          }
+        }
+
+        syncOverlapFlags();
+        maybeAnchorFirstTurnQuota(prevActiveCount);
+      }
+
+      function markReadIfDoneOrError(convId) {
+        if (!convId) return;
+        const item = _bgMap.get(convId);
+        if (item && (item.state === 'done' || item.state === 'error')) {
+          _bgMap.delete(convId);
+        }
+      }
+
+      function getSnapshotPayload() {
+        return {
+          bgItems: Array.from(_bgMap.values()),
+          bgEventSeq: _bgEventSeq,
+          bgEvents: _bgEvents.slice(),
+          reportCount: _recentReports.length,
+          reportsRev: _reportsRev
+        };
+      }
+
+      function getReportsSnapshot() {
+        return {
+          reports: _recentReports.slice(),
+          rev: _reportsRev,
+          count: _recentReports.length
+        };
+      }
+
+      function getEventSeq() {
+        return _bgEventSeq;
+      }
+
+      return {
+        onQuotaUpdated,
+        recordIdleSnapshotIfClean,
+        hasActiveWork,
+        tick,
+        settleTurn,
+        applyPostSettleBgPolicy,
+        markReadIfDoneOrError,
+        getSnapshotPayload,
+        getReportsSnapshot,
+        getEventSeq
+      };
+    })();
+
+    _hasGlobalActiveSessionHook = () => bgTracker.hasActiveWork();
+    _onQuotaUpdatedHook = (q) => bgTracker.onQuotaUpdated(q);
+    _onIdleParsedSnapshotHook = (cid, parsed) => bgTracker.recordIdleSnapshotIfClean(cid, parsed);
 
     function loadPluginVersion() {
       const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);
@@ -1861,25 +3073,27 @@
     // --- Background Push Metronome for Hidden / Minimized Windows ---
     const hiddenPushManager = (() => {
       const HIDDEN_PUSH_INTERVAL_MS = 1000;
-      const _winMap = new Map(); // wcId -> { wc, hidden: boolean, convId: string }
       let _timer = null;
       let _tickInFlight = false;
+
+      function computeConvPushSig(conv) {
+        if (!conv) return 'null';
+        return `${conv.id}:${conv.isThinking ? 1 : 0}:${conv.waitState || ''}:${conv.terminalState || ''}:${conv.steps || 0}`;
+      }
 
       function pruneAndCheckEligible() {
         const prefs = getCachedPrefs();
         const allowPush = Boolean(prefs && prefs.enabled !== false && prefs.bgPushEnabled !== false);
-        let hasTarget = false;
-        for (const [wcId, entry] of _winMap.entries()) {
-          if (!entry || !entry.wc || entry.wc.isDestroyed()) {
-            _winMap.delete(wcId);
-            continue;
-          }
-          // Phase 2 (bgTracker): cross-session pushes can also wake hidden windows without active convId
-          if (allowPush && entry.hidden && entry.convId) {
-            hasTarget = true;
+        const winMap = windowRegistry.entries();
+        if (!allowPush) return false;
+        const bgActive = bgTracker.hasActiveWork();
+        const curBgSeq = bgTracker.getEventSeq();
+        for (const entry of winMap.values()) {
+          if (entry.hidden && (Boolean(entry.convId) || bgActive || entry.lastPushedBgEventSeq < curBgSeq)) {
+            return true;
           }
         }
-        return hasTarget;
+        return false;
       }
 
       async function runTick() {
@@ -1890,29 +3104,44 @@
         }
         _tickInFlight = true;
         try {
+          const summariesRes = await lsBridgeManager.fetchTrajectorySummaries();
+          bgTracker.tick(summariesRes);
+
+          const winMap = windowRegistry.entries();
           const targetsByConv = new Map();
-          for (const entry of _winMap.values()) {
-            if (!entry.wc || entry.wc.isDestroyed() || !entry.hidden || !entry.convId) continue;
-            let list = targetsByConv.get(entry.convId);
+          for (const entry of winMap.values()) {
+            if (!entry.hidden) continue;
+            const key = entry.convId || '';
+            let list = targetsByConv.get(key);
             if (!list) {
               list = [];
-              targetsByConv.set(entry.convId, list);
+              targetsByConv.set(key, list);
             }
             list.push(entry);
           }
+
           for (const [convId, entries] of targetsByConv.entries()) {
-            const conv = await lsBridgeManager.getContextInfo(convId);
+            const conv = convId ? await lsBridgeManager.getContextInfo(convId, summariesRes) : null;
+            const convSig = computeConvPushSig(conv);
+            const convActive = Boolean(conv && (conv.isThinking || conv.waitState));
+            const bgSnap = bgTracker.getSnapshotPayload();
             const payload = {
               ok: true,
               ts: Date.now(),
               reqConvId: convId,
               conv,
               quota: lsBridgeManager.getQuotaSnapshot(),
-              plan: lsBridgeManager.getPlanSnapshot()
+              plan: lsBridgeManager.getPlanSnapshot(),
+              ...bgSnap
             };
             for (const entry of entries) {
               try {
-                if (entry.wc && !entry.wc.isDestroyed() && entry.hidden && entry.convId === convId) {
+                if (!entry.wc || entry.wc.isDestroyed() || !entry.hidden || entry.convId !== convId) continue;
+                const sigChanged = entry.lastPushedConvSig !== convSig;
+                const bgSeqChanged = entry.lastPushedBgEventSeq !== bgSnap.bgEventSeq;
+                if (convActive || sigChanged || bgSeqChanged) {
+                  entry.lastPushedConvSig = convSig;
+                  entry.lastPushedBgEventSeq = bgSnap.bgEventSeq;
                   entry.wc.send('geminitan-hud:state-push', payload);
                 }
               } catch {}
@@ -1939,22 +3168,41 @@
 
       function registerOrUpdate(wc, patch) {
         if (!wc || wc.isDestroyed()) return;
+        const winMap = windowRegistry.entries();
         const wcId = wc.id;
-        let entry = _winMap.get(wcId);
+        let entry = winMap.get(wcId);
         if (!entry) {
-          entry = { wc, hidden: false, convId: '' };
-          _winMap.set(wcId, entry);
+          entry = {
+            wc,
+            hidden: false,
+            convId: '',
+            lastPushedBgEventSeq: bgTracker.getEventSeq(),
+            lastPushedConvSig: ''
+          };
+          winMap.set(wcId, entry);
           wc.once('destroyed', () => {
-            _winMap.delete(wcId);
+            winMap.delete(wcId);
             syncTimer();
           });
         }
         if (patch && typeof patch.hidden === 'boolean') {
+          const wasHidden = entry.hidden;
           entry.hidden = patch.hidden;
+          if (!wasHidden && entry.hidden) {
+            entry.lastPushedBgEventSeq = bgTracker.getEventSeq();
+            entry.lastPushedConvSig = '';
+          }
+        }
+        if (!entry.hidden) {
+          entry.lastPushedBgEventSeq = bgTracker.getEventSeq();
         }
         if (patch && typeof patch.convId === 'string') {
           const clean = patch.convId.trim();
-          entry.convId = UUID_RE.test(clean) ? clean.toLowerCase() : '';
+          const nextCid = UUID_RE.test(clean) ? clean.toLowerCase() : '';
+          if (entry.convId !== nextCid) {
+            entry.convId = nextCid;
+            entry.lastPushedConvSig = '';
+          }
         }
         syncTimer();
       }
@@ -1994,16 +3242,57 @@
 
     ipcMain.handle('geminitan-hud:get-state', async (event, convId) => {
       const normalizedConvId = (typeof convId === 'string' && UUID_RE.test(convId.trim())) ? convId.trim().toLowerCase() : '';
-      if (event && event.sender) {
-        hiddenPushManager.registerOrUpdate(event.sender, { convId: normalizedConvId });
+      const senderWc = event && event.sender ? event.sender : null;
+      if (senderWc) {
+        hiddenPushManager.registerOrUpdate(senderWc, { convId: normalizedConvId });
       }
-      const conv = await lsBridgeManager.getContextInfo(normalizedConvId);
+      const summariesRes = await lsBridgeManager.fetchTrajectorySummaries();
+      bgTracker.tick(summariesRes);
+      if (normalizedConvId && senderWc && windowRegistry.isWindowVisible(senderWc)) {
+        bgTracker.markReadIfDoneOrError(normalizedConvId);
+      }
+      const conv = normalizedConvId
+        ? await lsBridgeManager.getContextInfo(normalizedConvId, summariesRes)
+        : null;
       return {
         ok: true,
         ts: Date.now(),
         conv,
         quota: lsBridgeManager.getQuotaSnapshot(),
-        plan: lsBridgeManager.getPlanSnapshot()
+        plan: lsBridgeManager.getPlanSnapshot(),
+        ...bgTracker.getSnapshotPayload()
+      };
+    });
+
+    ipcMain.handle('geminitan-hud:settle-turn', async (_event, payload) => {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const normalizedConvId = (typeof p.convId === 'string' && UUID_RE.test(p.convId.trim()))
+        ? p.convId.trim().toLowerCase()
+        : '';
+      const fgWorkMs = typeof p.workMs === 'number' && Number.isFinite(p.workMs) ? Math.max(0, Math.round(p.workMs)) : 0;
+      const report = normalizedConvId
+        ? await bgTracker.settleTurn(normalizedConvId, { isBackground: false, fgWorkMs })
+        : null;
+      if (normalizedConvId && report) {
+        bgTracker.applyPostSettleBgPolicy(normalizedConvId, report, null, true);
+      }
+      const snap = bgTracker.getReportsSnapshot();
+      return {
+        ok: true,
+        report,
+        quota: lsBridgeManager.getQuotaSnapshot(),
+        plan: lsBridgeManager.getPlanSnapshot(),
+        reportCount: snap.count,
+        reportsRev: snap.rev
+      };
+    });
+
+    ipcMain.handle('geminitan-hud:get-reports', async () => {
+      const snap = bgTracker.getReportsSnapshot();
+      return {
+        ok: true,
+        reports: snap.reports,
+        rev: snap.rev
       };
     });
 
