@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.9.3+1207';
+    const FALLBACK_PLUGIN_VERSION = '0.9.6+1214';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -44,6 +44,8 @@
       showStatsBar: true,
       size: 112,
       bubbleScale: 1,
+      bgStarEnabled: true,
+      bgStarSize: 'lg',
       opacity: 1,
       idleRotateSec: 30,
       thinkRotateSec: 5,
@@ -52,7 +54,9 @@
       soundFgDone: true,
       soundFgAsk: true,
       soundFgError: true,
-      // Phase 2 (bgTracker): soundBgDone, soundBgInterrupt, soundBgError
+      soundBgDone: true,
+      soundBgInterrupt: true,
+      soundBgError: true,
       bgPushEnabled: true,
       turnCostBubble: true,
       turnCostColor: true,
@@ -112,6 +116,8 @@
         showStatsBar: src.showStatsBar !== false,
         size: Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size,
         bubbleScale: Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1,
+        bgStarEnabled: src.bgStarEnabled !== false,
+        bgStarSize: ['sm', 'md', 'lg', 'xl'].includes(src.bgStarSize) ? src.bgStarSize : DEFAULT_PREFS.bgStarSize,
         opacity: Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1,
         idleRotateSec: Number.isFinite(idleSec) ? Math.max(3, Math.min(60, Math.round(idleSec))) : DEFAULT_PREFS.idleRotateSec,
         thinkRotateSec: Number.isFinite(thinkSec) ? Math.max(1, Math.min(30, Math.round(thinkSec))) : DEFAULT_PREFS.thinkRotateSec,
@@ -120,7 +126,9 @@
         soundFgDone: src.soundFgDone !== false,
         soundFgAsk: src.soundFgAsk !== false,
         soundFgError: src.soundFgError !== false,
-        // Phase 2 (bgTracker): soundBgDone, soundBgInterrupt, soundBgError
+        soundBgDone: src.soundBgDone !== false,
+        soundBgInterrupt: src.soundBgInterrupt !== false,
+        soundBgError: src.soundBgError !== false,
         bgPushEnabled: src.bgPushEnabled !== false,
         turnCostBubble: src.turnCostBubble !== false,
         turnCostColor: src.turnCostColor !== false,
@@ -670,6 +678,15 @@
         }
         cachedHub = { info: null, checkedAt: 0 };
       };
+      const markHubHealthy = (proto) => {
+        if (hubKey) {
+          deadHubMap.delete(hubKey);
+          if (proto) verifiedHubProto.set(hubKey, proto);
+        }
+        if (!cachedHub.info) {
+          cachedHub = { info: hub, checkedAt: Date.now() };
+        }
+      };
 
       let lastErr = ''; // [DEBUG]
 
@@ -685,6 +702,7 @@
           timeoutMs
         });
         if (res.ok) {
+          markHubHealthy(lockedProto);
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
@@ -707,7 +725,7 @@
           timeoutMs
         });
         if (res.ok) {
-          if (hubKey) verifiedHubProto.set(hubKey, 'http');
+          markHubHealthy('http');
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
@@ -732,7 +750,7 @@
           timeoutMs
         });
         if (res.ok) {
-          if (hubKey) verifiedHubProto.set(hubKey, 'https');
+          markHubHealthy('https');
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
@@ -1500,14 +1518,14 @@
 
     function loadProjectsRegistry() {
       const now = Date.now();
-      if (now - _cachedProjectsScan.checkedAt < 2000 && _cachedProjectsRegistry.size > 0) {
+      if (_cachedProjectsScan.checkedAt > 0 && now - _cachedProjectsScan.checkedAt < 2000) {
         return _cachedProjectsRegistry;
       }
       _cachedProjectsScan.checkedAt = now;
       try {
         if (!fs.existsSync(PROJECTS_DIR)) return _cachedProjectsRegistry;
         const dirStat = fs.statSync(PROJECTS_DIR);
-        if (dirStat.mtimeMs === _cachedProjectsScan.dirMtimeMs && _cachedProjectsRegistry.size > 0) {
+        if (_cachedProjectsScan.dirMtimeMs >= 0 && dirStat.mtimeMs === _cachedProjectsScan.dirMtimeMs) {
           return _cachedProjectsRegistry;
         }
         _cachedProjectsScan.dirMtimeMs = dirStat.mtimeMs;
@@ -1953,7 +1971,7 @@
                 if (flight.markThinkForce) _lastThinkForceAtMs = doneAt;
                 if (flight.markTurnForce) _lastTurnForceAtMs = doneAt;
                 if (typeof _onQuotaUpdatedHook === 'function') {
-                  try { _onQuotaUpdatedHook(_cachedQuota); } catch {}
+                  try { _onQuotaUpdatedHook(_cachedQuota, forceOrigin || (isForce ? 'force' : 'natural')); } catch {}
                 }
               } else {
                 _lastQuotaFailAtMs = Date.now();
@@ -2370,6 +2388,7 @@
       const BG_INTERRUPT_COOLDOWN_MS = 1500;
       const DELAYED_HIST_MTIME_LIMIT_MS = 5000;
       const FG_SETTLE_HEADSTART_MS = 650;
+      const BG_TRANSCRIPT_FLUSH_GRACE_MS = 350;
 
       let _isBootSeeded = false;
       const _knownStepMap = new Map();           // convId -> number
@@ -2429,8 +2448,9 @@
         return ev;
       }
 
-      function onQuotaUpdated(quotaSummary) {
+      function onQuotaUpdated(quotaSummary, origin = '') {
         if (!quotaSummary || !Array.isArray(quotaSummary.groups)) return;
+        const isTurnEndOrigin = origin === 'turn-end' || origin === 'turn-end-s1' || origin === 'turn-end-s2';
         const isClusterIdle = _activeTurns.size === 0 && _settleInFlightMap.size === 0;
         for (const g of quotaSummary.groups) {
           if (!g || !g.key) continue;
@@ -2443,15 +2463,24 @@
             usedWeek: extractBucketUsedPct(bW),
             resetWeek: (bW && Number(bW.resetMs)) || 0
           };
-          if (!_quotaWatermark.has(g.key) || isClusterIdle) {
+          if ((!_quotaWatermark.has(g.key) && !isTurnEndOrigin) || isClusterIdle) {
             _quotaWatermark.set(g.key, nextWm);
           }
         }
       }
 
       function recordIdleSnapshotIfClean(convId, parsed) {
-        if (!convId || !parsed || _activeTurns.has(convId) || _settleInFlightMap.has(convId)) return;
-        const knownSteps = _knownStepMap.has(convId) ? _knownStepMap.get(convId) : parsed.steps;
+        if (
+          !convId ||
+          !parsed ||
+          !_knownStepMap.has(convId) ||
+          _activeTurns.has(convId) ||
+          _settleInFlightMap.has(convId) ||
+          _idleGraceSinceMap.has(convId)
+        ) {
+          return;
+        }
+        const knownSteps = _knownStepMap.get(convId);
         if (parsed.steps > knownSteps) return;
         _idleSnapMap.set(convId, {
           rounds: parsed.rounds || 0,
@@ -2462,21 +2491,33 @@
         });
       }
 
-      function resolveTurnBaseline(convId, curSteps, preParsed = null) {
+      function resolveTurnBaseline(convId, curSteps, preParsed = null, strictStepLt = false) {
         const snap = _idleSnapMap.get(convId);
-        if (snap && snap.steps <= curSteps) {
-          return {
-            totalTokens: snap.totalTokens || 0,
-            contextTokens: snap.contextTokens || 0,
-            cacheHitPct: snap.cacheHitPct !== undefined ? snap.cacheHitPct : null
-          };
-        }
         const parsed = preParsed || parseTranscript(convId);
-        if (parsed && parsed.roundBase) {
+        const rb = parsed && parsed.roundBase ? parsed.roundBase : null;
+        const snapStepValid = snap
+          ? (strictStepLt ? snap.steps < curSteps : snap.steps <= curSteps)
+          : false;
+        if (snapStepValid) {
+          const rbIsNewer = Boolean(
+            rb && (
+              (typeof rb.round === 'number' && rb.round > (snap.rounds || 0) + 1) ||
+              ((rb.totalTokens || 0) > (snap.totalTokens || 0))
+            )
+          );
+          if (!rbIsNewer) {
+            return {
+              totalTokens: snap.totalTokens || 0,
+              contextTokens: snap.contextTokens || 0,
+              cacheHitPct: snap.cacheHitPct !== undefined ? snap.cacheHitPct : null
+            };
+          }
+        }
+        if (rb) {
           return {
-            totalTokens: parsed.roundBase.totalTokens || 0,
-            contextTokens: parsed.roundBase.contextTokens || 0,
-            cacheHitPct: parsed.roundBase.cacheHitPct !== undefined ? parsed.roundBase.cacheHitPct : null
+            totalTokens: rb.totalTokens || 0,
+            contextTokens: rb.contextTokens || 0,
+            cacheHitPct: rb.cacheHitPct !== undefined ? rb.cacheHitPct : null
           };
         }
         return { totalTokens: 0, contextTokens: 0, cacheHitPct: null };
@@ -2485,7 +2526,7 @@
       function createTurnEntry(convId, liveState, curSteps, now, preParsed = null) {
         return {
           convId,
-          base: resolveTurnBaseline(convId, curSteps, preParsed),
+          base: resolveTurnBaseline(convId, curSteps, preParsed, liveState === 'idle'),
           startedAtMs: now,
           lastWorkTickMs: liveState === 'working' ? now : 0,
           accumWorkMs: 0,
@@ -2545,9 +2586,12 @@
           let traj = (opts && opts.traj && typeof opts.traj === 'object') ? opts.traj : null;
           if (!traj) {
             const sumRes = await lsBridgeManager.fetchTrajectorySummaries({ forceActiveTtl: true });
-            if (sumRes && sumRes.summaries && sumRes.summaries[convId]) {
+            if (sumRes && sumRes.ok && sumRes.summaries && sumRes.summaries[convId]) {
               traj = sumRes.summaries[convId];
             }
+          }
+          if (traj && classifyTrajState(traj).state !== 'idle') {
+            return null;
           }
 
           const parsed = parseTranscript(convId);
@@ -2663,13 +2707,14 @@
                 _quotaWatermark.set(matchedGrp.key, wm);
               } else {
                 if (curUsed5h !== null) {
-                  const reset5hDetected =
-                    (wm.reset5h > 0 && curReset5h > wm.reset5h + 60000) ||
-                    (wm.used5h !== null && curUsed5h < wm.used5h - 0.5);
+                  const hasResetTs5h = wm.reset5h > 0 && curReset5h > 0;
+                  const reset5hDetected = hasResetTs5h
+                    ? curReset5h > wm.reset5h + 60000
+                    : (wm.used5h !== null && curUsed5h <= 5 && wm.used5h - curUsed5h >= 20);
                   if (reset5hDetected) {
                     delta5h = Math.max(0, round1(curUsed5h));
                     wm.used5h = curUsed5h;
-                    wm.reset5h = curReset5h;
+                    if (curReset5h > 0) wm.reset5h = curReset5h;
                   } else {
                     delta5h = wm.used5h !== null ? Math.max(0, round1(curUsed5h - wm.used5h)) : null;
                     wm.used5h = curUsed5h;
@@ -2677,13 +2722,14 @@
                   }
                 }
                 if (curUsedWeek !== null) {
-                  const resetWeekDetected =
-                    (wm.resetWeek > 0 && curResetWeek > wm.resetWeek + 60000) ||
-                    (wm.usedWeek !== null && curUsedWeek < wm.usedWeek - 0.5);
+                  const hasResetTsWeek = wm.resetWeek > 0 && curResetWeek > 0;
+                  const resetWeekDetected = hasResetTsWeek
+                    ? curResetWeek > wm.resetWeek + 60000
+                    : (wm.usedWeek !== null && curUsedWeek <= 5 && wm.usedWeek - curUsedWeek >= 20);
                   if (resetWeekDetected) {
                     deltaWeek = Math.max(0, round1(curUsedWeek));
                     wm.usedWeek = curUsedWeek;
-                    wm.resetWeek = curResetWeek;
+                    if (curResetWeek > 0) wm.resetWeek = curResetWeek;
                   } else {
                     deltaWeek = wm.usedWeek !== null ? Math.max(0, round1(curUsedWeek - wm.usedWeek)) : null;
                     wm.usedWeek = curUsedWeek;
@@ -2692,6 +2738,18 @@
                 }
               }
               _settledSeqByGroup[matchedGrp.key] = (_settledSeqByGroup[matchedGrp.key] || 0) + 1;
+            }
+            for (const g of groups) {
+              if (!g || !g.key || _quotaWatermark.has(g.key)) continue;
+              const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+              const b5 = buckets.find((b) => b.windowKind === '5h') || buckets[0] || null;
+              const bW = buckets.find((b) => b.windowKind === 'weekly') || null;
+              _quotaWatermark.set(g.key, {
+                used5h: extractBucketUsedPct(b5),
+                reset5h: (b5 && Number(b5.resetMs)) || 0,
+                usedWeek: extractBucketUsedPct(bW),
+                resetWeek: (bW && Number(bW.resetMs)) || 0
+              });
             }
 
             const isMerged = Boolean(
@@ -2797,11 +2855,22 @@
           if (_settleInFlightMap.get(convId) === runPromise) {
             _settleInFlightMap.delete(convId);
           }
+          if (_activeTurns.size === 0 && _settleInFlightMap.size === 0) {
+            onQuotaUpdated(lsBridgeManager.getQuotaSnapshot(), 'cluster-idle-sync');
+          }
         }
       }
 
       function applyPostSettleBgPolicy(cid, report, traj, fromForegroundSettle = false) {
-        if (!report) return;
+        if (!report) {
+          if (!_activeTurns.has(cid)) {
+            const stale = _bgMap.get(cid);
+            if (stale && (stale.state === 'working' || stale.state === 'interrupt')) {
+              _bgMap.delete(cid);
+            }
+          }
+          return;
+        }
         const curBg = _bgMap.get(cid);
         if (curBg && (curBg.state === 'working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
           return;
@@ -2843,9 +2912,13 @@
       }
 
       async function settleAndFinalizeFromTracker(cid, traj) {
-        const isBackground = !windowRegistry.isConvActiveInAnyWindow(cid);
-        const report = await settleTurn(cid, { isBackground, traj });
-        applyPostSettleBgPolicy(cid, report, traj, false);
+        try {
+          const isBackground = !windowRegistry.isConvActiveInAnyWindow(cid);
+          const report = await settleTurn(cid, { isBackground, traj });
+          applyPostSettleBgPolicy(cid, report, traj, false);
+        } catch {
+          applyPostSettleBgPolicy(cid, null, traj, false);
+        }
       }
 
       function isReadyToSettleIdle(cid, traj, now) {
@@ -2858,13 +2931,16 @@
           if (parsed.lastActMs > 0 && now < parsed.lastActMs + 600) {
             return false;
           }
-          if (windowRegistry.isConvVisibleForeground(cid)) {
+          const isFgVisible = windowRegistry.isConvVisibleForeground(cid);
+          const needBgFlushGrace = !isFgVisible && Number(traj && traj.stepCount) > (parsed.steps || 0);
+          if (isFgVisible || needBgFlushGrace) {
             let idleSince = _idleGraceSinceMap.get(cid) || 0;
             if (!idleSince) {
               idleSince = now;
               _idleGraceSinceMap.set(cid, now);
             }
-            if (now - idleSince < FG_SETTLE_HEADSTART_MS) {
+            const graceLimit = isFgVisible ? FG_SETTLE_HEADSTART_MS : BG_TRANSCRIPT_FLUSH_GRACE_MS;
+            if (now - idleSince < graceLimit) {
               return false;
             }
           }
@@ -3061,7 +3137,7 @@
     })();
 
     _hasGlobalActiveSessionHook = () => bgTracker.hasActiveWork();
-    _onQuotaUpdatedHook = (q) => bgTracker.onQuotaUpdated(q);
+    _onQuotaUpdatedHook = (q, origin) => bgTracker.onQuotaUpdated(q, origin);
     _onIdleParsedSnapshotHook = (cid, parsed) => bgTracker.recordIdleSnapshotIfClean(cid, parsed);
 
     function loadPluginVersion() {

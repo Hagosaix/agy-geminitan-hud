@@ -1,0 +1,103 @@
+# v0.9.6+1214 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（自 `v0.9.3+1207` 累计集成 `v0.9.4+1213` 稳定性维护、`v0.9.5+1214` 跨会话并发感知与统一结算大更新，以及主进程账本/连接层边界加固）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新增特性
+
+### 跨会话后台四角星状态指示器
+- **简述**：添加了跨会话后台四角星状态指示器与对应设置项（后台星标开关及小/中/大/超大四档尺寸），可实时感知其他窗口或后台会话的运行、等待、完成与报错状态。
+- **开发详述**：
+  - `hud/preload_hud.js`：在挂件角落新增纯 SVG 金边水晶四角星 DOM（`.agt-bg-star`、`buildStarSvg()`），采用 `pointer-events: none` 不拦截点击，随挂件左右贴边自动镜像站位，并适配 `prefers-reduced-motion`。
+  - 优先级仲裁按 `BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'done']` 聚合非当前激活会话状态，映射视觉动效：`error`（猩红急闪）> `interrupt`（琥珀急闪）> `working`（紫晶呼吸，`count >= 3` 升级紫红急闪）> `done`（薄荷绿呼吸，`count >= 3` 升级翠绿呼吸）；切回对应 `done`/`error` 会话时自动清除未读星标，人工取消任务不残留完成提醒。
+  - 新增偏好字段 `bgStarEnabled`（默认 `true`）与 `bgStarSize`（`'sm' | 'md' | 'lg' | 'xl'`，默认 `'lg'`），通过 `STAR_SIZE_RATIOS` / `computeBgStarPx()` 随挂件尺寸等比缩放并在设置面板实时展示像素值；在 `getBgStarSummary()` 与台词抽卡入口预留跨会话待机台词分流钩子（`[RESERVED HOOK - BG DIALOGUE STATE MACHINE]`）。
+
+### 右键二级视图「📋 任务记录」高密度结算表单
+- **简述**：添加了右键信息卡二级视图「📋 任务记录」表单，集中回看最近 40 条前台与后台已完成回合的额度、上下文与缓存命中消耗，并支持并发合算与异常终态标注。
+- **开发详述**：
+  - `hud/preload_hud.js`：将右键信息卡底部操作栏重构为「刷新 / 记录(N) / 挂件设置」三键单行布局，通过 `hud.panelMode`（`'' | 'card' | 'history' | 'settings'`）在卡片与记录表间切换并保留滚动位置。
+  - 接入主进程 IPC `geminitan-hud:get-reports`，按完成时间倒序展示最近 40 条统一结算记录，列含 `轮次`（当前会话标 `✦R#`）、`时间`（`fmtHistClockHM()`）、`5h`/`周` 消耗（沿用 `turnCostTier()` 三色预警）、`上下文`（占比及增减）、`命中`（命中率及增减）与尾标图标（`🔀` 并发区间合算配紫色底纹、`⛔` 人工停止、`⚠️` 异常报错）；悬停行 `title` 展示完整元数据（来源标签、项目名与会话标题、精确完成时刻 `fmtHistClockHMS()`、耗时、总吞吐与增量及命中额度池）。
+
+### 跨会话后台提示音与隐藏态事件推送
+- **简述**：添加了跨会话后台专属提示音（任务完成 / 权限或提问卡住 / 异常结束）及对应独立开关，并升级了窗口隐藏时的跨会话后台推送能力。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：启用内置合成引擎 v4 的 3 个后台槽位 `bg_done`、`bg_interrupt`、`bg_error` 及对应偏好开关 `soundBgDone` / `soundBgInterrupt` / `soundBgError`（默认均为 `true`），并在设置面板音效区开放控制。
+  - `bgTracker` 通过事件队列下发 `bgEvents`，`bg_interrupt` 内置 `BG_INTERRUPT_COOLDOWN_MS = 1500ms` 冷却防抖；渲染进程 `consumeIncomingBgEvents()` 过滤超过 `15s` 的陈旧事件防止切回补播。
+  - 升级 `hiddenPushManager`：即使当前隐藏窗口未绑定活动会话，只要 `bgTracker.hasActiveWork()` 为真或存在待派发跨会话事件，主进程仍按需推送 `geminitan-hud:state-push` 以触发后台播音。
+
+---
+
+## 架构与底层重构
+
+### 跨会话全局追踪器与主进程统一回合结算账本
+- **简述**：重构了回合统计与额度结算架构，将统计账本统一收敛至主进程管理，消除了切换对话或并发运行时的计数器串扰、漏结与重复结算问题。
+- **开发详述**：
+  - `hud/main_bridge.js`：新增 `windowRegistry`（跨窗口活跃会话映射）与 `bgTracker`（全局会话追踪与统一结算引擎），新增 IPC `geminitan-hud:settle-turn` 供前台提交结算、主进程原子落账，替代原渲染进程单会话基线/结算流程。
+  - 引入按额度池维度的水位线 `_quotaWatermark` 与并发重叠追踪（`_activeTurns`、`overlapped` / `_settledSeqByGroup`），精准区分独立消耗与并发区间合算（`isMerged`），并在单轮结算后维护最近 40 条统一报告缓存供前后台共用。
+  - 新增 `loadProjectsRegistry()` 及三级会话元数据解析缓存（`~/.gemini/config/projects` 注册表 → 会话工作区路径目录名 → 会话摘要/兜底标识），为后台星标与任务记录提供项目名与会话标题。
+
+### 统一结算账本与水位线边界加固（`v0.9.6` 增量）
+- **简述**：优化了多会话并发与窗口重置边界下的额度结算稳定性，避免额度抖动误判重置、空注册表重复扫描或后台日志落盘滞后导致的漏计与残留状态。
+- **开发详述**：
+  - `hud/main_bridge.js`：
+    - `onQuotaUpdated(quotaSummary, origin)` 按调用来源区分 `turn-end` / `turn-end-s1` / `turn-end-s2`，避免结算期间误写未初始化水位线；结算完成后自动补齐未命中分组水位线，并在 `_activeTurns.size === 0 && _settleInFlightMap.size === 0` 时通过 `cluster-idle-sync` 同步最新快照。
+    - 收紧 `5h` / `周` 额度重置窗口判定：存在有效 `resetMs` 时仅以时间戳向后跳变（`> +60000ms`）为准；仅在缺失时间戳时退化为大幅回落启发式（`curUsed <= 5 && wm.used - curUsed >= 20`），消除微小额度抖动误触发重置归零。
+    - `recordIdleSnapshotIfClean()` 补齐 `_knownStepMap.has(convId)` 与 `!_idleGraceSinceMap.has(convId)` 门控；`resolveTurnBaseline(..., strictStepLt)` 区分瞬时 `idle` 回合与常规回合，引入 `rbIsNewer` 防止陈旧空闲快照覆盖更新的 `roundBase`。
+    - `settleTurn()` 校验 `sumRes.ok` 并在 `classifyTrajState(traj).state !== 'idle'` 时中止结算；`applyPostSettleBgPolicy()` 与 `settleAndFinalizeFromTracker()` 补齐异常/空报告时的 `_bgMap` 残留 `working`/`interrupt` 清理。
+    - `isReadyToSettleIdle()` 为后台会话新增 `BG_TRANSCRIPT_FLUSH_GRACE_MS = 350ms` 日志落盘宽限（当 `traj.stepCount > parsed.steps` 时等待日志刷盘）；`loadProjectsRegistry()` 修正空目录场景下 `size > 0` 导致的缓存失效。
+
+---
+
+## 改动与调整
+
+### 移除 `tok/s` 测速并优化底部统计栏与右键卡片排版
+- **简述**：移除了失真率较高的 `tok/s` 输出速率显示，并将底部统计栏累计 Token 标注为「总吞吐」，同时将右键信息卡统计行调整为左右两端对齐。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：清理 `tokPerSec` / `ttftMs` 采集、传输及渲染逻辑；底部统计栏累计 Token 明确展示 `总吞吐` 标签，右键信息卡底部统计行由三列收敛为左右两端对齐（左：轮次/步数，右：累计 Token）。
+
+### 移除 macOS 支持
+- **简述**：由于 macOS 已启用 `app.asar` 完整性校验，本插件不再提供 macOS 平台支持，仅面向 Windows / Linux。
+- **开发详述**：
+  - `setup.cjs`：移除 `resolveAntigravityResourcesDir()` 中的 `process.platform === 'darwin'` 路径探测分支，并将非 Windows 探测分支收紧为 `process.platform === 'linux'`。
+  - `README.md` & `docs/RISK_NOTICE.md`：更新平台徽标与安装环境说明，移除 macOS 适配声明。
+
+---
+
+## 修复与优化
+
+### 修复权限放行后卡在「正在等待你」及思考期间误弹等待提示音（适配 Antigravity `v2.40.0`）
+- **简述**：解决了批准工具权限后仍卡在等待状态，以及 AI 思考或切换工具期间误报等待确认、误响提示音的问题。
+- **开发详述**：
+  - `hud/main_bridge.js`：移除遗留的 `transcript.jsonl` 5 秒工具权限盲猜逻辑（`classifyToolCallsWait`），统一以在线 LS `traj` 作为后端等待态权威源；收紧 LS `RUNNING / BUSY` 期间 `waitingSteps` 判定，仅当明确存在 `askQuestion` 或 `requestedInteraction` 交互请求时才进入 `ask` 状态。
+  - `hud/preload_hud.js`：将 `detectDomWaitKind()` 与 `detectDomBusy()` 收敛至当前可见会话容器，并忽略最新 `user-input-step` 之前的历史确认/审核卡片；前台 `ask` 提示音增加 `250ms` 持续防抖并移除每帧冷却清零（隐藏窗口后台提醒仍保持即时触发）。
+
+### 修复本地日志乱序/重复步数导致的统计偏移
+- **简述**：解决了会话日志乱序写入或重复步数导致的轮次、上下文与总吞吐统计偏差问题。
+- **开发详述**：
+  - `hud/main_bridge.js`：重构 `transcript.jsonl` 增量解析，按步数索引独立追踪模型步数 Token、用户输入步数与 `CHECKPOINT` 压缩检查点，并持久化记录每轮启动基线 `roundBase`，防止历史记录回写覆盖最新状态或重复累加指标。
+
+### 优化 Language Server 连接复用与瞬断保护
+- **简述**：优化了本地语言服务的连接稳定性与空闲资源占用，避免短暂断连引发挂件状态闪烁。
+- **开发详述**：
+  - `hud/main_bridge.js`：为本地 Connect-RPC 启用 HTTP/HTTPS `Keep-Alive` 连接池并锁定已验证协议（`verifiedHubProto`），新增失效节点 `8s` 冷却黑名单（`deadHubMap`）、`markHubHealthy()` 成功恢复清理与全节点不可达 `5s` 退避重试。
+  - 轨迹汇总缓存升级为动静分级 TTL（存在活跃任务且窗口可见时 `300ms`，全员空闲或全窗隐藏时 `1000ms`）；LS 短暂不可达时，前台会话状态冻结沿用最近一次已知在线状态（`15s` TTL）。
+
+### 修复切会话瞬态误判与窗口切回同步
+- **简述**：解决了切换对话瞬间因旧界面残留元素导致的误判，以及切回窗口后表情轮播偶发停滞的问题。
+- **开发详述**：
+  - `hud/preload_hud.js`：新增会话切换就绪门控，待新会话状态实际返回后再启用 DOM 忙碌/等待检测；切对话窗口时自动收起旧完成报告不残留弹出；在 `window.focus` 及可见态恢复时立即同步最新状态并兜底调度 `schedulePoseRotation()` + `updatePetPoseDom()`。
+
+---
+
+## 已知留存 / 待观察项（`dev`）
+
+- **上游 LS 瞬态 Fail-Open 满额兜底快照**：偶发观测到上游 LS 配额降级返回单组 `100%` 默认桶，暂通过 `debugRpcAudit` 持续观察复现频率，待评估基于物理时钟不变量的通用兜底策略。
+- **后台跨会话待机抽卡台词**：前端 `getBgStarSummary()` 与台词路由钩子已预留，具体台词库与抽卡分流待后续版本实装。
+
+---
+
+## 安装与更新提示
+
+- 直接双击 `install-hud.bat`（或运行 `node setup.cjs`）即可覆盖更新；若此前安装过 `<= v0.8.x` 旧版本，请先运行旧版 `uninstall-hud.bat` 卸载后再安装。

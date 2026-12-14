@@ -49,9 +49,7 @@ function resolveAntigravityResourcesDir(explicitDir) {
       path.join(localApp, 'Programs', 'antigravity', 'resources'),
       path.join(localApp, 'Programs', 'Antigravity', 'resources')
     );
-  } else if (process.platform === 'darwin') {
-    candidates.push('/Applications/Antigravity.app/Contents/Resources');
-  } else {
+  } else if (process.platform === 'linux') {
     candidates.push(
       '/opt/Antigravity/resources',
       '/usr/share/antigravity/resources',
