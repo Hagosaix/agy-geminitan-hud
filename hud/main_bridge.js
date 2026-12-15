@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.9.6+1214';
+    const FALLBACK_PLUGIN_VERSION = '0.9.7+1215';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -299,7 +299,7 @@
       }
     }
 
-    const MAX_HTTP_RESPONSE_BYTES = 5 * 1024 * 1024;
+    const MAX_HTTP_RESPONSE_BYTES = 24 * 1024 * 1024;
     const lsHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 4, keepAliveMsecs: 15000 });
     const lsHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4, keepAliveMsecs: 15000, rejectUnauthorized: false });
 
@@ -1122,6 +1122,7 @@
         plannerStepTokens: new Map(),
         seenUserStepIndices: new Set(),
         seenCheckpointIndices: new Set(),
+        userRoundTimestamps: [],
         roundBase: null,
         lastPlannerTokens: 0,
         baseContextTokens: 0,
@@ -1173,13 +1174,15 @@
         if (!isRepeatUser) {
           if (stepIdx >= 0) acc.seenUserStepIndices.add(stepIdx);
           const preDenom = acc.inputTokens + acc.cacheReadTokens;
+          const isForkMidStepWithoutCtx = acc.rounds === 0 && stepIdx > 0 && acc.contextTokens === 0;
           acc.roundBase = {
             round: acc.rounds + 1,
             totalTokens: acc.inputTokens + acc.cacheReadTokens + acc.outputTokens,
-            contextTokens: acc.contextTokens,
+            contextTokens: isForkMidStepWithoutCtx ? null : acc.contextTokens,
             cacheHitPct: preDenom > 0 ? Math.min(100, Math.round((acc.cacheReadTokens / preDenom) * 1000) / 10) : null
           };
           acc.rounds += 1;
+          if (createdMs > 0) acc.userRoundTimestamps.push(createdMs);
           if (!acc.firstPromptEstTok) {
             acc.firstPromptEstTok = Math.round(clean.length / 4);
           }
@@ -1304,6 +1307,7 @@
         compactions: 0,
         cacheHitPct: null,
         roundBase: null,
+        userRoundTimestamps: [],
         isThinking: false,
         waitState: '',
         lastStepType: '',
@@ -1374,6 +1378,7 @@
         out.compactions = acc.compactions;
         out.postCompactPending = Boolean(acc.postCompactPending);
         out.roundBase = acc.roundBase ? { ...acc.roundBase } : null;
+        out.userRoundTimestamps = acc.userRoundTimestamps.slice();
         out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
         const denom = out.inputTokens + out.cacheReadTokens;
         out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
@@ -1582,11 +1587,120 @@
       return uris;
     }
 
-    function resolveConvMeta(convId, traj) {
-      const cached = _convMetaCache.get(convId);
-      if (cached && !cached.isFallbackProj && !cached.isFallbackTitle) {
+    const NON_MAINLINE_TRAJ_TYPES = new Set([
+      'CORTEX_TRAJECTORY_TYPE_INTERACTIVE_CASCADE',
+      'CORTEX_TRAJECTORY_TYPE_BROWSER',
+      'CORTEX_TRAJECTORY_TYPE_COMMIT_MESSAGE_GENERATION',
+      'CORTEX_TRAJECTORY_TYPE_CHECKPOINT',
+      'CORTEX_TRAJECTORY_TYPE_APPLIER',
+      'CORTEX_TRAJECTORY_TYPE_TOOL_CALL_PROPOSAL',
+      'CORTEX_TRAJECTORY_TYPE_TRAJECTORY_CHOICE',
+      'CORTEX_TRAJECTORY_TYPE_LLM_JUDGE',
+      'CORTEX_TRAJECTORY_TYPE_BRAIN_UPDATE',
+      'CORTEX_TRAJECTORY_TYPE_KNOWLEDGE_GENERATION',
+      17, 20, 23, 6, 11, 12, 13, 14, 16, 21
+    ]);
+
+    function isSideQuestionTrajectory(traj) {
+      if (!traj || typeof traj !== 'object') return false;
+      const t = traj.trajectoryType;
+      return t === 'CORTEX_TRAJECTORY_TYPE_SIDE_QUESTION' || t === 22;
+    }
+
+    function extractForkParentConvId(traj) {
+      if (!traj || typeof traj !== 'object') return '';
+      const raw = String(
+        traj.forkParentConversationId ||
+        (traj.trajectoryMetadata && traj.trajectoryMetadata.parentConversationId) ||
+        ''
+      ).trim().toLowerCase();
+      return UUID_RE.test(raw) ? raw : '';
+    }
+
+    function isTrackableTrajectory(traj) {
+      if (!traj || typeof traj !== 'object') return false;
+      if (isSideQuestionTrajectory(traj)) return true;
+      const tm = traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object'
+        ? traj.trajectoryMetadata
+        : null;
+      if (tm) {
+        if (tm.parentConversationId || tm.subagentSpec || tm.isBattleModeFork) return false;
+        if (tm.sourceMetadata && tm.sourceMetadata.hideFromConversationList) return false;
+      }
+      if (traj.trajectoryType !== undefined && traj.trajectoryType !== null && NON_MAINLINE_TRAJ_TYPES.has(traj.trajectoryType)) {
+        return false;
+      }
+      return true;
+    }
+
+    function parseProtoTimestampMs(tsVal) {
+      if (!tsVal) return 0;
+      if (typeof tsVal === 'string') {
+        const ms = Date.parse(tsVal);
+        return Number.isFinite(ms) && ms > 0 ? ms : 0;
+      }
+      if (typeof tsVal === 'number') {
+        if (!Number.isFinite(tsVal) || tsVal <= 0) return 0;
+        return tsVal < 1e11 ? Math.round(tsVal * 1000) : Math.round(tsVal);
+      }
+      if (typeof tsVal === 'object') {
+        const sec = Number(tsVal.seconds);
+        const nanos = Number(tsVal.nanos) || 0;
+        if (Number.isFinite(sec) && sec > 0) {
+          return Math.round(sec * 1000 + nanos / 1e6);
+        }
+      }
+      return 0;
+    }
+
+    function lookupSideQuestionTitle(parentTraj, convId) {
+      const map = parentTraj && parentTraj.annotations && parentTraj.annotations.sideQuestionTitles;
+      if (!map || typeof map !== 'object') return '';
+      const normCid = String(convId || '').trim().toLowerCase();
+      if (!normCid) return '';
+      if (typeof map[normCid] === 'string' && map[normCid].trim()) return map[normCid].trim();
+      if (typeof map[convId] === 'string' && map[convId].trim()) return map[convId].trim();
+      for (const k of Object.keys(map)) {
+        if (k.trim().toLowerCase() === normCid && typeof map[k] === 'string' && map[k].trim()) {
+          return map[k].trim();
+        }
+      }
+      return '';
+    }
+
+    function lookupTrajFromSummaries(summariesMap, targetCid) {
+      if (!summariesMap || typeof summariesMap !== 'object' || !targetCid) return null;
+      if (summariesMap[targetCid]) return summariesMap[targetCid];
+      const norm = String(targetCid).trim().toLowerCase();
+      if (summariesMap[norm]) return summariesMap[norm];
+      for (const k of Object.keys(summariesMap)) {
+        if (k.trim().toLowerCase() === norm) return summariesMap[k];
+      }
+      return null;
+    }
+
+    function resolveConvMeta(convId, traj, summariesMap = null) {
+      const normCid = String(convId || '').trim().toLowerCase();
+      const cacheKey = normCid || convId;
+      const isSide = isSideQuestionTrajectory(traj);
+      const cached = _convMetaCache.get(cacheKey);
+      if (!isSide && cached && !cached.isFallbackProj && !cached.isFallbackTitle) {
         return cached;
       }
+
+      const effSummaries = (summariesMap && typeof summariesMap === 'object')
+        ? summariesMap
+        : _getCachedSummariesMapHook();
+      const parentId = isSide ? extractForkParentConvId(traj) : '';
+      const parentTraj = (isSide && parentId && parentId !== normCid)
+        ? lookupTrajFromSummaries(effSummaries, parentId)
+        : null;
+      const sideTitle = isSide ? lookupSideQuestionTitle(parentTraj, normCid) : '';
+
+      if (isSide && cached && !cached.isFallbackProj && !cached.isFallbackTitle && (!sideTitle || sideTitle === cached.title)) {
+        return cached;
+      }
+
       const rawTitle = traj
         ? String((typeof traj.summary === 'string' && traj.summary.trim()) || (typeof traj.title === 'string' && traj.title.trim()) || '').trim()
         : '';
@@ -1609,35 +1723,45 @@
           }
         }
       }
+      if (!projectName && isSide && parentId && parentId !== normCid) {
+        const parentMeta = resolveConvMeta(parentId, parentTraj, effSummaries);
+        if (parentMeta && parentMeta.projectName) {
+          if (!parentMeta.isFallbackProj || !(cached && cached.projectName && !cached.isFallbackProj)) {
+            projectName = parentMeta.projectName;
+            isFallbackProj = Boolean(parentMeta.isFallbackProj);
+          }
+        }
+      }
       if (!projectName) {
         if (cached && cached.projectName && cached.projectName !== '当前项目') {
           projectName = cached.projectName;
           isFallbackProj = cached.isFallbackProj;
         } else {
-          projectName = rawTitle || '当前项目';
+          projectName = (!isSide && rawTitle) || '当前项目';
           isFallbackProj = true;
         }
       }
 
-      let title = rawTitle;
-      let isFallbackTitle = !rawTitle;
+      const preferredTitle = isSide ? (sideTitle || rawTitle) : rawTitle;
+      let title = preferredTitle;
+      let isFallbackTitle = !preferredTitle;
       if (!title) {
         if (cached && cached.title && !cached.isFallbackTitle) {
           title = cached.title;
           isFallbackTitle = false;
         } else {
-          title = `对话 ${String(convId || '').slice(0, 8)}`;
+          title = isSide ? '旁支提问' : `对话 ${String(convId || '').slice(0, 8)}`;
           isFallbackTitle = true;
         }
       }
 
       const next = { projectName, title, isFallbackProj, isFallbackTitle };
-      if (_convMetaCache.has(convId)) _convMetaCache.delete(convId);
+      if (_convMetaCache.has(cacheKey)) _convMetaCache.delete(cacheKey);
       else if (_convMetaCache.size >= MAX_CONV_META_CACHE) {
         const oldest = _convMetaCache.keys().next().value;
         if (oldest !== undefined) _convMetaCache.delete(oldest);
       }
-      _convMetaCache.set(convId, next);
+      _convMetaCache.set(cacheKey, next);
       return next;
     }
 
@@ -1756,6 +1880,7 @@
     let _hasGlobalActiveSessionHook = () => false;
     let _onQuotaUpdatedHook = null;
     let _onIdleParsedSnapshotHook = null;
+    let _getCachedSummariesMapHook = () => null;
 
     const lsBridgeManager = (() => {
       const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
@@ -2105,11 +2230,19 @@
         }
         _summariesInFlight = (async () => {
           try {
-            const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: true }, 2500);
+            const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: false }, 2500);
             if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
+              const rawSummaries = trajRes.trajectorySummaries;
+              const filteredSummaries = {};
+              for (const k of Object.keys(rawSummaries)) {
+                const traj = rawSummaries[k];
+                if (!isTrackableTrajectory(traj)) continue;
+                const normKey = String(k || '').trim().toLowerCase();
+                filteredSummaries[UUID_RE.test(normKey) ? normKey : k] = traj;
+              }
               const fetchedAt = Date.now();
               _cachedLsSummaries = {
-                summaries: trajRes.trajectorySummaries,
+                summaries: filteredSummaries,
                 fetchedAt,
                 lastOk: true
               };
@@ -2363,6 +2496,10 @@
         };
       }
 
+      function getCachedSummariesMap() {
+        return _cachedLsSummaries && _cachedLsSummaries.summaries ? _cachedLsSummaries.summaries : null;
+      }
+
       return {
         getUserStatus,
         getModelCatalog,
@@ -2376,6 +2513,7 @@
         getQuotaForceAtThinking,
         forceRefreshAll,
         fetchTrajectorySummaries: _fetchLsTrajectorySummaries,
+        getCachedSummariesMap,
         ensureConvGenMetadata,
         getContextInfo
       };
@@ -2509,23 +2647,29 @@
             return {
               totalTokens: snap.totalTokens || 0,
               contextTokens: snap.contextTokens || 0,
-              cacheHitPct: snap.cacheHitPct !== undefined ? snap.cacheHitPct : null
+              cacheHitPct: snap.cacheHitPct !== undefined ? snap.cacheHitPct : null,
+              hasSource: true
             };
           }
         }
         if (rb) {
           return {
             totalTokens: rb.totalTokens || 0,
-            contextTokens: rb.contextTokens || 0,
-            cacheHitPct: rb.cacheHitPct !== undefined ? rb.cacheHitPct : null
+            contextTokens: rb.contextTokens === null ? null : (rb.contextTokens || 0),
+            cacheHitPct: rb.cacheHitPct !== undefined ? rb.cacheHitPct : null,
+            hasSource: true
           };
         }
-        return { totalTokens: 0, contextTokens: 0, cacheHitPct: null };
+        return { totalTokens: 0, contextTokens: 0, cacheHitPct: null, hasSource: false };
       }
 
-      function createTurnEntry(convId, liveState, curSteps, now, preParsed = null) {
+      function createTurnEntry(convId, liveState, curSteps, now, preParsed = null, traj = null) {
+        const isSide = isSideQuestionTrajectory(traj);
+        const parentConvId = isSide ? extractForkParentConvId(traj) : '';
         return {
           convId,
+          isSide,
+          parentConvId,
           base: resolveTurnBaseline(convId, curSteps, preParsed, liveState === 'idle'),
           startedAtMs: now,
           lastWorkTickMs: liveState === 'working' ? now : 0,
@@ -2558,7 +2702,7 @@
       function hasActiveWork() {
         if (_activeTurns.size > 0 || _settleInFlightMap.size > 0) return true;
         for (const item of _bgMap.values()) {
-          if (item.state === 'working' || item.state === 'interrupt') return true;
+          if (item.state === 'working' || item.state === 'side_working' || item.state === 'interrupt') return true;
         }
         return false;
       }
@@ -2594,14 +2738,33 @@
             return null;
           }
 
+          const existingTurn = _activeTurns.get(convId) || null;
+          const isSide = Boolean(
+            (opts && opts.isSide) ||
+            isSideQuestionTrajectory(traj) ||
+            (existingTurn && existingTurn.isSide)
+          );
+          const parentConvId = isSide
+            ? (extractForkParentConvId(traj) || (opts && opts.parentConvId) || (existingTurn && existingTurn.parentConvId) || '')
+            : '';
+
           const parsed = parseTranscript(convId);
           const finalSteps = Math.max(
             parsed.steps || 0,
             traj && Number(traj.stepCount) > 0 ? Number(traj.stepCount) : 0
           );
-          const finalRounds = parsed.rounds || (finalSteps > 0 ? 1 : 0);
+          let finalRounds = parsed.rounds || (finalSteps > 0 ? 1 : 0);
+          if (isSide) {
+            const forkCreatedMs = parseProtoTimestampMs(traj && traj.createdTime);
+            if (forkCreatedMs > 0 && Array.isArray(parsed.userRoundTimestamps) && parsed.userRoundTimestamps.length > 0) {
+              const sideRounds = parsed.userRoundTimestamps.filter((ts) => ts >= forkCreatedMs - 2000).length;
+              if (sideRounds > 0) {
+                finalRounds = sideRounds;
+              }
+            }
+          }
           const terminalState = resolveConvTerminalState(traj, parsed);
-          const settledKey = `${finalSteps}:${parsed.rounds}:${terminalState}`;
+          const settledKey = `${finalSteps}:${finalRounds}:${terminalState}`;
 
           const prevSettled = _lastSettledMap.get(convId);
           if (prevSettled && prevSettled.key === settledKey) {
@@ -2617,14 +2780,14 @@
             return prevSettled.report;
           }
 
-          let turnEntry = _activeTurns.get(convId) || null;
+          let turnEntry = existingTurn;
           if (!turnEntry) {
             let hasStepCatchup = false;
             if (_knownStepMap.has(convId)) {
               hasStepCatchup = finalSteps > _knownStepMap.get(convId);
             } else if (finalSteps > 0) {
-              const mtimeMs = getTranscriptMtimeMs(convId);
-              if (mtimeMs > 0 && now - mtimeMs <= DELAYED_HIST_MTIME_LIMIT_MS) {
+              const actMs = Math.max(getTranscriptMtimeMs(convId), parseProtoTimestampMs(traj && traj.lastModifiedTime));
+              if (actMs > 0 && now - actMs <= DELAYED_HIST_MTIME_LIMIT_MS) {
                 hasStepCatchup = true;
               } else {
                 _knownStepMap.set(convId, finalSteps);
@@ -2634,7 +2797,7 @@
               return null;
             }
             const hadOtherActive = _activeTurns.size >= 1;
-            turnEntry = createTurnEntry(convId, 'idle', finalSteps, now, parsed);
+            turnEntry = createTurnEntry(convId, 'idle', finalSteps, now, parsed, traj);
             if (hadOtherActive) {
               turnEntry.overlapped = true;
               for (const other of _activeTurns.values()) {
@@ -2642,6 +2805,8 @@
               }
             }
             _activeTurns.set(convId, turnEntry);
+          } else if (!turnEntry.base.hasSource && parsed.roundBase) {
+            turnEntry.base = resolveTurnBaseline(convId, finalSteps, parsed, true);
           }
 
           try {
@@ -2770,8 +2935,9 @@
               rawSrvMax > 0 ? 'server' : 'observed'
             );
             const afterCtxPct = effCtxMax > 0 ? Math.min(100, round1((afterCtxTok / effCtxMax) * 100)) : null;
-            const baseCtxTok = typeof turnEntry.base.contextTokens === 'number' ? turnEntry.base.contextTokens : 0;
-            const baseCtxPct = effCtxMax > 0 ? Math.min(100, round1((baseCtxTok / effCtxMax) * 100)) : null;
+            const hasBaseCtxTok = turnEntry.base.contextTokens !== null && typeof turnEntry.base.contextTokens === 'number';
+            const baseCtxTok = hasBaseCtxTok ? turnEntry.base.contextTokens : null;
+            const baseCtxPct = (baseCtxTok !== null && effCtxMax > 0) ? Math.min(100, round1((baseCtxTok / effCtxMax) * 100)) : null;
             const deltaCtxPct = (baseCtxPct !== null && afterCtxPct !== null)
               ? round1(afterCtxPct - baseCtxPct)
               : null;
@@ -2804,6 +2970,8 @@
             const reportItem = {
               id: `${convId}:${finalSteps}:${doneAtMs}`,
               convId,
+              isSide,
+              parentConvId,
               projectName: meta.projectName,
               title: meta.title,
               round: finalRounds,
@@ -2835,7 +3003,7 @@
             _lastSettledMap.set(convId, { key: settledKey, report: reportItem });
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
             _idleSnapMap.set(convId, {
-              rounds: finalRounds,
+              rounds: parsed.rounds || finalRounds,
               steps: finalSteps,
               totalTokens: afterTotTok,
               contextTokens: afterCtxTok,
@@ -2865,19 +3033,30 @@
         if (!report) {
           if (!_activeTurns.has(cid)) {
             const stale = _bgMap.get(cid);
-            if (stale && (stale.state === 'working' || stale.state === 'interrupt')) {
+            if (stale && (stale.state === 'working' || stale.state === 'side_working' || stale.state === 'interrupt')) {
               _bgMap.delete(cid);
             }
           }
           return;
         }
         const curBg = _bgMap.get(cid);
-        if (curBg && (curBg.state === 'working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
+        if (curBg && (curBg.state === 'working' || curBg.state === 'side_working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
           return;
         }
         const term = report.terminalState;
         if (term === 'canceled') {
           _bgMap.delete(cid);
+          return;
+        }
+        const isSide = Boolean((report && report.isSide) || isSideQuestionTrajectory(traj));
+        if (isSide) {
+          _bgMap.delete(cid);
+          const now = Date.now();
+          if (term === 'error') {
+            pushBgEvent('bg_error', cid, now);
+          } else {
+            pushBgEvent('bg_done', cid, now);
+          }
           return;
         }
         if (fromForegroundSettle && windowRegistry.isConvActiveInAnyWindow(cid)) {
@@ -2967,11 +3146,14 @@
             _knownStepMap.set(cid, stepCount);
             const cls = classifyTrajState(traj);
             if (cls.state === 'working' || cls.state === 'interrupt') {
-              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now));
-              const meta = resolveConvMeta(cid, traj);
+              const bgState = (cls.state === 'working' && isSideQuestionTrajectory(traj))
+                ? 'side_working'
+                : cls.state;
+              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now, null, traj));
+              const meta = resolveConvMeta(cid, traj, summaries);
               _bgMap.set(cid, {
                 convId: cid,
-                state: cls.state,
+                state: bgState,
                 projectName: meta.projectName,
                 stepIndex: stepCount,
                 updatedAtMs: now
@@ -3013,31 +3195,38 @@
 
             let te = _activeTurns.get(cid);
             if (!te) {
-              te = createTurnEntry(cid, cls.state, stepCount, now);
+              te = createTurnEntry(cid, cls.state, stepCount, now, null, traj);
               _activeTurns.set(cid, te);
-            } else if (cls.state === 'working') {
-              if (te.lastWorkTickMs > 0) {
+            } else {
+              if (!te.isSide && isSideQuestionTrajectory(traj)) te.isSide = true;
+              if (te.isSide && !te.parentConvId) te.parentConvId = extractForkParentConvId(traj);
+              if (cls.state === 'working') {
+                if (te.lastWorkTickMs > 0) {
+                  te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
+                }
+                te.lastWorkTickMs = now;
+              } else if (te.lastWorkTickMs > 0) {
                 te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
+                te.lastWorkTickMs = 0;
               }
-              te.lastWorkTickMs = now;
-            } else if (te.lastWorkTickMs > 0) {
-              te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
-              te.lastWorkTickMs = 0;
             }
 
+            const bgState = (cls.state === 'working' && isSideQuestionTrajectory(traj))
+              ? 'side_working'
+              : cls.state;
             const prevBg = _bgMap.get(cid);
             const wasInterrupt = Boolean(prevBg && prevBg.state === 'interrupt');
-            const meta = resolveConvMeta(cid, traj);
-            const changed = !prevBg || prevBg.state !== cls.state || prevBg.stepIndex !== stepCount;
+            const meta = resolveConvMeta(cid, traj, summaries);
+            const changed = !prevBg || prevBg.state !== bgState || prevBg.stepIndex !== stepCount;
             _bgMap.set(cid, {
               convId: cid,
-              state: cls.state,
+              state: bgState,
               projectName: meta.projectName,
               stepIndex: stepCount,
               updatedAtMs: changed ? now : prevBg.updatedAtMs
             });
 
-            if (cls.state === 'interrupt' && !wasInterrupt && !windowRegistry.isConvVisibleForeground(cid)) {
+            if (bgState === 'interrupt' && !wasInterrupt && !windowRegistry.isConvVisibleForeground(cid)) {
               const lastIntAt = _lastInterruptEventAtMap.get(cid) || 0;
               if (now - lastIntAt >= BG_INTERRUPT_COOLDOWN_MS) {
                 _lastInterruptEventAtMap.set(cid, now);
@@ -3065,8 +3254,10 @@
           }
 
           if (!_knownStepMap.has(cid)) {
-            const mtimeMs = stepCount > 0 ? getTranscriptMtimeMs(cid) : 0;
-            if (!mtimeMs || now - mtimeMs > DELAYED_HIST_MTIME_LIMIT_MS) {
+            const actMs = stepCount > 0
+              ? Math.max(getTranscriptMtimeMs(cid), parseProtoTimestampMs(traj && traj.lastModifiedTime))
+              : 0;
+            if (!actMs || now - actMs > DELAYED_HIST_MTIME_LIMIT_MS) {
               _knownStepMap.set(cid, stepCount);
               continue;
             }
@@ -3139,6 +3330,7 @@
     _hasGlobalActiveSessionHook = () => bgTracker.hasActiveWork();
     _onQuotaUpdatedHook = (q, origin) => bgTracker.onQuotaUpdated(q, origin);
     _onIdleParsedSnapshotHook = (cid, parsed) => bgTracker.recordIdleSnapshotIfClean(cid, parsed);
+    _getCachedSummariesMapHook = () => lsBridgeManager.getCachedSummariesMap();
 
     function loadPluginVersion() {
       const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);

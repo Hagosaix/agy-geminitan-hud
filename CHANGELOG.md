@@ -1,3 +1,35 @@
+# v0.9.7+1215 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.9.6+1214` 的增量适配更新，聚焦旁支提问 / Side Question 事件追踪、独立星标视觉与统一结算支持）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新增特性
+
+### 旁支提问（Side Question）事件追踪与专属后台星标
+- **简述**：新增对侧栏旁支提问（Side Question）的全链路状态感知：旁支运行期间挂件角落会亮起冰蓝色呼吸星标，完成后即时播放完成/异常提示音且不残留未读绿星，不再遗漏旁支提问的进度与状态。
+- **开发详述**：
+  - `hud/main_bridge.js`：
+    - 将 `GetAllCascadeTrajectories` 参数调整为 `{ excludeSubtrajectories: false }`，并将本地 RPC 响应体上限 `MAX_HTTP_RESPONSE_BYTES` 从 `5MB` 提升至 `24MB` 以承接含子轨迹的摘要响应。
+    - 新增 `isSideQuestionTrajectory()`（识别 `CORTEX_TRAJECTORY_TYPE_SIDE_QUESTION` / enum `22`）、`extractForkParentConvId()` 与 `isTrackableTrajectory()`，仅放行主线会话与旁支提问轨迹，同时基于 `NON_MAINLINE_TRAJ_TYPES` 与 `trajectoryMetadata`（`parentConversationId` / `subagentSpec` / `isBattleModeFork` / `hideFromConversationList`）过滤浏览器、子代理、Commit 生成、Checkpoint、Applier、Knowledge 等非主线内部子轨迹。
+    - `bgTracker` 为运行中的旁支提问分配独立状态 `side_working`（纳入 `hasActiveWork()` 判断）；结算完成后直接清理 `_bgMap` 不残留未读 `done` 星标，并按终态派发 `bg_done` / `bg_error` 后台提示音事件。
+  - `hud/preload_hud.js`：
+    - 为 `.agt-bg-star` 新增 `side_working` 冰蓝水晶呼吸动效及浅色宿主主题样式（`.is-host-light`），并在挂件挂载、状态切换与宿主主题同步时自动切换浅色类。
+    - 扩展 `BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done']`，并将 `count >= 3` 重载急闪升级（`isHeavy`）收紧至 `working` / `done` 状态。
+
+### 旁支提问统一结算与「📋 任务记录」展示适配
+- **简述**：将旁支提问纳入主进程统一回合结算与「📋 任务记录」表单，支持自动继承所属项目名与旁支标题，并用 `↳` 标记区分主线对话与旁支提问。
+- **开发详述**：
+  - `hud/main_bridge.js`：
+    - 新增 `lookupSideQuestionTitle()`、`lookupTrajFromSummaries()`、`parseProtoTimestampMs()` 与 `_getCachedSummariesMapHook`（桥接 `lsBridgeManager.getCachedSummariesMap()`）；`resolveConvMeta()` 为旁支提问优先从父会话 `annotations.sideQuestionTitles` 解析标题（兜底 `'旁支提问'`），并沿 `parentId` 自动继承父会话 `projectName`。
+    - `parseTranscript()` 新增 `userRoundTimestamps`，旁支结算按 `traj.createdTime`（-2s 容差）统计分叉后的实际轮次；针对分叉中段启动且无初始上下文基线的场景（`isForkMidStepWithoutCtx`）将 `roundBase.contextTokens` 置为 `null` 并引入 `hasSource` 延迟补采，避免首轮上下文增量虚高。
+    - 未知会话的延迟补结窗口改取 `Math.max(getTranscriptMtimeMs(cid), parseProtoTimestampMs(traj.lastModifiedTime))`，结算报告新增 `isSide` 与 `parentConvId` 字段。
+  - `hud/preload_hud.js`：
+    - 微调「📋 任务记录」表单列宽（`38px 32px 36px 34px 58px 58px 22px`）；轮次列为旁支记录追加 `↳` 标识，当前会话或其直属旁支均高亮标注 `✦`（如 `✦↳R1`），悬停提示区分展示「当前旁支 / 后台旁支」。
+
+---
+
 # v0.9.6+1214 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（自 `v0.9.3+1207` 累计集成 `v0.9.4+1213` 稳定性维护、`v0.9.5+1214` 跨会话并发感知与统一结算大更新，以及主进程账本/连接层边界加固）。

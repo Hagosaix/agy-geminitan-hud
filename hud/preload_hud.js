@@ -447,6 +447,29 @@
   --glow-outer: rgba(147, 51, 234, 0.65);
   animation: agt-star-fast 0.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+#${IDS.petRoot} .agt-bg-star[data-state="side_working"] {
+  --gem-c0: #eff6ff;
+  --gem-c1: #93c5fd;
+  --gem-c2: #60a5fa;
+  --gem-c3: #2563eb;
+  --gem-center: #f0f9ff;
+  --gem-facet-d1: #3b82f6;
+  --gem-facet-d2: #1d4ed8;
+  --glow-color: rgba(96, 165, 250, 0.76);
+  --glow-outer: rgba(59, 130, 246, 0.40);
+  animation: agt-star-slow 2.45s ease-in-out infinite;
+}
+#${IDS.petRoot} .agt-bg-star.is-host-light[data-state="side_working"] {
+  --gem-c0: #dbeafe;
+  --gem-c1: #60a5fa;
+  --gem-c2: #2563eb;
+  --gem-c3: #1e40af;
+  --gem-center: #eff6ff;
+  --gem-facet-d1: #1d4ed8;
+  --gem-facet-d2: #1e3a8a;
+  --glow-color: rgba(37, 99, 235, 0.56);
+  --glow-outer: rgba(29, 78, 216, 0.28);
+}
 #${IDS.petRoot} .agt-bg-star[data-state="done"] {
   --gem-c0: #ecfdf5;
   --gem-c1: #a7f3d0;
@@ -1137,7 +1160,7 @@
 .agt-hist-thead,
 .agt-hist-row {
   display: grid;
-  grid-template-columns: 32px 32px 36px 34px 60px 60px 24px;
+  grid-template-columns: 38px 32px 36px 34px 58px 58px 22px;
   column-gap: 2px;
   align-items: center;
   width: 290px;
@@ -1612,10 +1635,10 @@
       lg: 0.26,
       xl: 0.32
     };
-    const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'done'];
+    const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.9.6+1214',
+      pluginVersion: '0.9.7+1215',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2667,7 +2690,7 @@
         .filter((x) => x.state === baseState)
         .sort((a, b) => (Number(b && b.updatedAtMs) || 0) - (Number(a && a.updatedAtMs) || 0));
       const count = matched.length;
-      const isHeavy = count >= 3;
+      const isHeavy = (baseState === 'working' || baseState === 'done') && count >= 3;
       let visualState = baseState;
       if (baseState === 'working') {
         visualState = isHeavy ? 'working_heavy' : 'working';
@@ -2693,6 +2716,9 @@
       if (!starEl) return;
       const { visualState } = getBgStarSummary();
       if (starEl.dataset.state !== visualState) {
+        if (visualState !== 'hidden') {
+          starEl.classList.toggle('is-host-light', isHostLightTheme(starEl));
+        }
         starEl.dataset.state = visualState;
       }
     }
@@ -4008,6 +4034,8 @@
       if (panel) panel.classList.toggle('is-light', isHostLightTheme(panel));
       const thoughtWrap = document.querySelector(`#${IDS.petRoot} .agt-thought-wrap`);
       if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
+      const bgStar = document.querySelector(`#${IDS.petRoot} .agt-bg-star`);
+      if (bgStar) bgStar.classList.toggle('is-host-light', isHostLightTheme(bgStar));
     }
 
     function abortRefreshChargeIfAny() {
@@ -4463,7 +4491,10 @@
     }
 
     function buildHistRowTitle(r, isCurrentConv) {
-      const tags = [isCurrentConv ? '当前对话' : (r.isBg ? '后台对话' : '其他对话')];
+      const scopeTag = r.isSide
+        ? (isCurrentConv ? '当前旁支' : '后台旁支')
+        : (isCurrentConv ? '当前对话' : (r.isBg ? '后台对话' : '其他对话'));
+      const tags = [scopeTag];
       if (r.isMerged) tags.push('区间合算');
       if (r.terminalState === 'canceled') tags.push('人工停止');
       else if (r.terminalState === 'error') tags.push('异常报错');
@@ -4530,9 +4561,11 @@
         rowsHtml = reports.map((r) => {
           if (!r || typeof r !== 'object') return '';
           const rowCid = String(r.convId || '').trim().toLowerCase();
-          const isCurrentConv = Boolean(curActiveCid && rowCid === curActiveCid);
+          const parentCid = String(r.parentConvId || '').trim().toLowerCase();
+          const isSide = Boolean(r.isSide);
+          const isCurrentConv = Boolean(curActiveCid && (rowCid === curActiveCid || (isSide && parentCid === curActiveCid)));
           const roundNum = (r.round !== null && r.round !== undefined) ? r.round : 0;
-          const roundTxt = isCurrentConv ? `✦R${roundNum}` : `R${roundNum}`;
+          const roundTxt = `${isCurrentConv ? '✦' : ''}${isSide ? '↳' : ''}R${roundNum}`;
           const roundCls = isCurrentConv ? 'agt-hist-round is-current' : 'agt-hist-round';
           let tail = '';
           if (r.isMerged === true) tail += '🔀';
@@ -4586,7 +4619,7 @@
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.9.6+1214';
+      const pluginVer = hud.pluginVersion || '0.9.7+1215';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -4869,6 +4902,8 @@
       document.body.appendChild(root);
       const thoughtWrap = root.querySelector('.agt-thought-wrap');
       if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
+      const bgStar = root.querySelector('.agt-bg-star');
+      if (bgStar) bgStar.classList.toggle('is-host-light', isHostLightTheme(root));
       applyPetPositionFromAnchor();
 
       const avatarBtn = root.querySelector('.agt-avatar-btn');

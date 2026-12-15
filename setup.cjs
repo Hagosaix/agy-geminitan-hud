@@ -18,6 +18,7 @@ const APP_DATA_DIR = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR
 
 const PLUGIN_DEST_DIR = path.join(GEMINI_CONFIG_DIR, 'plugins', PLUGIN_ID);
 const ASSETS_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'assets');
+const DOCS_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'docs');
 const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
 
 const HUD_BEGIN = '// ===== AGY_GEMINITAN_HUD_BEGIN =====';
@@ -164,6 +165,12 @@ function installHudAssets() {
   fs.copyFileSync(path.join(REPO_ROOT, 'plugin.json'), path.join(PLUGIN_DEST_DIR, 'plugin.json'));
   if (fs.existsSync(path.join(REPO_ROOT, 'README.md'))) {
     fs.copyFileSync(path.join(REPO_ROOT, 'README.md'), path.join(PLUGIN_DEST_DIR, 'README.md'));
+  }
+
+  const docsSrcDir = path.join(REPO_ROOT, 'docs');
+  fs.rmSync(DOCS_DEST_DIR, { recursive: true, force: true });
+  if (fs.existsSync(docsSrcDir)) {
+    fs.cpSync(docsSrcDir, DOCS_DEST_DIR, { recursive: true, force: true });
   }
 
   for (const f of ['logo.png', 'quota_dialogues.json', 'thinking_dialogues.json']) {
@@ -396,7 +403,7 @@ async function runDoctor(args, resourcesDir) {
       detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
         ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
         : (asarStatus.stagedReady
-            ? 'Candidate ASAR staged; run install-hud.bat while Antigravity is closed to apply.'
+            ? 'Candidate ASAR staged; run install.bat while Antigravity is closed to apply.'
             : (asarStatus.asarExists ? 'ASAR bridge not installed yet.' : 'Antigravity app.asar not found.'))
     },
     {
@@ -522,7 +529,7 @@ async function main() {
   } else {
     console.log('[agy-geminitan-hud] Antigravity is running; ASAR bridge validated & staged at:');
     console.log('  ', built.stagedPath);
-    console.log('  Close Antigravity and run `install-hud.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate AGY Gemini-tan HUD.');
+    console.log('  Close Antigravity and run `install.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate AGY Gemini-tan HUD.');
   }
 }
 
