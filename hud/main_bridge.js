@@ -2527,6 +2527,7 @@
       const DELAYED_HIST_MTIME_LIMIT_MS = 5000;
       const FG_SETTLE_HEADSTART_MS = 650;
       const BG_TRANSCRIPT_FLUSH_GRACE_MS = 350;
+      const PREV_SETTLED_REUSE_WINDOW_MS = 15000;
 
       let _isBootSeeded = false;
       const _knownStepMap = new Map();           // convId -> number
@@ -2771,6 +2772,10 @@
             _activeTurns.delete(convId);
             _idleGraceSinceMap.delete(convId);
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            const prevFinishedAt = Number(prevSettled.report && prevSettled.report.finishedAtMs) || 0;
+            if (!prevFinishedAt || now - prevFinishedAt > PREV_SETTLED_REUSE_WINDOW_MS) {
+              return null;
+            }
             if (opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > prevSettled.report.workMs) {
               prevSettled.report.workMs = Math.round(opts.fgWorkMs);
             }
@@ -3072,6 +3077,7 @@
         if (term === 'error') {
           _bgMap.set(cid, {
             convId: cid,
+            isSide: false,
             state: 'error',
             projectName: meta.projectName,
             stepIndex: report.steps,
@@ -3081,6 +3087,7 @@
         } else {
           _bgMap.set(cid, {
             convId: cid,
+            isSide: false,
             state: 'done',
             projectName: meta.projectName,
             stepIndex: report.steps,
@@ -3146,13 +3153,15 @@
             _knownStepMap.set(cid, stepCount);
             const cls = classifyTrajState(traj);
             if (cls.state === 'working' || cls.state === 'interrupt') {
-              const bgState = (cls.state === 'working' && isSideQuestionTrajectory(traj))
+              const isSide = isSideQuestionTrajectory(traj);
+              const bgState = (cls.state === 'working' && isSide)
                 ? 'side_working'
                 : cls.state;
               _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now, null, traj));
               const meta = resolveConvMeta(cid, traj, summaries);
               _bgMap.set(cid, {
                 convId: cid,
+                isSide,
                 state: bgState,
                 projectName: meta.projectName,
                 stepIndex: stepCount,
@@ -3211,7 +3220,8 @@
               }
             }
 
-            const bgState = (cls.state === 'working' && isSideQuestionTrajectory(traj))
+            const isSide = isSideQuestionTrajectory(traj);
+            const bgState = (cls.state === 'working' && isSide)
               ? 'side_working'
               : cls.state;
             const prevBg = _bgMap.get(cid);
@@ -3220,6 +3230,7 @@
             const changed = !prevBg || prevBg.state !== bgState || prevBg.stepIndex !== stepCount;
             _bgMap.set(cid, {
               convId: cid,
+              isSide,
               state: bgState,
               projectName: meta.projectName,
               stepIndex: stepCount,

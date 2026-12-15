@@ -28,6 +28,21 @@
   - `hud/preload_hud.js`：
     - 微调「📋 任务记录」表单列宽（`38px 32px 36px 34px 58px 58px 22px`）；轮次列为旁支记录追加 `↳` 标识，当前会话或其直属旁支均高亮标注 `✦`（如 `✦↳R1`），悬停提示区分展示「当前旁支 / 后台旁支」。
 
+## 改动与调整
+
+### 简化一键脚本命名与重组使用文档
+- **简述**：将 Windows 安装/卸载脚本简化命名为 `install.bat` / `uninstall.bat`，并将完整操作说明独立拆分为 `docs/MANUAL.md`，让 `README.md` 保持精简直观。
+- **开发详述**：
+  - 将 `install-hud.bat` / `uninstall-hud.bat` 重命名为 `install.bat` / `uninstall.bat`，并同步更新 `setup.cjs` 的 CLI 提示与暂存包激活说明。
+  - 新增完整使用手册 `docs/MANUAL.md`，精简重构 `README.md` 并更新 `docs/RISK_NOTICE.md`（补充旁支提问结算与临时快照回滚说明）；`setup.cjs` 的 `installHudAssets()` 同步将 `docs/` 目录复制至插件安装目录。
+
+## 修复与优化
+
+### 修复重复结算复用陈旧完成报告的边界问题
+- **简述**：收紧同一回合的结算结果复用窗口，避免会话结束一段时间后因状态抖动或误触发结算而重复弹出旧的完成报告。
+- **开发详述**：
+  - `hud/main_bridge.js`：在 `bgTracker` 中新增 `PREV_SETTLED_REUSE_WINDOW_MS = 15000`；`settleTurn()` 命中相同 `settledKey` 时校验 `prevSettled.report.finishedAtMs`，仅在 `15s` 并发竞态窗口内复用既有报告，超时直接返回 `null`。
+
 ---
 
 # v0.9.6+1214 (dev) 更新说明
@@ -132,4 +147,4 @@
 
 ## 安装与更新提示
 
-- 直接双击 `install-hud.bat`（或运行 `node setup.cjs`）即可覆盖更新；若此前安装过 `<= v0.8.x` 旧版本，请先运行旧版 `uninstall-hud.bat` 卸载后再安装。
+- 直接双击 `install.bat`（或运行 `node setup.cjs`）即可覆盖更新；若此前安装过 `<= v0.8.x` 旧版本，请先运行旧版 `uninstall-hud.bat` 卸载后再安装。

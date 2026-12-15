@@ -1552,6 +1552,8 @@
       return null;
     }
 
+    const SIDECAR_BOX_SELECTOR = '[data-testid*="side-question" i], [data-testid*="sidecar" i]';
+
     function extractUrlConvId() {
       const locPath = (window.location && window.location.pathname) ? String(window.location.pathname) : '';
       const locHash = (window.location && window.location.hash) ? String(window.location.hash) : '';
@@ -1559,11 +1561,123 @@
       return urlMatch ? urlMatch[1].toLowerCase() : '';
     }
 
-    function getActiveConversationView(urlConvId = extractUrlConvId()) {
+    function normalizeCascadeIdAttr(el) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      const raw = (el.getAttribute('data-cascade-id') || '').trim().toLowerCase();
+      if (!raw || raw === 'conversation') return '';
+      return /^[0-9a-f-]{8,}$/i.test(raw) ? raw : '';
+    }
+
+    function getEffectiveMainConvId() {
+      const raw = (hud.activeConvId && hud.activeConvId !== '__init__')
+        ? hud.activeConvId
+        : detectActiveConvId();
+      return String(raw || '').trim().toLowerCase();
+    }
+
+    function isKnownBgOrSideConvId(cid, mainCid) {
+      const normCid = String(cid || '').trim().toLowerCase();
+      const normMain = String(mainCid || '').trim().toLowerCase();
+      if (!normCid || normCid === normMain) return false;
+      if (!Array.isArray(hud.bgItems)) return false;
+      return hud.bgItems.some((x) => x && String(x.convId || '').trim().toLowerCase() === normCid);
+    }
+
+    function isKnownSidecarConvId(cid) {
+      const normCid = String(cid || '').trim().toLowerCase();
+      if (!normCid || !Array.isArray(hud.bgItems)) return false;
+      return hud.bgItems.some(
+        (x) => x && String(x.convId || '').trim().toLowerCase() === normCid && (x.isSide === true || x.state === 'side_working')
+      );
+    }
+
+    function isNodeOwnedByMainView(el, activeView, mainCid) {
+      if (!el || !activeView || !activeView.contains(el)) return false;
+      if (typeof el.closest === 'function') {
+        const nearView = el.closest('[data-testid="conversation-view"]');
+        if (nearView && nearView !== activeView && !nearView.contains(activeView)) return false;
+        const nearCas = el.closest('[data-cascade-id]');
+        if (nearCas) {
+          const casId = normalizeCascadeIdAttr(nearCas);
+          if (casId && mainCid && casId !== mainCid) return false;
+        }
+        const sideBox = el.closest(SIDECAR_BOX_SELECTOR);
+        if (sideBox && !sideBox.contains(activeView)) return false;
+      }
+      return true;
+    }
+
+    function findMainViewEl(selector, scopeEl, activeViewOrCid, maybeMainCid) {
+      if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return null;
+      const hasExplicitView = activeViewOrCid && typeof activeViewOrCid === 'object';
+      const activeView = hasExplicitView ? activeViewOrCid : scopeEl;
+      const mainCid = hasExplicitView ? String(maybeMainCid || '') : String(activeViewOrCid || '');
+      if (!activeView) return null;
+      const nodes = scopeEl.querySelectorAll(selector);
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (isVisibleEl(node) && isNodeOwnedByMainView(node, activeView, mainCid)) {
+          return node;
+        }
+      }
+      return null;
+    }
+
+    function queryMainViewAll(selector, scopeEl, activeViewOrCid, maybeMainCid) {
+      if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return [];
+      const hasExplicitView = activeViewOrCid && typeof activeViewOrCid === 'object';
+      const activeView = hasExplicitView ? activeViewOrCid : scopeEl;
+      const mainCid = hasExplicitView ? String(maybeMainCid || '') : String(activeViewOrCid || '');
+      if (!activeView) return [];
+      const nodes = scopeEl.querySelectorAll(selector);
+      const out = [];
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (isVisibleEl(node) && isNodeOwnedByMainView(node, activeView, mainCid)) {
+          out.push(node);
+        }
+      }
+      return out;
+    }
+
+    function getActiveConversationView(targetConvId = extractUrlConvId()) {
       const visibleViews = queryVisibleAll('[data-testid="conversation-view"]');
+      const normTarget = String(targetConvId || '').trim().toLowerCase();
+      if (normTarget) {
+        const exactView = visibleViews.find((v) => normalizeCascadeIdAttr(v) === normTarget);
+        if (exactView) return exactView;
+        const cascadeNodes = queryVisibleAll('[data-cascade-id]');
+        const exactCas = cascadeNodes.find((v) => normalizeCascadeIdAttr(v) === normTarget);
+        if (exactCas) return exactCas;
+        const placeholderView = visibleViews.find((v) => {
+          if (normalizeCascadeIdAttr(v) !== '') return false;
+          if (typeof v.closest === 'function') {
+            if (v.closest(SIDECAR_BOX_SELECTOR)) return false;
+            const ancCas = v.closest('[data-cascade-id]');
+            const ancCid = ancCas ? normalizeCascadeIdAttr(ancCas) : '';
+            if (ancCid && ancCid !== normTarget) return false;
+          }
+          return true;
+        });
+        return placeholderView || null;
+      }
+
       if (visibleViews.length === 0) return null;
-      return (urlConvId && visibleViews.find((v) => (v.getAttribute('data-cascade-id') || '').trim().toLowerCase() === urlConvId))
-        || visibleViews[visibleViews.length - 1];
+      const curActive = (hud.activeConvId && hud.activeConvId !== '__init__')
+        ? String(hud.activeConvId).trim().toLowerCase()
+        : '';
+      if (curActive) {
+        const matchedActive = visibleViews.find((v) => normalizeCascadeIdAttr(v) === curActive);
+        if (matchedActive) return matchedActive;
+      }
+      const nonSidecarViews = visibleViews.filter((v) => {
+        if (typeof v.closest === 'function' && v.closest(SIDECAR_BOX_SELECTOR)) return false;
+        const cid = normalizeCascadeIdAttr(v);
+        if (cid && isKnownSidecarConvId(cid)) return false;
+        return true;
+      });
+      const candidates = nonSidecarViews.filter((v) => !isKnownBgOrSideConvId(normalizeCascadeIdAttr(v), ''));
+      return candidates[0] || nonSidecarViews[0] || null;
     }
 
     function detectActiveConvId() {
@@ -1571,7 +1685,7 @@
       const urlConvId = extractUrlConvId();
       const docTitle = typeof document.title === 'string' ? document.title.trim() : '';
       const visibleViews = queryVisibleAll('[data-testid="conversation-view"]');
-      const activeView = visibleViews.length > 0 ? getActiveConversationView(urlConvId) : null;
+      const activeView = getActiveConversationView(urlConvId);
 
       if (activeView) {
         const attr = (activeView.getAttribute('data-cascade-id') || '').trim();
@@ -1589,16 +1703,38 @@
       }
 
       const hasAnyVisibleMsg = Boolean(findVisibleEl('[data-testid="user-input-step"], [data-testid="planner-response-text"]'));
-      const inputBox = findVisibleEl('[data-testid="agent-input-box"]') || document.querySelector('[data-testid="agent-input-box"]');
+      const isMainCandidateInput = (el) => {
+        if (!el || typeof el.closest !== 'function') return false;
+        if (el.closest(SIDECAR_BOX_SELECTOR)) return false;
+        const anc = el.closest('[data-cascade-id]');
+        const cid = anc ? normalizeCascadeIdAttr(anc) : '';
+        if (cid && isKnownSidecarConvId(cid)) return false;
+        return true;
+      };
+      const visInputs = queryVisibleAll('[data-testid="agent-input-box"]');
+      let inputBox = visInputs.find(isMainCandidateInput) || null;
+      if (!inputBox) {
+        const allInputs = document.querySelectorAll('[data-testid="agent-input-box"]');
+        for (let i = 0; i < allInputs.length; i++) {
+          if (isMainCandidateInput(allInputs[i])) {
+            inputBox = allInputs[i];
+            break;
+          }
+        }
+      }
       const ancestor = inputBox && typeof inputBox.closest === 'function' ? inputBox.closest('[data-cascade-id]') : null;
       if (ancestor && isVisibleEl(ancestor)) {
         const a = (ancestor.getAttribute('data-cascade-id') || '').trim();
-        if (!a || a === 'conversation') return '';
-        if (/^[0-9a-f-]{8,}$/i.test(a)) {
-          if (!urlConvId && locPath && !hasAnyVisibleMsg && (!docTitle || docTitle === 'Antigravity')) {
-            return '';
+        if (!a || a === 'conversation') {
+          if (!urlConvId) return '';
+        } else if (/^[0-9a-f-]{8,}$/i.test(a)) {
+          const normA = a.toLowerCase();
+          if (!urlConvId || normA === urlConvId) {
+            if (!urlConvId && locPath && !hasAnyVisibleMsg && (!docTitle || docTitle === 'Antigravity')) {
+              return '';
+            }
+            return normA;
           }
-          return a.toLowerCase();
         }
       }
 
@@ -1611,9 +1747,11 @@
 
     function detectDomBusy() {
       if (!hud.convSwitchSettled) return false;
-      const activeView = getActiveConversationView();
-      const scope = (activeView && activeView.querySelector('[data-testid="agent-input-box"]')) ? activeView : document;
-      return Boolean(findVisibleEl('[data-tooltip-id="input-send-button-cancel-tooltip"]', scope));
+      const mainCid = getEffectiveMainConvId();
+      if (!mainCid) return false;
+      const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
+      if (!activeView) return false;
+      return Boolean(findMainViewEl('[data-tooltip-id="input-send-button-cancel-tooltip"]', activeView, mainCid));
     }
 
     function injectStyles() {
@@ -2364,7 +2502,43 @@
         if (old) old.remove();
         return false;
       }
-      const inputBox = findVisibleEl('[data-testid="agent-input-box"]') || document.querySelector('[data-testid="agent-input-box"]');
+      const mainCid = getEffectiveMainConvId();
+      let inputBox = null;
+      if (mainCid) {
+        const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
+        if (!activeView) return false;
+        inputBox = findMainViewEl('[data-testid="agent-input-box"]', activeView, mainCid);
+        if (!inputBox) {
+          const candidates = activeView.querySelectorAll('[data-testid="agent-input-box"]');
+          for (let i = 0; i < candidates.length; i++) {
+            if (isNodeOwnedByMainView(candidates[i], activeView, mainCid)) {
+              inputBox = candidates[i];
+              break;
+            }
+          }
+        }
+      } else {
+        const isBlankMainInput = (el) => {
+          if (!el) return false;
+          if (typeof el.closest === 'function') {
+            if (el.closest(SIDECAR_BOX_SELECTOR)) return false;
+            const nearCas = el.closest('[data-cascade-id]');
+            if (nearCas && normalizeCascadeIdAttr(nearCas) !== '') return false;
+          }
+          return true;
+        };
+        const visInputs = queryVisibleAll('[data-testid="agent-input-box"]');
+        inputBox = visInputs.find(isBlankMainInput) || null;
+        if (!inputBox) {
+          const allInputs = document.querySelectorAll('[data-testid="agent-input-box"]');
+          for (let i = 0; i < allInputs.length; i++) {
+            if (isBlankMainInput(allInputs[i])) {
+              inputBox = allInputs[i];
+              break;
+            }
+          }
+        }
+      }
       if (!inputBox || !inputBox.parentElement) return false;
       let bar = document.getElementById(IDS.stats);
       if (!bar) {
@@ -2740,39 +2914,46 @@
 
     function detectDomWaitKind() {
       if (!hud.convSwitchSettled) return '';
-      const activeView = getActiveConversationView();
-      const chatScope = activeView || document;
-      if (findVisibleEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]', chatScope)) {
+      const mainCid = getEffectiveMainConvId();
+      if (!mainCid) return '';
+      const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
+      if (!activeView) return '';
+
+      if (findMainViewEl('[data-testid="ask-question-header-text"], [data-testid="ask-question-option"]', activeView, mainCid)) {
         return 'question';
       }
       if (
-        findVisibleEl('[data-testid="inline-permission-card"], [data-testid="subagent-approve"]', chatScope) ||
-        findVisibleEl(
-          '[data-testid="webview-prompt-card"], [data-testid="declared-permissions-modal"], ' +
-          '[data-testid="computer-permissions-card"], [data-testid="external-link-confirm-modal"], ' +
-          '[data-testid="toast-permission"]',
-          document
+        findMainViewEl(
+          '[data-testid="inline-permission-card"], [data-testid="subagent-approve"], ' +
+          '[data-testid="webview-prompt-card"], [data-testid="computer-permissions-card"]',
+          activeView,
+          mainCid
         )
       ) {
         return 'permission';
       }
-      if (findVisibleEl('[data-testid="interaction-takeover-card"]', document)) {
+      if (findMainViewEl('[data-testid="interaction-takeover-card"]', activeView, mainCid)) {
         return 'review';
       }
-      const userSteps = queryVisibleAll('[data-testid="user-input-step"]', chatScope);
+
+      const userSteps = queryMainViewAll('[data-testid="user-input-step"]', activeView, mainCid);
       const lastUserStep = userSteps.length > 0 ? userSteps[userSteps.length - 1] : null;
-      const inlineCards = queryVisibleAll('[data-testid="inline-card"]', chatScope);
+      const inlineCards = queryMainViewAll('[data-testid="inline-card"]', activeView, mainCid);
       for (const card of inlineCards) {
         if (lastUserStep && (card.compareDocumentPosition(lastUserStep) & 4)) continue;
-        if (findVisibleEl('[data-testid="inline-card-submit"], [data-testid="inline-card-next"]', card)) {
+        if (findMainViewEl('[data-testid="inline-card-submit"], [data-testid="inline-card-next"]', card, activeView, mainCid)) {
           return 'review';
         }
       }
       if (!detectDomBusy()) {
-        const reviewContainers = queryVisibleAll('[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]', chatScope);
+        const reviewContainers = queryMainViewAll(
+          '[data-testid="artifact-card"], [data-testid="bubble-artifact-card"], [data-testid="changed-files-card"]',
+          activeView,
+          mainCid
+        );
         for (const box of reviewContainers) {
           if (lastUserStep && (box.compareDocumentPosition(lastUserStep) & 4)) continue;
-          const btns = queryVisibleAll('button', box);
+          const btns = queryMainViewAll('button', box, activeView, mainCid);
           for (const btn of btns) {
             const txt = String(btn.textContent || '').trim();
             if (/^(Proceed|Approve|Allow|继续|批准|允许|确认)(\s*•.*)?$/i.test(txt)) {
@@ -5571,10 +5752,27 @@
       if (!target || typeof target.closest !== 'function') return false;
       const petRoot = document.getElementById(IDS.petRoot);
       if (petRoot && petRoot.contains(target)) return false;
-      if (target.closest('[data-testid="agent-input-box"]')) return true;
-      return Boolean(
+      const isInputControl = Boolean(
+        target.closest('[data-testid="agent-input-box"]') ||
         target.closest('textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), [contenteditable="true"], [role="textbox"]')
       );
+      if (!isInputControl) return false;
+      if (target.closest(SIDECAR_BOX_SELECTOR)) return false;
+      const mainCid = getEffectiveMainConvId();
+      if (mainCid) {
+        const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
+        if (activeView) {
+          return isNodeOwnedByMainView(target, activeView, mainCid);
+        }
+        const nearCas = target.closest('[data-cascade-id]');
+        const casId = nearCas ? normalizeCascadeIdAttr(nearCas) : '';
+        if (casId && casId !== mainCid) return false;
+        return true;
+      }
+      const nearCas = target.closest('[data-cascade-id]');
+      const casId = nearCas ? normalizeCascadeIdAttr(nearCas) : '';
+      if (casId && isKnownBgOrSideConvId(casId, '')) return false;
+      return true;
     }
 
     async function bootHud() {
