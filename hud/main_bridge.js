@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.9.7+1215';
+    const FALLBACK_PLUGIN_VERSION = '0.9.8+1216';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -38,6 +38,25 @@
       vDist: 0
     };
 
+    const DEFAULT_TURN_COST_5H = [10, 20];
+    const DEFAULT_TURN_COST_WEEK = [3, 8];
+
+    function normalizeTurnCostPair(raw, fallbackPair, fullRange) {
+      const maxVal = fullRange ? 100 : 30;
+      const arr = Array.isArray(raw) ? raw : [];
+      const normOne = (v, fb) => {
+        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return Math.min(maxVal, fb);
+        const n = Number(v);
+        if (!Number.isFinite(n)) return Math.min(maxVal, fb);
+        const snapped = Math.round(n * 2) / 2;
+        return Math.max(0, Math.min(maxVal, snapped));
+      };
+      return [
+        normOne(arr[0], fallbackPair[0]),
+        normOne(arr[1], fallbackPair[1])
+      ];
+    }
+
     const DEFAULT_PREFS = {
       prefsVersion: 2,
       enabled: true,
@@ -51,6 +70,7 @@
       thinkRotateSec: 5,
       volume: 0.8,
       soundInteract: true,
+      soundStart: true,
       soundFgDone: true,
       soundFgAsk: true,
       soundFgError: true,
@@ -60,6 +80,9 @@
       bgPushEnabled: true,
       turnCostBubble: true,
       turnCostColor: true,
+      turnCostFullRange: false,
+      turnCost5h: [...DEFAULT_TURN_COST_5H],
+      turnCostWeek: [...DEFAULT_TURN_COST_WEEK],
       thinkingBubble: true,
       thinkingBubbleAutoPop: true,
       contextPollMs: 400,
@@ -110,6 +133,7 @@
       const hasVol = src.volume !== undefined && src.volume !== null && src.volume !== '' && typeof src.volume !== 'boolean';
       const vol = hasVol ? Number(src.volume) : NaN;
       const pats = Number(src.patCount);
+      const fullCostRange = src.turnCostFullRange === true;
       return {
         prefsVersion: 2,
         enabled: src.enabled !== false,
@@ -123,6 +147,7 @@
         thinkRotateSec: Number.isFinite(thinkSec) ? Math.max(1, Math.min(30, Math.round(thinkSec))) : DEFAULT_PREFS.thinkRotateSec,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
         soundInteract: src.soundInteract !== false,
+        soundStart: src.soundStart !== false,
         soundFgDone: src.soundFgDone !== false,
         soundFgAsk: src.soundFgAsk !== false,
         soundFgError: src.soundFgError !== false,
@@ -132,6 +157,9 @@
         bgPushEnabled: src.bgPushEnabled !== false,
         turnCostBubble: src.turnCostBubble !== false,
         turnCostColor: src.turnCostColor !== false,
+        turnCostFullRange: fullCostRange,
+        turnCost5h: normalizeTurnCostPair(src.turnCost5h, DEFAULT_TURN_COST_5H, fullCostRange),
+        turnCostWeek: normalizeTurnCostPair(src.turnCostWeek, DEFAULT_TURN_COST_WEEK, fullCostRange),
         thinkingBubble: src.thinkingBubble !== false,
         thinkingBubbleAutoPop: src.thinkingBubbleAutoPop !== false,
         contextPollMs: Number(src.contextPollMs) === 1000 ? 1000 : 400,
@@ -2538,6 +2566,7 @@
       const _lastSettledMap = new Map();         // convId -> { key: string, report: ReportItem }
       const _idleGraceSinceMap = new Map();      // convId -> firstIdleObservedMs
       const _lastInterruptEventAtMap = new Map();// convId -> lastEmittedMs
+      const _knownSideUserRoundsMap = new Map(); // sideConvId -> number (observed user rounds / timestamps count)
       const _quotaWatermark = new Map();         // groupKey -> { used5h, reset5h, usedWeek, resetWeek }
       const _settledSeqByGroup = Object.create(null);
 
@@ -2664,9 +2693,24 @@
         return { totalTokens: 0, contextTokens: 0, cacheHitPct: null, hasSource: false };
       }
 
-      function createTurnEntry(convId, liveState, curSteps, now, preParsed = null, traj = null) {
+      function countSideUserTurnsFromParsed(parsed, traj) {
+        const tsList = parsed && Array.isArray(parsed.userRoundTimestamps) ? parsed.userRoundTimestamps : [];
+        const forkCreatedMs = parseProtoTimestampMs(traj && traj.createdTime);
+        if (forkCreatedMs > 0 && tsList.length > 0) {
+          return tsList.filter((ts) => ts >= forkCreatedMs - 2000).length;
+        }
+        return (parsed && parsed.rounds) || 0;
+      }
+
+      function readSideUserTurnCount(cid, traj) {
+        return countSideUserTurnsFromParsed(parseTranscript(cid), traj);
+      }
+
+      function createTurnEntry(convId, liveState, curSteps, now, preParsed = null, traj = null, bootSeeded = false) {
         const isSide = isSideQuestionTrajectory(traj);
         const parentConvId = isSide ? extractForkParentConvId(traj) : '';
+        const hadKnownSide = isSide ? _knownSideUserRoundsMap.has(convId) : true;
+        const sideBaseRounds = (isSide && hadKnownSide) ? (_knownSideUserRoundsMap.get(convId) || 0) : 0;
         return {
           convId,
           isSide,
@@ -2676,7 +2720,10 @@
           lastWorkTickMs: liveState === 'working' ? now : 0,
           accumWorkMs: 0,
           overlapped: false,
-          startSettledSeqByGroup: { ..._settledSeqByGroup }
+          startSettledSeqByGroup: { ..._settledSeqByGroup },
+          sideIsBrandNew: Boolean(isSide && !bootSeeded && !hadKnownSide),
+          sideBaseRounds,
+          sideStartEmitted: Boolean(bootSeeded)
         };
       }
 
@@ -2755,12 +2802,13 @@
             traj && Number(traj.stepCount) > 0 ? Number(traj.stepCount) : 0
           );
           let finalRounds = parsed.rounds || (finalSteps > 0 ? 1 : 0);
+          let sideUserCount = 0;
           if (isSide) {
+            sideUserCount = countSideUserTurnsFromParsed(parsed, traj);
             const forkCreatedMs = parseProtoTimestampMs(traj && traj.createdTime);
             if (forkCreatedMs > 0 && Array.isArray(parsed.userRoundTimestamps) && parsed.userRoundTimestamps.length > 0) {
-              const sideRounds = parsed.userRoundTimestamps.filter((ts) => ts >= forkCreatedMs - 2000).length;
-              if (sideRounds > 0) {
-                finalRounds = sideRounds;
+              if (sideUserCount > 0) {
+                finalRounds = sideUserCount;
               }
             }
           }
@@ -2772,6 +2820,9 @@
             _activeTurns.delete(convId);
             _idleGraceSinceMap.delete(convId);
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            if (isSide) {
+              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+            }
             const prevFinishedAt = Number(prevSettled.report && prevSettled.report.finishedAtMs) || 0;
             if (!prevFinishedAt || now - prevFinishedAt > PREV_SETTLED_REUSE_WINDOW_MS) {
               return null;
@@ -3007,6 +3058,9 @@
             _reportsRev += 1;
             _lastSettledMap.set(convId, { key: settledKey, report: reportItem });
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            if (isSide) {
+              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+            }
             _idleSnapMap.set(convId, {
               rounds: parsed.rounds || finalRounds,
               steps: finalSteps,
@@ -3151,13 +3205,16 @@
             const traj = summaries[rawCid];
             const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
             _knownStepMap.set(cid, stepCount);
+            const isSide = isSideQuestionTrajectory(traj);
+            if (isSide) {
+              _knownSideUserRoundsMap.set(cid, Math.max(1, readSideUserTurnCount(cid, traj)));
+            }
             const cls = classifyTrajState(traj);
             if (cls.state === 'working' || cls.state === 'interrupt') {
-              const isSide = isSideQuestionTrajectory(traj);
               const bgState = (cls.state === 'working' && isSide)
                 ? 'side_working'
                 : cls.state;
-              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now, null, traj));
+              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now, null, traj, true));
               const meta = resolveConvMeta(cid, traj, summaries);
               _bgMap.set(cid, {
                 convId: cid,
@@ -3179,6 +3236,11 @@
           for (const trackedCid of Array.from(_bgMap.keys())) {
             if (!liveSet.has(trackedCid)) {
               _bgMap.delete(trackedCid);
+            }
+          }
+          for (const sideCid of Array.from(_knownSideUserRoundsMap.keys())) {
+            if (!liveSet.has(sideCid)) {
+              _knownSideUserRoundsMap.delete(sideCid);
             }
           }
           for (const turnCid of Array.from(_activeTurns.keys())) {
@@ -3207,7 +3269,12 @@
               te = createTurnEntry(cid, cls.state, stepCount, now, null, traj);
               _activeTurns.set(cid, te);
             } else {
-              if (!te.isSide && isSideQuestionTrajectory(traj)) te.isSide = true;
+              if (!te.isSide && isSideQuestionTrajectory(traj)) {
+                te.isSide = true;
+                const hadKnown = _knownSideUserRoundsMap.has(cid);
+                te.sideIsBrandNew = !hadKnown;
+                te.sideBaseRounds = hadKnown ? (_knownSideUserRoundsMap.get(cid) || 0) : 0;
+              }
               if (te.isSide && !te.parentConvId) te.parentConvId = extractForkParentConvId(traj);
               if (cls.state === 'working') {
                 if (te.lastWorkTickMs > 0) {
@@ -3221,6 +3288,21 @@
             }
 
             const isSide = isSideQuestionTrajectory(traj);
+            if (isSide && cls.state === 'working' && !te.sideStartEmitted) {
+              if (te.sideIsBrandNew || now - te.startedAtMs <= 2500) {
+                const curSideRounds = readSideUserTurnCount(cid, traj);
+                if (te.sideIsBrandNew || curSideRounds > te.sideBaseRounds) {
+                  te.sideStartEmitted = true;
+                  te.sideIsBrandNew = false;
+                  _knownSideUserRoundsMap.set(cid, Math.max(1, curSideRounds));
+                  const parentCid = te.parentConvId || extractForkParentConvId(traj);
+                  if (parentCid && windowRegistry.isConvActiveInAnyWindow(parentCid)) {
+                    pushBgEvent('bg_start', cid, now);
+                  }
+                }
+              }
+            }
+
             const bgState = (cls.state === 'working' && isSide)
               ? 'side_working'
               : cls.state;
@@ -3270,6 +3352,9 @@
               : 0;
             if (!actMs || now - actMs > DELAYED_HIST_MTIME_LIMIT_MS) {
               _knownStepMap.set(cid, stepCount);
+              if (isSideQuestionTrajectory(traj)) {
+                _knownSideUserRoundsMap.set(cid, Math.max(1, readSideUserTurnCount(cid, traj)));
+              }
               continue;
             }
             if (!isReadyToSettleIdle(cid, traj, now)) {

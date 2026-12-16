@@ -1144,6 +1144,64 @@
 #${IDS.petRoot} .agt-panel.is-light .agt-set-hint.is-danger {
   color: #DC2626;
 }
+.agt-dual-group {
+  min-width: 0;
+}
+.agt-dual-slider {
+  position: relative;
+  height: 18px;
+  margin: 2px 7px 1px;
+  cursor: pointer;
+  touch-action: none;
+}
+.agt-dual-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  opacity: 0.82;
+  pointer-events: none;
+}
+.agt-dual-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid #0F172A;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 2px 5px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+  z-index: 2;
+  transition: transform 0.12s ease;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-dual-thumb {
+  border-color: #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.28), 0 2px 5px rgba(15, 23, 42, 0.18);
+}
+.agt-dual-thumb.is-warn {
+  background: linear-gradient(90deg, var(--agt-tier-1) 0% 50%, var(--agt-tier-3) 50% 100%);
+}
+.agt-dual-thumb.is-danger {
+  background: linear-gradient(90deg, var(--agt-tier-3) 0% 50%, var(--agt-tier-5) 50% 100%);
+}
+.agt-dual-thumb.is-top {
+  z-index: 3;
+}
+.agt-dual-thumb:hover,
+.agt-dual-thumb:focus-visible {
+  transform: translate(-50%, -50%) scale(1.14);
+  z-index: 4;
+}
+.agt-dual-thumb.is-dragging {
+  cursor: grabbing;
+  transform: translate(-50%, -50%) scale(1.14);
+  z-index: 4;
+  transition: none;
+}
 
 /* Right-Click Secondary View: High-Density Task History Table */
 #${IDS.petRoot} .agt-panel[data-mode="history"] {
@@ -1445,17 +1503,105 @@
       return 't2';
     }
 
-    const TURN_COST_TIERS_5H = [10, 20];
-    const TURN_COST_TIERS_WEEK = [3, 8];
+    const DEFAULT_TURN_COST_5H = [10, 20];
+    const DEFAULT_TURN_COST_WEEK = [3, 8];
+
+    function normalizeTurnCostPair(raw, fallbackPair, fullRange) {
+      const maxVal = fullRange ? 100 : 30;
+      const arr = Array.isArray(raw) ? raw : [];
+      const normOne = (v, fb) => {
+        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return Math.min(maxVal, fb);
+        const n = Number(v);
+        if (!Number.isFinite(n)) return Math.min(maxVal, fb);
+        const snapped = Math.round(n * 2) / 2;
+        return Math.max(0, Math.min(maxVal, snapped));
+      };
+      return [
+        normOne(arr[0], fallbackPair[0]),
+        normOne(arr[1], fallbackPair[1])
+      ];
+    }
+
+    function getTurnCostPair(kind) {
+      const full = hud.prefs.turnCostFullRange === true;
+      if (kind === 'weekly') {
+        return normalizeTurnCostPair(hud.prefs.turnCostWeek, DEFAULT_TURN_COST_WEEK, full);
+      }
+      return normalizeTurnCostPair(hud.prefs.turnCost5h, DEFAULT_TURN_COST_5H, full);
+    }
 
     function turnCostTier(kind, delta) {
       if (delta === null || delta === undefined || delta === '' || typeof delta === 'boolean' || !Number.isFinite(Number(delta))) return 't-na';
       if (hud.prefs.turnCostColor === false) return 't1';
       const val = Number(delta);
-      const [tWarn, tDanger] = kind === 'weekly' ? TURN_COST_TIERS_WEEK : TURN_COST_TIERS_5H;
+      const [tWarn, tDanger] = getTurnCostPair(kind);
       if (val < tWarn) return 't1';
       if (val <= tDanger) return 't3';
       return 't5';
+    }
+
+    function fmtPctNum(n) {
+      const v = Math.round(Number(n) * 10) / 10;
+      if (!Number.isFinite(v)) return '0';
+      return Number.isInteger(v) ? String(v) : v.toFixed(1);
+    }
+
+    function buildDualRailGradient(tWarn, tDanger, max) {
+      const safeMax = max > 0 ? max : 30;
+      const p1 = Math.max(0, Math.min(100, (tWarn / safeMax) * 100));
+      const p2 = Math.max(0, Math.min(100, (tDanger / safeMax) * 100));
+      if (tWarn <= tDanger) {
+        return `linear-gradient(90deg, var(--agt-tier-1) 0% ${p1}%, var(--agt-tier-3) ${p1}% ${p2}%, var(--agt-tier-5) ${p2}% 100%)`;
+      }
+      return `linear-gradient(90deg, var(--agt-tier-1) 0% ${p1}%, var(--agt-tier-5) ${p1}% 100%)`;
+    }
+
+    function buildDualReadoutHtml(tWarn, tDanger) {
+      return `<span class="agt-t1">蓝</span>/<span class="agt-t3">黄</span> ${fmtPctNum(tWarn)}% · <span class="agt-t3">黄</span>/<span class="agt-t5">红</span> ${fmtPctNum(tDanger)}%`;
+    }
+
+    function buildDualPreviewHtml(tWarn, tDanger) {
+      const w = fmtPctNum(tWarn);
+      const d = fmtPctNum(tDanger);
+      if (tWarn > tDanger) {
+        return `⚠ 分界倒挂（蓝/黄 ${w}% &gt; 黄/红 ${d}%），黄色跳过 → ${tWarn > 0 ? `蓝 &lt;${w}% · 红 ≥${w}%` : '全区间 红 ≥0%'}`;
+      }
+      if (tWarn < tDanger) {
+        if (tWarn > 0) {
+          return `<span class="agt-t1">蓝 &lt;${w}%</span> · <span class="agt-t3">黄 ${w}~${d}%</span> · <span class="agt-t5">红 &gt;${d}%</span>`;
+        }
+        return `<span class="agt-t3">黄 0~${d}%</span> · <span class="agt-t5">红 &gt;${d}%</span>`;
+      }
+      if (tWarn > 0) {
+        return `<span class="agt-t1">蓝 &lt;${w}%</span> · <span class="agt-t3">黄 =${w}%</span> · <span class="agt-t5">红 &gt;${d}%</span>`;
+      }
+      return `<span class="agt-t3">黄 =0%</span> · <span class="agt-t5">红 &gt;0%</span>`;
+    }
+
+    function renderDualThresholdBlockHtml(kind, label, pair, fullRange, extraStyle = '') {
+      const [tWarn, tDanger] = pair;
+      const max = fullRange ? 100 : 30;
+      const step = fullRange ? 1 : 0.5;
+      const pctWarn = Math.max(0, Math.min(100, (tWarn / max) * 100));
+      const pctDanger = Math.max(0, Math.min(100, (tDanger / max) * 100));
+      return `
+        <div class="agt-dual-group" data-agt-dual-kind="${kind}"${extraStyle ? ` style="${extraStyle}"` : ''}>
+          <div class="agt-set-label" style="font-size:11px;margin-bottom:3px;">
+            <span>${label} <span class="agt-t-na" style="font-weight:400;font-size:10px;">(0~${max}%)</span></span>
+            <span class="agt-mono" data-agt-dual-readout="${kind}">${buildDualReadoutHtml(tWarn, tDanger)}</span>
+          </div>
+          <div class="agt-dual-slider" data-agt-dual-track="${kind}" data-max="${max}" data-step="${step}">
+            <div class="agt-dual-rail" data-agt-dual-rail="${kind}" style="background:${buildDualRailGradient(tWarn, tDanger, max)};"></div>
+            <div class="agt-dual-thumb is-warn" data-agt-thumb="warn" role="slider" tabindex="0"
+                 aria-label="${label} 蓝黄分界" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${tWarn}"
+                 style="left:${pctWarn}%;" title="蓝→黄分界: ${fmtPctNum(tWarn)}%"></div>
+            <div class="agt-dual-thumb is-danger" data-agt-thumb="danger" role="slider" tabindex="0"
+                 aria-label="${label} 黄红分界" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${tDanger}"
+                 style="left:${pctDanger}%;" title="黄→红分界: ${fmtPctNum(tDanger)}%"></div>
+          </div>
+          <div class="agt-set-hint${tWarn > tDanger ? ' is-danger' : ''}" data-agt-dual-hint="${kind}">${buildDualPreviewHtml(tWarn, tDanger)}</div>
+        </div>
+      `;
     }
 
     function hasActiveConversation(conv) {
@@ -1776,7 +1922,7 @@
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.9.7+1215',
+      pluginVersion: '0.9.8+1216',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1790,6 +1936,7 @@
         thinkRotateSec: 5,
         volume: 0.8,
         soundInteract: true,
+        soundStart: true,
         soundFgDone: true,
         soundFgAsk: true,
         soundFgError: true,
@@ -1799,6 +1946,9 @@
         bgPushEnabled: true,
         turnCostBubble: true,
         turnCostColor: true,
+        turnCostFullRange: false,
+        turnCost5h: [10, 20],
+        turnCostWeek: [3, 8],
         thinkingBubble: true,
         thinkingBubbleAutoPop: true,
         contextPollMs: 400,
@@ -1857,6 +2007,13 @@
       pokeCombo: 0,
       lastPokeAt: 0,
       turnPhase: 'idle', // 'idle' | 'active' | 'ending'
+      thinkEdgeSeeded: false,
+      newBlankConvTransition: false,
+      justSeededExistingActive: false,
+      seenMainUserTurns: 0,
+      lastMainUserStepNode: null,
+      lastStartSoundAt: 0,
+      lastDualDragEndAt: 0,
       wasWaiting: false,
       waitSinceMs: 0,
       waitEdgeSeeded: false,
@@ -1884,6 +2041,8 @@
       'poke_press',
       'poke_release',
       'easter',
+      'turn_start',
+      'bg_start',
       'turn_done',
       'bg_done',
       'ask',
@@ -1910,6 +2069,11 @@
         { mode: 'crystal', t: 140, d: 280, freq: 1174.66, decay: 7.0, tine: 0.38, lpf: 7200, amp: 0.88 },
         { mode: 'crystal', t: 210, d: 300, freq: 1318.51, decay: 6.5, tine: 0.40, lpf: 7500, amp: 0.94 },
         { mode: 'crystal', t: 285, d: 380, freq: 1567.98, decay: 5.2, tine: 0.45, lpf: 8000, amp: 1.00 }
+      ],
+      // j & k. 思考开始 / 发送 & 异步/旁路启动 v4 (A5 轻底座 + E6 清脆主音, ~226ms)
+      start_motif: [
+        { mode: 'crystal', t: 0,  d: 95,  freq: 880.00,  decay: 9.5, tine: 0.18, lpf: 4200, amp: 0.26 },
+        { mode: 'crystal', t: 10, d: 208, freq: 1318.51, decay: 8.2, tine: 0.34, lpf: 6200, amp: 1.00 }
       ],
       // d & e. 完成任务 v4 (A5 -> B5 -> D6 -> F#6)
       done_motif: [
@@ -1951,6 +2115,19 @@
         motif: 'easter',
         targetRms: 0.17,
         macros: { pitchScale: 1.50, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.16, gain: 1.00 }
+      },
+      turn_start: {
+        label: 'j. 思考开始 / 发送 (当前前台)',
+        motif: 'start_motif',
+        targetRms: 0.16,
+        macros: { pitchScale: 1.00, timeScale: 1.00, bendScale: 1.00, brightScale: 1.00, roomMix: 0.08, gain: 0.76 }
+      },
+      bg_start: {
+        label: 'k. 思考开始 / btw旁路 (隔壁后台)',
+        motif: 'start_motif',
+        syncWith: 'turn_start',
+        targetRms: 0.16,
+        macros: { pitchScale: 0.89, timeScale: 1.04, bendScale: 0.90, brightScale: 0.56, roomMix: 0.50, gain: 0.52 }
       },
       turn_done: {
         label: 'd. 完成任务 (当前前台)',
@@ -2311,6 +2488,9 @@
       if (slotId === 'poke_press' || slotId === 'poke_release' || slotId === 'easter') {
         return hud.prefs.soundInteract !== false;
       }
+      if (slotId === 'turn_start' || slotId === 'bg_start') {
+        return hud.prefs.soundStart !== false;
+      }
       if (slotId === 'turn_done') return hud.prefs.soundFgDone !== false;
       if (slotId === 'ask') return hud.prefs.soundFgAsk !== false;
       if (slotId === 'turn_error') return hud.prefs.soundFgError !== false;
@@ -2411,7 +2591,12 @@
           if (hud.prefs.enabled === false) continue;
           const evCid = String(ev.convId || '').trim().toLowerCase();
           if (evCid && evCid !== normActive && now - (Number(ev.ts) || 0) <= 15000) {
-            if (ev.type === 'bg_done' || ev.type === 'bg_interrupt' || ev.type === 'bg_error') {
+            if (
+              ev.type === 'bg_start' ||
+              ev.type === 'bg_done' ||
+              ev.type === 'bg_interrupt' ||
+              ev.type === 'bg_error'
+            ) {
               playSound(ev.type);
             }
           }
@@ -2448,6 +2633,11 @@
       hud.turnWorkAccumMs = 0;
       hud.turnWorkLastTickMs = 0;
       hud.hiddenTurnMuted = false;
+      hud.thinkEdgeSeeded = !nextId;
+      hud.newBlankConvTransition = Boolean(prevId === '' && nextId);
+      hud.justSeededExistingActive = false;
+      hud.seenMainUserTurns = 0;
+      hud.lastMainUserStepNode = null;
       hud.waitEdgeSeeded = !nextId;
       hud.wasWaiting = detectDomWaitKind() !== '';
       hud.waitSinceMs = hud.wasWaiting ? Date.now() : 0;
@@ -3314,11 +3504,44 @@
       }
     }
 
+    function getMainDomUserStepNodes() {
+      if (document.hidden || !hud.convSwitchSettled) return [];
+      const mainCid = getEffectiveMainConvId();
+      if (!mainCid) return [];
+      const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
+      if (!activeView) return [];
+      return queryMainViewAll('[data-testid="user-input-step"]', activeView, mainCid);
+    }
+
+    function countMainDomUserSteps() {
+      return getMainDomUserStepNodes().length;
+    }
+
+    function getMainUserTurnSignal() {
+      const conv = hud.state && hud.state.conv;
+      const mainCid = getEffectiveMainConvId();
+      const lsRounds = (conv && (!mainCid || String(conv.id || '').toLowerCase() === mainCid))
+        ? (Number(conv.rounds) || 0)
+        : 0;
+      const userSteps = getMainDomUserStepNodes();
+      const domSteps = userSteps.length;
+      return {
+        count: Math.max(lsRounds, domSteps),
+        lastNode: domSteps > 0 ? userSteps[domSteps - 1] : null
+      };
+    }
+
+    function getMainObservedUserTurns() {
+      return getMainUserTurnSignal().count;
+    }
+
     function syncThinkingTransition() {
       const now = Date.now();
       const waiting = isWaitingNow();
       const thinking = !waiting && isThinkingNow();
       const active = thinking || waiting;
+      const seededSilent = hud.justSeededExistingActive;
+      hud.justSeededExistingActive = false;
 
       if (!waiting) {
         hud.waitSinceMs = 0;
@@ -3364,7 +3587,38 @@
         if (hud.turnPhase === 'ending') {
           clearTurnEndDebounce();
           hud.turnPhase = 'active';
+          const sig = getMainUserTurnSignal();
+          if (sig.count > hud.seenMainUserTurns) hud.seenMainUserTurns = sig.count;
+          if (sig.lastNode && (!hud.lastMainUserStepNode || !hud.lastMainUserStepNode.isConnected || (hud.lastMainUserStepNode.compareDocumentPosition(sig.lastNode) & 4))) {
+            hud.lastMainUserStepNode = sig.lastNode;
+          }
         } else if (hud.turnPhase === 'idle') {
+          const sig = getMainUserTurnSignal();
+          const hasNewDomTail = Boolean(
+            !document.hidden &&
+            hud.convSwitchSettled &&
+            sig.lastNode &&
+            hud.lastMainUserStepNode &&
+            sig.lastNode !== hud.lastMainUserStepNode &&
+            hud.lastMainUserStepNode.isConnected &&
+            (hud.lastMainUserStepNode.compareDocumentPosition(sig.lastNode) & 4)
+          );
+          const hasNewUserTurn =
+            hud.newBlankConvTransition ||
+            sig.count > hud.seenMainUserTurns ||
+            hasNewDomTail;
+          if (sig.count > hud.seenMainUserTurns) hud.seenMainUserTurns = sig.count;
+          if (sig.lastNode) hud.lastMainUserStepNode = sig.lastNode;
+          hud.newBlankConvTransition = false;
+
+          if (thinking && hud.thinkEdgeSeeded && !seededSilent) {
+            if (now - hud.lastStartSoundAt >= 600) {
+              hud.lastStartSoundAt = now;
+              playSound(hasNewUserTurn ? 'turn_start' : 'bg_start');
+            }
+          }
+          hud.thinkEdgeSeeded = true;
+
           const hadPreBubble = hud.bubbleStage > 0;
           const suppressClose = hadPreBubble && hud.prefs.thinkingBubble !== false;
           exitDoneState(suppressClose);
@@ -3379,6 +3633,12 @@
           if (needTurnQuotaBaseline && (!hud.state || !hud.state.quota)) {
             void requestQuotaUpdate('natural');
           }
+        } else {
+          const sig = getMainUserTurnSignal();
+          if (sig.count > hud.seenMainUserTurns) hud.seenMainUserTurns = sig.count;
+          if (sig.lastNode && (!hud.lastMainUserStepNode || !hud.lastMainUserStepNode.isConnected || (hud.lastMainUserStepNode.compareDocumentPosition(sig.lastNode) & 4))) {
+            hud.lastMainUserStepNode = sig.lastNode;
+          }
         }
       } else if (hud.turnPhase === 'active') {
         hud.turnPhase = 'ending';
@@ -3389,6 +3649,17 @@
           hud.turnEndDebounceTimer = setTimeout(() => {
             void finalizeTurnEnd();
           }, TURN_END_DEBOUNCE_MS);
+        }
+      } else if (
+        hud.turnPhase === 'idle' &&
+        hud.thinkEdgeSeeded &&
+        !hud.newBlankConvTransition &&
+        !hud.lastMainUserStepNode &&
+        hud.seenMainUserTurns > 0
+      ) {
+        const sig = getMainUserTurnSignal();
+        if (sig.lastNode && sig.count <= hud.seenMainUserTurns) {
+          hud.lastMainUserStepNode = sig.lastNode;
         }
       }
 
@@ -4800,7 +5071,7 @@
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.9.7+1215';
+      const pluginVer = hud.pluginVersion || '0.9.8+1216';
       const curSize = hud.prefs.size || 112;
       const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       const curBubblePct = Math.round(curBubbleScale * 100);
@@ -4813,6 +5084,16 @@
       const curPollMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
       const curTurnQuota = ['off', 'cache', 'standard'].includes(hud.prefs.turnQuotaMode) ? hud.prefs.turnQuotaMode : 'standard';
       const curThinkQuota = ['off', 'cache', 'force'].includes(hud.prefs.thinkingQuotaMode) ? hud.prefs.thinkingQuotaMode : 'off';
+      const curCostColor = hud.prefs.turnCostColor !== false;
+      const curFullRange = hud.prefs.turnCostFullRange === true;
+      const pair5h = getTurnCostPair('5h');
+      const pairWeek = getTurnCostPair('weekly');
+      const isDefaultTiers =
+        !curFullRange &&
+        pair5h[0] === DEFAULT_TURN_COST_5H[0] &&
+        pair5h[1] === DEFAULT_TURN_COST_5H[1] &&
+        pairWeek[0] === DEFAULT_TURN_COST_WEEK[0] &&
+        pairWeek[1] === DEFAULT_TURN_COST_WEEK[1];
       const curVol = Math.round(getMasterVolume() * 100);
       const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
       const curCorner = `${a.vAnchor}-${a.hAnchor}`;
@@ -4916,6 +5197,10 @@
             <button type="button" class="agt-chip ${hud.prefs.soundInteract !== false ? 'is-active' : ''}" data-agt-sound-pref="soundInteract">${hud.prefs.soundInteract !== false ? '已开启' : '已关闭'}</button>
           </div>
           <div class="agt-set-label" style="margin-top:4px;">
+            <span>开始思考 / 异步恢复</span>
+            <button type="button" class="agt-chip ${hud.prefs.soundStart !== false ? 'is-active' : ''}" data-agt-sound-pref="soundStart">${hud.prefs.soundStart !== false ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="agt-set-label" style="margin-top:4px;">
             <span>前台 · 任务完成</span>
             <button type="button" class="agt-chip ${hud.prefs.soundFgDone !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgDone">${hud.prefs.soundFgDone !== false ? '已开启' : '已关闭'}</button>
           </div>
@@ -4984,10 +5269,27 @@
                       ? '仅读取本地缓存，零穿透风险但消耗显示可能不准确'
                       : '结算时对比并获取准确额度消耗（默认）')
               }</div>
-              <div class="agt-set-hint agt-mono" style="margin-top:6px;opacity:.6;">// 自定义报告预警(WIP)</div>
             </div>
           ` : `
             <div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度；若在思考中途开启，当前轮次的额度报告可能不准确</div>
+          `}
+          <div class="agt-set-label" style="margin-top:8px;${!curCostColor ? 'margin-bottom:0;' : ''}">
+            <span>🎨 消耗预警着色</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;">
+              ${curCostColor ? `
+                <button type="button" class="agt-chip" data-agt-pet="reset-cost-tiers"${isDefaultTiers ? ' style="opacity:.45;"' : ''} title="恢复默认阈值 (5h: 10%/20%, 周: 3%/8%)">重置</button>
+                <button type="button" class="agt-chip ${curFullRange ? 'is-active' : ''}" data-agt-pet="toggle-cost-range" title="切换 0~30% 高精度区间 / 0~100% 全区间">全区间</button>
+              ` : ''}
+              <button type="button" class="agt-chip ${curCostColor ? 'is-active' : ''}" data-agt-pet="toggle-cost-color">${curCostColor ? '已开启' : '已关闭'}</button>
+            </span>
+          </div>
+          ${curCostColor ? `
+            <div class="agt-set-sub">
+              ${renderDualThresholdBlockHtml('5h', '5h 窗口', pair5h, curFullRange)}
+              ${renderDualThresholdBlockHtml('weekly', '周窗口', pairWeek, curFullRange, 'margin-top:7px;')}
+            </div>
+          ` : `
+            <div class="agt-set-hint">关闭后，完成报告与任务记录中的额度消耗统一显示为蓝色</div>
           `}
           <div class="agt-set-label" style="margin-top:8px;margin-bottom:4px;">
             <span>⚡ 思考中实时额度</span>
@@ -5296,6 +5598,203 @@
         hud.suppressNextRefreshClick = false;
       });
 
+      // Dual-thumb threshold slider interaction (pointer capture + overlap tie-break + keyboard fine-tuning)
+      let dualDrag = null;
+
+      function applyDualPairLiveDom(kind, nextPair, activeRole = '') {
+        const full = hud.prefs.turnCostFullRange === true;
+        const max = full ? 100 : 30;
+        const prefKey = kind === 'weekly' ? 'turnCostWeek' : 'turnCost5h';
+        const cleanPair = normalizeTurnCostPair(nextPair, kind === 'weekly' ? DEFAULT_TURN_COST_WEEK : DEFAULT_TURN_COST_5H, full);
+        hud.prefs[prefKey] = cleanPair;
+
+        const [tWarn, tDanger] = cleanPair;
+        const readoutEl = root.querySelector(`[data-agt-dual-readout="${kind}"]`);
+        if (readoutEl) readoutEl.innerHTML = buildDualReadoutHtml(tWarn, tDanger);
+        const railEl = root.querySelector(`[data-agt-dual-rail="${kind}"]`);
+        if (railEl) railEl.style.background = buildDualRailGradient(tWarn, tDanger, max);
+        const trackEl = root.querySelector(`[data-agt-dual-track="${kind}"]`);
+        if (trackEl) {
+          const warnThumb = trackEl.querySelector('[data-agt-thumb="warn"]');
+          const dangerThumb = trackEl.querySelector('[data-agt-thumb="danger"]');
+          if (warnThumb) {
+            warnThumb.style.left = `${Math.max(0, Math.min(100, (tWarn / max) * 100))}%`;
+            warnThumb.setAttribute('aria-valuenow', String(tWarn));
+            warnThumb.title = `蓝→黄分界: ${fmtPctNum(tWarn)}%`;
+            if (activeRole) warnThumb.classList.toggle('is-top', activeRole === 'warn');
+          }
+          if (dangerThumb) {
+            dangerThumb.style.left = `${Math.max(0, Math.min(100, (tDanger / max) * 100))}%`;
+            dangerThumb.setAttribute('aria-valuenow', String(tDanger));
+            dangerThumb.title = `黄→红分界: ${fmtPctNum(tDanger)}%`;
+            if (activeRole) dangerThumb.classList.toggle('is-top', activeRole === 'danger');
+          }
+        }
+        const hintEl = root.querySelector(`[data-agt-dual-hint="${kind}"]`);
+        if (hintEl) {
+          hintEl.classList.toggle('is-danger', tWarn > tDanger);
+          hintEl.innerHTML = buildDualPreviewHtml(tWarn, tDanger);
+        }
+        const resetBtn = root.querySelector('[data-agt-pet="reset-cost-tiers"]');
+        if (resetBtn) {
+          const p5 = getTurnCostPair('5h');
+          const pw = getTurnCostPair('weekly');
+          const isDef =
+            !full &&
+            p5[0] === DEFAULT_TURN_COST_5H[0] &&
+            p5[1] === DEFAULT_TURN_COST_5H[1] &&
+            pw[0] === DEFAULT_TURN_COST_WEEK[0] &&
+            pw[1] === DEFAULT_TURN_COST_WEEK[1];
+          resetBtn.style.opacity = isDef ? '0.45' : '';
+        }
+        if (hud.bubbleStage === 3) {
+          renderThoughtBubbleContent(false);
+        }
+        return cleanPair;
+      }
+
+      function dualClientXToValue(railEl, clientX, max, step) {
+        const rect = railEl.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return 0;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const raw = Math.round((ratio * max) / step) * step;
+        return Math.max(0, Math.min(max, Math.round(raw * 10) / 10));
+      }
+
+      root.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const trackEl = e.target && e.target.closest ? e.target.closest('[data-agt-dual-track]') : null;
+        if (!trackEl) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const kind = trackEl.getAttribute('data-agt-dual-track');
+        if (kind !== '5h' && kind !== 'weekly') return;
+        const max = Number(trackEl.getAttribute('data-max')) || 30;
+        const step = Number(trackEl.getAttribute('data-step')) || 0.5;
+        const railEl = trackEl.querySelector('.agt-dual-rail') || trackEl;
+        const hitThumb = e.target && e.target.closest ? e.target.closest('[data-agt-thumb]') : null;
+        const hitRole = hitThumb ? hitThumb.getAttribute('data-agt-thumb') : '';
+
+        const [tWarn, tDanger] = getTurnCostPair(kind);
+        const clickVal = dualClientXToValue(railEl, e.clientX, max, step);
+        const isTied = Math.abs(tWarn - tDanger) < 0.001;
+
+        let activeRole = '';
+        let pendingTie = false;
+        if (isTied) {
+          if (!hitRole && Math.abs(clickVal - tWarn) >= step) {
+            activeRole = clickVal < tWarn ? 'warn' : 'danger';
+          } else {
+            pendingTie = true;
+          }
+        } else if (hitRole === 'warn' || hitRole === 'danger') {
+          activeRole = hitRole;
+        } else {
+          activeRole = Math.abs(clickVal - tWarn) <= Math.abs(clickVal - tDanger) ? 'warn' : 'danger';
+        }
+
+        dualDrag = {
+          pointerId: e.pointerId,
+          trackEl,
+          railEl,
+          kind,
+          max,
+          step,
+          startX: e.clientX,
+          tieVal: tWarn,
+          pendingTie,
+          activeRole
+        };
+        try { trackEl.setPointerCapture(e.pointerId); } catch {}
+
+        if (activeRole) {
+          const thumbEl = trackEl.querySelector(`[data-agt-thumb="${activeRole}"]`);
+          if (thumbEl) {
+            thumbEl.classList.add('is-dragging', 'is-top');
+            try { thumbEl.focus({ preventScroll: true }); } catch {}
+          }
+          if (!hitRole) {
+            const curPair = getTurnCostPair(kind);
+            const nextPair = activeRole === 'warn' ? [clickVal, curPair[1]] : [curPair[0], clickVal];
+            applyDualPairLiveDom(kind, nextPair, activeRole);
+          }
+        }
+      });
+
+      root.addEventListener('pointermove', (e) => {
+        if (!dualDrag || e.pointerId !== dualDrag.pointerId) return;
+        e.preventDefault();
+        if (dualDrag.pendingTie) {
+          const dx = e.clientX - dualDrag.startX;
+          if (Math.abs(dx) < 2) return;
+          if (dx < 0) {
+            dualDrag.activeRole = 'warn';
+          } else {
+            dualDrag.activeRole = dualDrag.tieVal >= dualDrag.max ? 'warn' : 'danger';
+          }
+          dualDrag.pendingTie = false;
+          const thumbEl = dualDrag.trackEl.querySelector(`[data-agt-thumb="${dualDrag.activeRole}"]`);
+          if (thumbEl) {
+            thumbEl.classList.add('is-dragging', 'is-top');
+            try { thumbEl.focus({ preventScroll: true }); } catch {}
+          }
+        }
+        if (!dualDrag.activeRole) return;
+        const val = dualClientXToValue(dualDrag.railEl, e.clientX, dualDrag.max, dualDrag.step);
+        const curPair = getTurnCostPair(dualDrag.kind);
+        const nextPair = dualDrag.activeRole === 'warn' ? [val, curPair[1]] : [curPair[0], val];
+        applyDualPairLiveDom(dualDrag.kind, nextPair, dualDrag.activeRole);
+      });
+
+      function finishDualDrag(e) {
+        if (!dualDrag || (e && e.pointerId !== dualDrag.pointerId)) return;
+        const cur = dualDrag;
+        dualDrag = null;
+        hud.lastDualDragEndAt = Date.now();
+        try { cur.trackEl.releasePointerCapture(cur.pointerId); } catch {}
+        const thumbs = cur.trackEl.querySelectorAll('.agt-dual-thumb.is-dragging');
+        for (let i = 0; i < thumbs.length; i++) {
+          thumbs[i].classList.remove('is-dragging');
+        }
+        const prefKey = cur.kind === 'weekly' ? 'turnCostWeek' : 'turnCost5h';
+        savePrefsPatch({ [prefKey]: getTurnCostPair(cur.kind) });
+      }
+
+      root.addEventListener('pointerup', finishDualDrag);
+      root.addEventListener('pointercancel', finishDualDrag);
+
+      root.addEventListener('keydown', (e) => {
+        const thumbEl = e.target && e.target.closest ? e.target.closest('[data-agt-thumb]') : null;
+        if (!thumbEl) return;
+        const trackEl = thumbEl.closest('[data-agt-dual-track]');
+        if (!trackEl) return;
+        const kind = trackEl.getAttribute('data-agt-dual-track');
+        const role = thumbEl.getAttribute('data-agt-thumb');
+        if ((kind !== '5h' && kind !== 'weekly') || (role !== 'warn' && role !== 'danger')) return;
+        const max = Number(trackEl.getAttribute('data-max')) || 30;
+        const step = Number(trackEl.getAttribute('data-step')) || 0.5;
+        const curPair = getTurnCostPair(kind);
+        const curVal = role === 'warn' ? curPair[0] : curPair[1];
+        let nextVal = null;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          nextVal = Math.max(0, Math.round((curVal - step) * 10) / 10);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          nextVal = Math.min(max, Math.round((curVal + step) * 10) / 10);
+        } else if (e.key === 'Home') {
+          nextVal = 0;
+        } else if (e.key === 'End') {
+          nextVal = max;
+        }
+        if (nextVal === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const nextPair = role === 'warn' ? [nextVal, curPair[1]] : [curPair[0], nextVal];
+        const cleanPair = applyDualPairLiveDom(kind, nextPair, role);
+        const prefKey = kind === 'weekly' ? 'turnCostWeek' : 'turnCost5h';
+        savePrefsPatch({ [prefKey]: cleanPair });
+      });
+
       // Click handlers inside right-click card & settings panel
       root.addEventListener('click', (e) => {
         const actEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet]') : null;
@@ -5342,6 +5841,29 @@
           } else if (act === 'toggle-turn-bubble') {
             savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
             renderSettingsPanel();
+          } else if (act === 'toggle-cost-color') {
+            const next = hud.prefs.turnCostColor === false;
+            savePrefsPatch({ turnCostColor: next });
+            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
+            renderSettingsPanel();
+          } else if (act === 'toggle-cost-range') {
+            const nextFull = hud.prefs.turnCostFullRange !== true;
+            const patch = {
+              turnCostFullRange: nextFull,
+              turnCost5h: normalizeTurnCostPair(hud.prefs.turnCost5h, DEFAULT_TURN_COST_5H, nextFull),
+              turnCostWeek: normalizeTurnCostPair(hud.prefs.turnCostWeek, DEFAULT_TURN_COST_WEEK, nextFull)
+            };
+            savePrefsPatch(patch);
+            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
+            renderSettingsPanel();
+          } else if (act === 'reset-cost-tiers') {
+            savePrefsPatch({
+              turnCostFullRange: false,
+              turnCost5h: [...DEFAULT_TURN_COST_5H],
+              turnCostWeek: [...DEFAULT_TURN_COST_WEEK]
+            });
+            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
+            renderSettingsPanel();
           } else if (act === 'toggle-bg-star') {
             savePrefsPatch({ bgStarEnabled: hud.prefs.bgStarEnabled === false });
             renderSettingsPanel();
@@ -5366,6 +5888,7 @@
           const prefKey = soundPrefEl.getAttribute('data-agt-sound-pref');
           if ([
             'soundInteract',
+            'soundStart',
             'soundFgDone',
             'soundFgAsk',
             'soundFgError',
@@ -5577,6 +6100,30 @@
         hud.wasWaiting = isWaitingNow();
         hud.waitSinceMs = hud.wasWaiting ? Date.now() : 0;
         hud.waitEdgeSeeded = true;
+      }
+      if (!hud.thinkEdgeSeeded && hud.convSwitchSettled) {
+        const conv = hud.state && hud.state.conv;
+        const isFreshBlankCreate = Boolean(
+          hud.newBlankConvTransition &&
+          conv &&
+          (Number(conv.rounds) || 0) <= 1 &&
+          (Number(conv.steps) || 0) <= 4 &&
+          (!conv.lastActMs || Date.now() - Number(conv.lastActMs) <= 8000)
+        );
+        if (isFreshBlankCreate) {
+          hud.seenMainUserTurns = 0;
+          hud.lastMainUserStepNode = null;
+          hud.thinkEdgeSeeded = true;
+        } else {
+          const sig = getMainUserTurnSignal();
+          hud.seenMainUserTurns = sig.count;
+          hud.lastMainUserStepNode = sig.lastNode;
+          hud.newBlankConvTransition = false;
+          hud.thinkEdgeSeeded = true;
+          if (isThinkingNow() || isWaitingNow()) {
+            hud.justSeededExistingActive = true;
+          }
+        }
       }
       if (document.hidden) {
         syncThinkingTransition();
@@ -5960,7 +6507,7 @@
 
         document.addEventListener('click', (e) => {
           const petRoot = document.getElementById(IDS.petRoot);
-          if (hud.panelMode && petRoot && !petRoot.contains(e.target)) {
+          if (hud.panelMode && petRoot && !petRoot.contains(e.target) && Date.now() - (hud.lastDualDragEndAt || 0) >= 120) {
             hud.panelMode = '';
             syncPanelVisibility();
           }

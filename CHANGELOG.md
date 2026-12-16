@@ -1,3 +1,28 @@
+# v0.9.8+1216 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.9.7+1215` 的增量功能更新，聚焦自定义消耗预警着色双滑块配置与思考开始 / 异步恢复 / 旁支启动提示音支持）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新增特性
+
+### 自定义消耗预警着色与三色双滑块阈值设置
+- **简述**：实装设置面板「🎨 消耗预警着色」完整配置，支持独立开启/关闭着色、一键重置、切换 `0~30%` 高精度（`0.5%` 步进）与 `0~100%` 全区间（`1%` 步进），并通过三色双滑块分别微调 `5h` 与周窗口的蓝/黄/红预警分界，实时同步至完成报告与任务记录。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `turnCostFullRange`（默认 `false`）、`turnCost5h`（默认 `[10, 20]`）与 `turnCostWeek`（默认 `[3, 8]`），统一通过 `normalizeTurnCostPair()` 完成 `0.5%` 步进吸附与区间裁剪；`turnCostTier()` 改为读取动态阈值 `getTurnCostPair()`。
+  - `hud/preload_hud.js`：移除原 `// 自定义报告预警(WIP)` 占位，新增「🎨 消耗预警着色」控制区及自定义双滑块组件（`.agt-dual-slider` / `.agt-dual-thumb`、`renderDualThresholdBlockHtml()`、`buildDualRailGradient()`、`buildDualPreviewHtml()`），支持指针拖拽捕获（`setPointerCapture`）、双滑块重合方向仲裁（`pendingTie`）、方向键 / `Home` / `End` 键盘微调及分界倒挂预警（`tWarn > tDanger` 时跳过黄色区间）。
+  - 拖拽调整过程中通过 `applyDualPairLiveDom()` 实时更新轨道着色、分界文案与当前展示的完成报告气泡（`bubbleStage === 3`），并在拖拽释放后设置 `120ms` 保护窗（`lastDualDragEndAt`）防止触发面板外点击误收起。
+
+### 思考开始、异步恢复与旁支提问启动提示音
+- **简述**：新增思考启动提示音及设置面板「开始思考 / 异步恢复」独立开关：当前会话新发消息开始思考时播放清脆前台启动音，异步恢复或当前会话下发起/追问旁支提问时播放柔和区分音，且切会话与启动首帧不误响。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `soundStart`（默认 `true`），并在设置面板音效区开放控制；内置合成引擎 v4 新增 `start_motif`（A5 + E6 水晶双音）及 `turn_start`（前台发送/思考开始）、`bg_start`（异步恢复 / 隔壁旁支启动）两个音效槽位。
+  - `hud/preload_hud.js`：在 `syncThinkingTransition()` 中引入 `getMainUserTurnSignal()`（联合 LS 会话轮次与主视图 `user-input-step` 尾节点位置）与边沿门控（`thinkEdgeSeeded`、`newBlankConvTransition`、`justSeededExistingActive`），区分用户新发消息（播 `turn_start`）与无新增用户轮次的异步恢复（播 `bg_start`），配合 `600ms` 冷却防抖（`lastStartSoundAt`）抑制高频抖动与切会话误播；`consumeIncomingBgEvents()` 放行 `bg_start` 后台事件播音。
+  - `hud/main_bridge.js`：`bgTracker` 新增 `_knownSideUserRoundsMap` 与 `countSideUserTurnsFromParsed()` / `readSideUserTurnCount()`，在启动预热与轨迹清理周期同步维护已知旁支轮次；当监测到新建旁支或已有旁支在 `2500ms` 窗口内出现新增用户轮次且所属父会话正处于任意窗口激活态时，派发 `bg_start` 事件。
+
+---
+
 # v0.9.7+1215 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.9.6+1214` 的增量适配更新，聚焦旁支提问 / Side Question 事件追踪、独立星标视觉与统一结算支持）。
