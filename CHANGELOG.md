@@ -15,10 +15,10 @@
   - `hud/preload_hud.js`：`Stage 1` 正面底栏 `.agt-th-quote` 按路由 `tag` 分流常规灰（`#64748B`）、纪念紫（`.is-memorial` `#7C3AED`）与后台告警橙（`.is-alert` `#D97706`）；`Stage 3` 完成报告新增点击翻面交互（首次翻面懒抽取 `turn_done.json` 轻/重度完成、手动停止或异常中断评语，未翻面直接关闭不消耗防重窗口；再次点击收起）；`Stage 4` 思考态支持左键三连戳抽取 `*_easter` 彩蛋台词。
 
 ### 右键一级卡日程拨杆、挂件设置面板重整与个性化选项
-- **简述**：重构右键二级面板与设置交互——一级信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）三段滑动拨杆；挂件设置按 `基础 | 会话 | 音效 | 高级` 底部分页重组并统一为滑动开关，新增用户称呼、生日设置、轮换独立开关与待机长周期预设、音效总开关。
+- **简述**：重构右键二级面板与设置交互——一级信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）三段滑动拨杆；挂件设置按 `基础 | 会话 | 音效 | 高级` 底部分页重组并统一为滑动开关，新增用户称呼、生日设置、轮换独立开关与待机长周期预设、音效总开关及戳一戳次数长按清零。
 - **开发详述**：
   - `hud/main_bridge.js` & `hud/preload_hud.js`：扩展并白名单归一化偏好字段 `scheduleMode`（`'workday' | 'work' | 'chill'`）、`userName`（`clipUserNameFullWidth` `<= 3.0` 全角字宽，ASCII/半角假名计 `0.5`、Emoji 计 `1.2`、全角计 `1.0`）、`userBirthday`（默认 `'02-23'`，显式区分 `undefined` 首次默认与 `''` 未设置空串防覆盖，`2月` 兼容 `29日`）、`idleRotateSec`（支持 `0` 关闭、`5~60s` 滑块及 `180/300/600s` 长周期预设，记忆 `lastNonZeroIdleSec`）、`thinkRotateSec`（支持 `0` 关闭或 `5~30s`，记忆 `lastNonZeroThinkSec`）与 `soundMaster`（默认 `true`，`getMasterVolume()` 首行短路静音并保留原 `volume`）。
-  - `hud/preload_hud.js`：右键一级卡接入 `.agt-sched-bar` 滑动胶囊，通过 `hud.scheduleDirtyForStage1` 延迟至面板关闭时单次重抽 `Stage 1` 台词，防止面板开启期连续切档冲刷防重窗口；设置面板拆分为 `basic / session / sound / advanced` 4-Tab（切 Tab 置顶、同 Tab 保滚动），移除原贴边停靠角落四按钮与气泡大小 `±` 按钮；用户称呼输入框实时按字宽局部更新状态徽标与生效预览而不重建 `innerHTML`，避免打断输入法组合态。
+  - `hud/preload_hud.js`：右键一级卡接入 `.agt-sched-bar` 滑动胶囊，通过 `hud.scheduleDirtyForStage1` 延迟至面板关闭时单次重抽 `Stage 1` 台词，防止面板开启期连续切档冲刷防重窗口；设置面板拆分为 `basic / session / sound / advanced` 4-Tab（切 Tab 置顶、同 Tab 保滚动），移除原贴边停靠角落四按钮与气泡大小 `±` 按钮；用户称呼输入框实时按字宽局部更新状态徽标与生效预览而不重建 `innerHTML`，避免打断输入法组合态；`advanced` 置顶新增 `👆 重置戳一戳次数`（`0.35s` 延迟浮现下方独立进度条，按满 `5s` 即时清零 `patCount`、清空 `dialogueTaboo` 并标记待机台词重抽，附全路径中断清理）。
 
 ### 云端额度变动侦测与常亮双色四角星提醒
 - **简述**：在不新增任何后台轮询的前提下，依托既有自然缓存读取侦测同账号 `Gemini` 额度池的非本机实时结算变动（其他设备账外消耗、Google 后记账非同步额度变更与满额回血重置），自动记入任务记录 `云端` 行（配 `▲ / ▼` 尾标）并点亮常亮青绿/暗酒红四角星，提供待机星标、记录满额重置与戳挂件消星 3 个子开关。
@@ -27,9 +27,9 @@
   - `hud/preload_hud.js`：新增 `.agt-bg-star[data-state="cloud_up"]`（青绿常亮 `animation: none`）与 `[data-state="cloud_down"]`（暗酒红常亮 `animation: none`）及 `.is-host-light` 亮色宿主适配；`getBgStarSummary()` 仅在无跨会话任务时回退展示云端星标且保持 `baseState: ''` 隔离跨会话后台台词抢权；打开记录面板、关闭侦测/星标开关或开启 `cloudQuotaPokeClear` 后左键戳挂件均通过 `clearCloudStarNow()` 即时消星；`renderHistoryPanel()` 新增青绿 `云端` 行与带符号增减着色渲染。
 
 ### 待机额度气泡自动弹出模式
-- **简述**：新增「💬 额度气泡自动弹出」设置项（默认关闭）：开启后，待机或完成报告解除满 `5 秒` 自动展开额度气泡（已有额度快照时零云端请求）；待机期间手动收起后本轮保持安静直至下次思考恢复，翻面超时也会自动翻回额度正面而不消失。
+- **简述**：新增「💬 额度气泡自动弹出」设置项及子项「↳ 总是自动弹出」（均默认关闭）：开启后，待机或完成报告解除满 `5 秒` 自动展开额度气泡（已有额度快照时零云端请求）；默认待机期间手动收起后本轮保持安静直至下次思考恢复，开启「总是自动弹出」后手动收起满 `5 秒` 仍会再次弹出，翻面超时也会自动翻回额度正面而不消失。
 - **开发详述**：
-  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好 `idleBubbleAutoPop`（默认 `false`），实装 `scheduleIdleBubbleAutoPop(5000)`、`idleBubbleDismissed` 手动收起压制与思考边沿重置、`Stage 2` 超时自动翻回 `Stage 1` 以及关闭待机轮换时的 `60s` `stage2FallbackTimer` 兜底；当用户关闭「任务完成报告」导致回合结束无气泡可点收时，`doneState` 通过 `doneSilentTimer` 展示 `3s` 后自动归位 `idle`，避免阻塞待机自动弹窗。
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好 `idleBubbleAutoPop` 与 `idleBubbleAlwaysAutoPop`（均默认 `false`），实装 `scheduleIdleBubbleAutoPop(5000)`、`idleBubbleDismissed` 手动收起压制与思考/切会话边沿重置、开启 `idleBubbleAlwaysAutoPop` 时在 `Stage 2` 点击关闭与 `Esc` 收起后重挂 `5s` 弹出定时器、`Stage 2` 超时自动翻回 `Stage 1` 以及关闭待机轮换时的 `60s` `stage2FallbackTimer` 兜底；当用户关闭「任务完成报告」导致回合结束无气泡可点收时，`doneState` 通过 `doneSilentTimer` 展示 `3s` 后自动归位 `idle`，避免阻塞待机自动弹窗。
 
 ### 自定义消耗预警着色与三色双滑块阈值设置
 - **简述**：实装设置面板「🎨 消耗预警着色」完整配置，支持独立开启/关闭着色、一键重置、切换 `0~30%` 高精度（`0.5%` 步进）与 `0~100%` 全区间（`1%` 步进），并通过三色双滑块分别微调 `5h` 与周窗口的蓝/黄/红预警分界，实时同步至完成报告与任务记录。

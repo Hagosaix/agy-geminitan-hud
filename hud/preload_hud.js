@@ -1506,6 +1506,56 @@
 #${IDS.petRoot} .agt-panel.is-light .agt-set-hint.is-danger {
   color: #DC2626;
 }
+.agt-pat-reset-btn {
+  min-width: 60px;
+  text-align: center;
+  font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.agt-pat-reset-btn.is-pressing {
+  border-color: #EF4444;
+  background: rgba(239, 68, 68, 0.18);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-pat-reset-btn.is-pressing {
+  border-color: #DC2626;
+  background: rgba(220, 38, 38, 0.12);
+}
+.agt-pat-reset-btn.is-cleared,
+.agt-pat-reset-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+  pointer-events: none;
+}
+.agt-pat-reset-track {
+  height: 0;
+  margin-top: 0;
+  opacity: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground, #fff) 10%, transparent);
+  pointer-events: none;
+  transition: height 0.14s ease, margin-top 0.14s ease, opacity 0.14s ease;
+}
+.agt-pat-reset-track.is-visible {
+  height: 5px;
+  margin-top: 6px;
+  opacity: 1;
+}
+.agt-pat-reset-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8B5CF6, #EC4899, #EF4444);
+  transition: none;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-pat-reset-fill {
+  background: linear-gradient(90deg, #7C3AED, #DB2777, #DC2626);
+}
+.agt-pat-reset-track.is-charging .agt-pat-reset-fill {
+  width: 100%;
+  transition: width 4650ms linear;
+}
 .agt-dual-group {
   min-width: 0;
 }
@@ -2301,6 +2351,7 @@
         idleRotateSec: 30,
         thinkRotateSec: 5,
         idleBubbleAutoPop: false,
+        idleBubbleAlwaysAutoPop: false,
         soundMaster: true,
         volume: 0.8,
         soundInteract: true,
@@ -2361,6 +2412,9 @@
       refreshFlashTimer: null,
       refreshFlashText: '',
       suppressNextRefreshClick: false,
+      patResetShowTimer: null,
+      patResetDoneTimer: null,
+      isChargingPatReset: false,
       // Pet runtime & state machine
       composing: false,
       bubbleStage: 0, // 0 = closed, 1 = quota & front line, 2 = flipped followup line, 3 = turn-end report, 4 = thinking/ask busy
@@ -3031,12 +3085,16 @@
       hud.wasWaiting = detectDomWaitKind() !== '';
       hud.waitSinceMs = hud.wasWaiting ? Date.now() : 0;
       hud.lastAskSoundAt = 0;
+      hud.idleBubbleDismissed = false;
       resetStage4State(true);
       exitDoneState();
       syncVisibilityToMain();
       updateBgStarDom();
       updateStatsBar();
       updatePetWidget();
+      if (prevId !== '__init__') {
+        scheduleIdleBubbleAutoPop(5000);
+      }
       if (!skipRefresh && prevId !== '__init__') {
         void refreshContextOnly();
       }
@@ -3062,7 +3120,9 @@
       updatePetWidget();
       return ipcRenderer.invoke('geminitan-hud:save-prefs', mergedPatch).then((saved) => {
         if (saved && typeof saved === 'object') {
-          const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(saved.patCount) || 0);
+          const safePats = mergedPatch.patCount === 0
+            ? 0
+            : Math.max(Number(hud.prefs.patCount) || 0, Number(saved.patCount) || 0);
           hud.prefs = { ...hud.prefs, ...saved, patCount: safePats };
           startOrSyncContextPollTimer();
           syncThinkingQuotaTimer();
@@ -3677,7 +3737,7 @@
     function handleStage2AutoTimeout() {
       clearStage2FallbackTimer();
       if (hud.bubbleStage !== 2) return;
-      if (hud.prefs.idleBubbleAutoPop === true && !hud.idleBubbleDismissed) {
+      if (hud.prefs.idleBubbleAutoPop === true && (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true)) {
         hud.bubbleStage = 1;
         renderThoughtBubbleContent(true);
       } else {
@@ -3702,7 +3762,7 @@
       return (
         hud.prefs.enabled !== false &&
         hud.prefs.idleBubbleAutoPop === true &&
-        !hud.idleBubbleDismissed &&
+        (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true) &&
         hud.turnPhase === 'idle' &&
         !hud.doneState &&
         hud.bubbleStage === 0 &&
@@ -5463,12 +5523,15 @@
         renderThoughtBubbleContent(true);
         armStage2FallbackIfNeeded();
       } else {
-        hud.idleBubbleDismissed = true;
+        hud.idleBubbleDismissed = hud.prefs.idleBubbleAlwaysAutoPop !== true;
         clearIdleAutoPopTimer();
         clearStage2FallbackTimer();
         hud.bubbleStage = 0;
         hud.stage2IdleTicks = 0;
         renderThoughtBubbleContent(false);
+        if (hud.prefs.idleBubbleAlwaysAutoPop === true) {
+          scheduleIdleBubbleAutoPop(5000);
+        }
       }
     }
 
@@ -5564,11 +5627,35 @@
       }
     }
 
+    function clearPatResetHoldState() {
+      if (hud.patResetShowTimer) {
+        clearTimeout(hud.patResetShowTimer);
+        hud.patResetShowTimer = null;
+      }
+      if (hud.patResetDoneTimer) {
+        clearTimeout(hud.patResetDoneTimer);
+        hud.patResetDoneTimer = null;
+      }
+      hud.isChargingPatReset = false;
+      const root = document.getElementById(IDS.petRoot);
+      if (!root) return;
+      const btn = root.querySelector('[data-agt-pet="reset-pat-count"]');
+      if (btn) btn.classList.remove('is-pressing');
+      const track = root.querySelector('[data-agt-pat-reset-track]');
+      if (track) {
+        track.classList.remove('is-charging');
+        track.classList.remove('is-visible');
+      }
+    }
+
     function syncPanelVisibility() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       if (hud.panelMode !== 'card') {
         clearRefreshHoldState();
+      }
+      if (hud.panelMode !== 'settings') {
+        clearPatResetHoldState();
       }
       if (!hud.panelMode && hud.scheduleDirtyForStage1) {
         hud.scheduleDirtyForStage1 = false;
@@ -6354,6 +6441,7 @@
         const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(p.bubbleScale) || 1));
         const curBubblePct = Math.round(curBubbleScale * 100);
         const curIdleAutoPop = p.idleBubbleAutoPop === true;
+        const curIdleAlwaysAutoPop = p.idleBubbleAlwaysAutoPop === true;
         const curThinkBubble = p.thinkingBubble !== false;
         const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
         const curTurnBubble = p.turnCostBubble !== false;
@@ -6386,11 +6474,21 @@
           </div>
 
           <div class="agt-set-row">
-            <div class="agt-set-label is-tight">
+            <div class="agt-set-label${!curIdleAutoPop ? ' is-tight' : ''}">
               <span>💬 额度气泡自动弹出</span>
               ${renderSwitchHtml('data-agt-toggle', 'idleBubbleAutoPop', curIdleAutoPop)}
             </div>
-            <div class="agt-set-hint">开启后，待机结束报告解除满 5s 自动展开额度气泡；若在待机时手动关掉气泡，将保持收起直至下次思考后恢复</div>
+            ${curIdleAutoPop ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label is-tight" style="font-size:11px;">
+                  <span>↳ 总是自动弹出</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'idleBubbleAlwaysAutoPop', curIdleAlwaysAutoPop)}
+                </div>
+              </div>
+              <div class="agt-set-hint">${curIdleAlwaysAutoPop
+                ? '待机或结束报告解除满 5s 自动展开额度气泡；手动关闭后满 5s 仍会再次弹出'
+                : '待机或结束报告解除满 5s 自动展开额度气泡；待机时手动关掉后将保持收起，直至下次思考后恢复'}</div>
+            ` : '<div class="agt-set-hint">开启后，待机或结束报告解除满 5s 自动展开额度气泡</div>'}
           </div>
 
           <div class="agt-set-row">
@@ -6503,6 +6601,8 @@
           </div>
         `;
       } else if (curTab === 'advanced') {
+        const curPats = Math.max(0, Math.floor(Number(p.patCount) || 0));
+        const patCleared = curPats <= 0;
         const curPollMs = Number(p.contextPollMs) === 1000 ? 1000 : 400;
         const curThinkQuota = ['off', 'cache', 'force'].includes(p.thinkingQuotaMode) ? p.thinkingQuotaMode : 'off';
         const curCloudDetect = p.cloudQuotaDetect !== false;
@@ -6513,6 +6613,17 @@
 
         tabHtml = `
           <div class="agt-set-row is-first">
+            <div class="agt-set-label is-tight">
+              <span>👆 重置戳一戳次数</span>
+              <span style="display:inline-flex;align-items:center;gap:6px;">
+                <span class="agt-mono" data-agt-val="patCount" style="font-size:10.5px;opacity:.75;">${curPats} 次</span>
+                <button type="button" class="agt-chip${patCleared ? ' is-cleared' : ' agt-chip-danger'} agt-pat-reset-btn" data-agt-pet="reset-pat-count"${patCleared ? ' disabled' : ''} title="${patCleared ? '当前戳一戳次数已为 0' : '按住 5 秒清零累计戳一戳次数'}">${patCleared ? '已清零' : '按住清零'}</button>
+              </span>
+            </div>
+            <div class="agt-pat-reset-track" data-agt-pat-reset-track="1"><div class="agt-pat-reset-fill"></div></div>
+          </div>
+
+          <div class="agt-set-row">
             <div class="agt-set-label">
               <span>⏱️ 本地状态轮询</span>
             </div>
@@ -6575,6 +6686,9 @@
         `;
       }
 
+      if (hud.isChargingPatReset || hud.patResetShowTimer || hud.patResetDoneTimer) {
+        clearPatResetHoldState();
+      }
       panel.setAttribute('data-mode', 'settings');
       panel.__agtCardHtml = '';
       panel.__agtHistHtml = '';
@@ -6621,6 +6735,7 @@
         clearDoneSilentTimer();
         clearStage4PokeHold();
         clearRefreshHoldState();
+        clearPatResetHoldState();
         const old = document.getElementById(IDS.petRoot);
         if (old) old.remove();
         return;
@@ -6800,6 +6915,47 @@
 
       root.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const patResetBtn = e.target && e.target.closest ? e.target.closest('[data-agt-pet="reset-pat-count"]') : null;
+        if (patResetBtn) {
+          if (patResetBtn.disabled || (Number(hud.prefs.patCount) || 0) <= 0) return;
+          e.preventDefault();
+          clearPatResetHoldState();
+          hud.isChargingPatReset = true;
+          patResetBtn.classList.add('is-pressing');
+          hud.patResetShowTimer = setTimeout(() => {
+            hud.patResetShowTimer = null;
+            if (!hud.isChargingPatReset || hud.panelMode !== 'settings') {
+              clearPatResetHoldState();
+              return;
+            }
+            const track = root.querySelector('[data-agt-pat-reset-track]');
+            if (track) {
+              track.classList.remove('is-charging');
+              track.classList.add('is-visible');
+              void track.offsetWidth;
+              track.classList.add('is-charging');
+            }
+            hud.patResetDoneTimer = setTimeout(() => {
+              hud.patResetDoneTimer = null;
+              if (!hud.isChargingPatReset || hud.panelMode !== 'settings') {
+                clearPatResetHoldState();
+                return;
+              }
+              clearPatResetHoldState();
+              if (hud.patSaveTimer) {
+                clearTimeout(hud.patSaveTimer);
+                hud.patSaveTimer = null;
+              }
+              hud.dialogueTaboo = Object.create(null);
+              if (hud.bubbleStage === 1 || hud.bubbleStage === 2) {
+                hud.scheduleDirtyForStage1 = true;
+              }
+              savePrefsPatch({ patCount: 0 });
+              renderSettingsPanel(false);
+            }, 4650);
+          }, 350);
+          return;
+        }
         const btnEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
         if (!btnEl) return;
         if (hud.refreshHoldTimer) {
@@ -6853,6 +7009,9 @@
 
       root.addEventListener('pointerup', (e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (hud.isChargingPatReset) {
+          clearPatResetHoldState();
+        }
         const btnEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
         cancelOrFinishRefreshHold(Boolean(btnEl));
         if (hud.suppressNextRefreshClick) {
@@ -6863,11 +7022,19 @@
       });
 
       root.addEventListener('pointercancel', () => {
+        clearPatResetHoldState();
         cancelOrFinishRefreshHold(false);
         hud.suppressNextRefreshClick = false;
       });
 
       root.addEventListener('pointerout', (e) => {
+        const fromPatBtn = e.target && e.target.closest ? e.target.closest('[data-agt-pet="reset-pat-count"]') : null;
+        if (fromPatBtn) {
+          const toPatBtn = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-agt-pet="reset-pat-count"]') : null;
+          if (toPatBtn !== fromPatBtn) {
+            clearPatResetHoldState();
+          }
+        }
         const fromBtn = e.target && e.target.closest ? e.target.closest('[data-agt-pet="refresh"]') : null;
         if (!fromBtn) return;
         const toBtn = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-agt-pet="refresh"]') : null;
@@ -7152,6 +7319,14 @@
               scheduleIdleBubbleAutoPop(5000);
             } else {
               clearIdleAutoPopTimer();
+            }
+            renderSettingsPanel(false);
+          } else if (key === 'idleBubbleAlwaysAutoPop') {
+            const next = hud.prefs.idleBubbleAlwaysAutoPop !== true;
+            savePrefsPatch({ idleBubbleAlwaysAutoPop: next });
+            if (next) {
+              hud.idleBubbleDismissed = false;
+              scheduleIdleBubbleAutoPop(5000);
             }
             renderSettingsPanel(false);
           } else if (key === 'thinkingBubble') {
@@ -7808,6 +7983,7 @@
         window.addEventListener('blur', () => {
           if (!hud.lastWindowBlurAt) hud.lastWindowBlurAt = Date.now();
           abortRefreshChargeIfAny();
+          clearPatResetHoldState();
         });
         window.addEventListener('focus', () => {
           const now = Date.now();
@@ -7840,6 +8016,7 @@
           syncVisibilityToMain();
           if (document.hidden) {
             abortRefreshChargeIfAny();
+            clearPatResetHoldState();
             flushPendingPatSave();
             clearPoseRotationTimer();
             clearIdleAutoPopTimer();
@@ -7957,11 +8134,14 @@
               return;
             }
             if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
-              hud.idleBubbleDismissed = true;
+              hud.idleBubbleDismissed = hud.prefs.idleBubbleAlwaysAutoPop !== true;
               clearIdleAutoPopTimer();
               clearStage2FallbackTimer();
               hud.bubbleStage = 0;
               renderThoughtBubbleContent(false);
+              if (hud.prefs.idleBubbleAlwaysAutoPop === true) {
+                scheduleIdleBubbleAutoPop(5000);
+              }
               return;
             }
           }

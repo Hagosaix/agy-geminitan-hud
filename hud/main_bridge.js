@@ -69,6 +69,7 @@
       idleRotateSec: 30,
       thinkRotateSec: 5,
       idleBubbleAutoPop: false,
+      idleBubbleAlwaysAutoPop: false,
       soundMaster: true,
       volume: 0.8,
       soundInteract: true,
@@ -193,6 +194,7 @@
           ? DEFAULT_PREFS.thinkRotateSec
           : (thinkSec <= 0 ? 0 : Math.max(5, Math.min(30, Math.round(thinkSec)))),
         idleBubbleAutoPop: src.idleBubbleAutoPop === true,
+        idleBubbleAlwaysAutoPop: src.idleBubbleAlwaysAutoPop === true,
         soundMaster: src.soundMaster !== false,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
         soundInteract: src.soundInteract !== false,
