@@ -1,6 +1,7 @@
 # AGY Gemini-tan HUD 使用说明
 
-> **适用版本**：`v0.10.0+1220`  
+> **适用版本**：`v0.10.1+1221`  
+> **适用宿主**：Google Antigravity App 2.0 独立桌面客户端（不适用于 Antigravity IDE 1.x 或 CLI）  
 > **支持平台**：Windows / Linux（因 macOS 客户端已启用 `app.asar` 完整性校验，不支持 macOS）  
 > **相关文档**：[项目主页与快速安装](../README.md) · [使用风险与合规边界说明](./RISK_NOTICE.md) · [更新日志](../CHANGELOG.md)
 
@@ -25,7 +26,7 @@
 <a id="interactions"></a>
 ## 1. 界面与核心交互
 
-安装并重启 Antigravity 后，界面会新增两个元素：窗口角落的 **Gemini-tan 挂件**，以及聊天输入框正下方的**静态遥测栏**。
+安装并重启 Antigravity App 2.0 后，界面会新增两个元素：窗口角落的 **Gemini-tan 挂件**，以及聊天输入框正下方的**静态遥测栏**。
 
 ### 1.1 挂件点击与拖拽
 
@@ -392,7 +393,7 @@ poke > easter > ask > think_deep / think_light > done_deep / done_light > idle
 node setup.cjs
 node setup.cjs --kill --relaunch
 
-# 安全卸载（无损保留 AG_ZH 中文汉化补丁）
+# 安全卸载（不影响其他标准 app.asar 插件修改）
 node setup.cjs --uninstall
 node setup.cjs --uninstall --kill --relaunch
 
@@ -409,7 +410,7 @@ node setup.cjs --doctor --json
 
 | 参数 | 说明 |
 | :--- | :--- |
-| `--uninstall` | 删除插件运行目录，并从 `app.asar` 中干净移除 HUD 补丁（保留 `AG_ZH` 中文汉化）。 |
+| `--uninstall` | 删除插件运行目录，并从 `app.asar` 中干净移除 HUD 补丁（不影响其他标准 `app.asar` 插件修改）。 |
 | `--apply-staged` | 将客户端运行时预先生成的 `app.asar.geminitan-staged` 写入生效（若不存在会自动构建）。 |
 | `--check` | 检查插件清单、资产、各状态图片数量及 `app.asar` 状态并输出 JSON；异常时退出码为 `1`。 |
 | `--doctor` | 检查文件同步、补丁状态与本地语言服务（`hub_*.json`）连通性；可配合 `--json`。 |
@@ -434,8 +435,9 @@ node setup.cjs --doctor --json
 
 - **从 `v0.9.x` 升级**：直接双击 `install.bat`（Linux 关闭客户端后运行 `node setup.cjs`）覆盖即可。升级安装会自动清理已安装目录下的旧版双文件台词（`assets/quota_dialogues.json` 与 `assets/thinking_dialogues.json`）并切换为 `assets/dialogues/` 模块化词库；**若此前曾在已安装运行目录直接热修改过旧版自定义台词，升级前请先备份**。
 - **从 `<= v0.8.x` 升级（必读）**：`v0.9` 以上版本移除了旧版外部 Sidecar 进程、Skill、上下文观察窗与外部音效，且不包含旧版迁移逻辑。请**先运行旧版目录中的卸载脚本**（`uninstall-hud.bat` 或 `node setup.cjs --uninstall --kill`），再安装新版。
-- **同类挂件冲突**：若曾安装原版 `antigravity-observer` 或其他修改 `app.asar` 的挂件补丁，请先卸载原补丁，避免窗口出现重叠挂件。
-- **Antigravity 客户端更新后**：客户端自身升级可能会覆盖 `app.asar`。若更新后挂件消失，重新运行一次 `install.bat`（或 `node setup.cjs`）即可恢复；你的偏好设置不会丢失（若此前仅在已安装目录热修改过立绘或台词，请先备份）。
+- **与其他 `app.asar` 插件共存及安装顺序**：本插件采用标准 `app.asar` 增量排队写入，安全卸载时也仅移除自身标记块，不会覆盖或破坏其他标准 `app.asar` 插件的修改；若同时使用会**整包覆盖** `app.asar` 的第三方工具（如部分覆盖式汉化/主题包），请**先安装覆盖式工具，再后装本插件**。不支持将客户端解包为 `resources/app` 目录的运行环境。
+- **同类挂件冲突**：若曾安装原版 `antigravity-observer` 或其他同定位的窗口挂件补丁，请先卸载原补丁，避免窗口出现重叠挂件。
+- **Antigravity App 2.0 客户端更新后**：客户端自身升级可能会覆盖 `app.asar`。若更新后挂件消失，重新运行一次 `install.bat`（或 `node setup.cjs`）即可恢复；你的偏好设置不会丢失（若此前仅在已安装目录热修改过立绘或台词，请先备份）。
 
 ---
 
@@ -460,8 +462,10 @@ node setup.cjs --doctor --json
 
 ### 安装完成后挂件没有显示？
 按以下顺序排查：
-1. 确认安装后已完全关闭并重启 Antigravity（Linux 用户需手动关闭，因为 `--kill` / `--relaunch` 仅对 Windows 生效）。
-2. 在插件目录运行 `node setup.cjs --doctor`：若提示 `Candidate ASAR staged`，说明安装时客户端占用了 `app.asar`，关闭客户端后重新运行 `install.bat` 或 `node setup.cjs --apply-staged` 即可。
+1. 确认目标宿主为 **Google Antigravity App 2.0** 独立桌面客户端（本插件不适用于旧版 Antigravity IDE 1.x 或 CLI），且安装后已完全关闭并重启客户端（Linux 用户需手动关闭，因为 `--kill` / `--relaunch` 仅对 Windows 生效）。
+2. 在插件目录运行 `node setup.cjs --doctor`：
+   - 若提示 `Candidate ASAR staged`，说明安装时客户端占用了 `app.asar`，关闭客户端后重新运行 `install.bat` 或 `node setup.cjs --apply-staged` 即可。
+   - 若报错 `Unsupported unpacked directory detected at .../resources/app`，说明当前客户端处于 `resources/app` 解包目录模式（Electron 会优先加载该目录而忽略 `app.asar`），需先移除/恢复为标准 `app.asar` 封装后再重新安装。
 3. 若此前手动编辑过 `hud_prefs.json`，确认其中的 `enabled` 不是 `false`。
 4. 若客户端刚刚自动更新过，重新运行一次安装脚本即可。
 
@@ -473,4 +477,4 @@ node setup.cjs --doctor --json
 2. 若错过的提醒已超过 `15 秒`，或当时处于静音/关闭后台推送状态，插件设计上不会在切回窗口后补播过期提示音。
 
 ### 为什么不支持 macOS？
-macOS 版 Antigravity 已启用 `app.asar` 完整性校验，修改后无法正常加载，因此当前版本仅支持 Windows 与 Linux。
+macOS 版 Antigravity App 2.0 已启用 `app.asar` 完整性校验，修改后无法正常加载，因此当前版本仅支持 Windows 与 Linux。

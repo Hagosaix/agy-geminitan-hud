@@ -1,8 +1,8 @@
 {
   "name": "agy-geminitan-hud",
   "displayName": "AGY Gemini-tan HUD",
-  "version": "0.10.0+1220",
-  "description": "Google Antigravity 应用内 Gemini-tan 8 状态伴生挂件与输入框静态遥测栏，支持轻/重度思考与完成态反馈、左键三段式额度与台词气泡、三连戳彩蛋及右键遥测与设置面板。",
+  "version": "0.10.1+1221",
+  "description": "Google Antigravity App 2.0 桌面端应用内 Gemini-tan 8 状态伴生挂件与输入框静态遥测栏（零 Sidecar 按需架构，含 4,470+ 情境路由台词、四阶段气泡与完成报告翻面、跨窗口与云端额度四角星、实时合成音效、任务记录及右键日程与设置面板）。",
   "logo": "assets/logo.png",
   "author": {
     "name": "Eiscy"

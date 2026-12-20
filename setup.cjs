@@ -451,7 +451,7 @@ async function runDoctor(args, resourcesDir) {
                 ? 'Candidate ASAR staged; run install.bat while Antigravity is closed to apply.'
                 : (asarStatus.asarExists
                     ? 'ASAR bridge not installed yet.'
-                    : (resourcesDir ? `Antigravity app.asar not found in ${resourcesDir}.` : 'Antigravity app.asar not found.'))))
+                    : (resourcesDir ? `Antigravity App 2.0 app.asar not found in ${resourcesDir}.` : 'Antigravity App 2.0 app.asar not found (IDE 1.x / CLI not supported).'))))
     },
     {
       id: 'geminitan_ls_daemon_discovery',
@@ -530,7 +530,7 @@ async function main() {
 
   if (args.includes('--apply-staged')) {
     if (!resourcesDir) {
-      console.error('[agy-geminitan-hud] Antigravity resources directory not found. Pass --install-dir <path/to/resources>.');
+      console.error('[agy-geminitan-hud] Antigravity App 2.0 resources directory not found (IDE 1.x / CLI not supported). Pass --install-dir <path/to/resources>.');
       process.exitCode = 1;
       return;
     }
@@ -541,7 +541,7 @@ async function main() {
     }
     const asarPath = path.join(resourcesDir, 'app.asar');
     if (!fs.existsSync(asarPath)) {
-      console.error(`[agy-geminitan-hud] Antigravity app.asar not found in ${resourcesDir}.`);
+      console.error(`[agy-geminitan-hud] Antigravity App 2.0 app.asar not found in ${resourcesDir}. Ensure you are targeting Antigravity App 2.0 (not IDE 1.x / CLI) with standard app.asar packaging.`);
       process.exitCode = 1;
       return;
     }
@@ -563,7 +563,7 @@ async function main() {
 
   // Default install:
   if (!resourcesDir) {
-    console.error('[agy-geminitan-hud] Antigravity resources directory not found. Pass --install-dir <path/to/resources>.');
+    console.error('[agy-geminitan-hud] Antigravity App 2.0 resources directory not found (IDE 1.x / CLI not supported). Pass --install-dir <path/to/resources>.');
     process.exitCode = 1;
     return;
   }
@@ -573,7 +573,7 @@ async function main() {
     return;
   }
   if (!fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
-    console.error(`[agy-geminitan-hud] Antigravity app.asar not found in ${resourcesDir}. Ensure client uses standard app.asar packaging.`);
+    console.error(`[agy-geminitan-hud] Antigravity App 2.0 app.asar not found in ${resourcesDir}. Ensure you are targeting Antigravity App 2.0 (not IDE 1.x / CLI) with standard app.asar packaging.`);
     process.exitCode = 1;
     return;
   }

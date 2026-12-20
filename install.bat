@@ -2,11 +2,11 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ======================================================
-echo   AGY Gemini-tan HUD 一键安装 / 更新程序
+echo   AGY Gemini-tan HUD 一键安装 / 更新程序 (Antigravity App 2.0)
 echo ======================================================
 echo.
 echo 正在同步 Gemini-tan 立绘与台词资产，并安装主窗口 HUD 补丁...
-echo (增量写入标准 app.asar，保留其他标准插件修改，并安全重启 Antigravity)
+echo (增量写入标准 app.asar，保留其他标准插件修改，并安全重启 Antigravity App 2.0)
 echo.
 node setup.cjs --kill --relaunch
 if errorlevel 1 (

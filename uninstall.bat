@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ======================================================
-echo   AGY Gemini-tan HUD 一键安全卸载程序
+echo   AGY Gemini-tan HUD 一键安全卸载程序 (Antigravity App 2.0)
 echo ======================================================
 echo.
 echo 正在安全移除主窗口 HUD 补丁与插件外置资产（不影响其他标准 app.asar 修改）...

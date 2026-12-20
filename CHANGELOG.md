@@ -1,3 +1,40 @@
+# v0.10.1+1221 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.0+1220` 的体验打磨与安装兼容性维护更新，涵盖待机自动弹窗子开关与戳戳清零交互、四角星淡入淡出动画、全词库称呼动态泛化、安装器去特化共存与解包环境拦截，以及外围文档同步）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新增特性
+
+### 待机额度气泡「总是自动弹出」子开关与「重置戳一戳次数」长按清零
+- **简述**：在「挂件设置 → 会话 → 💬 额度气泡自动弹出」下新增子开关「↳ 总是自动弹出」（默认关闭），开启后待机手动收起或按 `Esc` 关闭气泡满 `5 秒` 仍会自动重弹，并补齐切会话空闲自动弹出；同时在「高级」Tab 置顶新增「👆 重置戳一戳次数」，长按 `5 秒`（按下 `0.35 秒` 浮现独立进度条）即可清零累计次数。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `idleBubbleAlwaysAutoPop`（默认 `false`），在 `Stage 2` 关闭与 `Esc` 收起分支按该开关决定是否压制 `idleBubbleDismissed` 并重挂 `scheduleIdleBubbleAutoPop(5000)`，同步补齐会话切换回空闲态时的自动弹出调度。
+  - `hud/preload_hud.js`：设置面板 `advanced` Tab 置顶新增 `reset-pat-count` 长按按钮（`0.35s` 延迟展示 `.agt-pat-reset-track` 充能进度条，满 `5s` 即时清零 `patCount`、清空 `hud.dialogueTaboo` 并标记 `scheduleDirtyForStage1`，全路径监听 `pointerup / pointercancel / pointerout / blur / visibilitychange` 中断清理）。
+
+### 后台与云端四角星平滑淡入淡出动画
+- **简述**：为挂件角落的水晶四角星指示灯新增 `0.5 秒` 平滑淡入淡出过渡，状态出现与消退不再突兀闪现/瞬灭。
+- **开发详述**：
+  - `hud/preload_hud.js`：将 `.agt-bg-star` 外壳显隐切换重构为 `opacity: 0` → `.is-visible { opacity: 1 }`（`transition: opacity 0.5s ease-in-out`），并将呼吸/急闪 `animation` 与 `filter` 从外壳下沉至内部 `svg`（含 `prefers-reduced-motion` 覆盖），避免动画与外壳透明度过渡互相打架；`[data-state="hidden"]` 改由 `visibility: hidden` 配合 `transitionend` 收口隐藏，窗口不可见或关闭星标开关时即时置隐避免残留。
+
+---
+
+## 改动与调整
+
+### 安装脚本剥离特定汉化绑定、标准 `app.asar` 排队共存与解包目录拦截
+- **简述**：移除安装/卸载脚本对特定汉化补丁的硬编码绑定，改为中立的标准 `app.asar` 增量排队共存模式（安全保留其他标准 ASAR 插件改动）；同时新增对 `resources/app` 解包目录的前置检测与明确报错拦截，避免在非标准解包环境下静默失效。
+- **开发详述**：
+  - `setup.cjs` & `install.bat` & `uninstall.bat`：移除 `checkAsarStatus()` 中的 `AG_ZH_BEGIN:engine` 特化探测与 `zhLocalizationIntact` 输出，同步更新脚本与 `--doctor` 文案；新增 `hasUnpackedAppDir()` / `formatUnpackedAppError()` 覆盖安装、`--apply-staged`、`--check` 与 `--doctor` 诊断（卸载期打印不受控提醒）；调整默认安装顺序，先校验 `resourcesDir`、解包状态与 `app.asar` 存在性再调用 `installHudAssets()` 防止半安装残留；修复 `stripHudMarkers()` 的 CRLF 兼容及移除中间块时的换行拼接。
+  - `README.md` & `docs/RISK_NOTICE.md` & `docs/MANUAL.md`：同步移除 `AG_ZH` 特指表述，补充与其他标准 `app.asar` 插件的安装顺序说明及 `resources/app` 解包目录拦截排查指南。
+
+### 全词库「搭档」硬编码称呼泛化审计清理
+- **简述**：对 `assets/dialogues/` 下 15 份词库文件中遗留的 `212` 处硬编码「搭档」称呼进行全量梳理，分别改写为动态 `{user_name}` 占位符或自然人称，让自定义称呼设置完整贯通所有待机、思考、节日与完成评语池。
+- **开发详述**：
+  - `assets/dialogues/*.json`（15 份词库，共 212 处改动）：其中 `98` 处替换为 `{user_name}` 动态变量（默认缺省仍回退「搭档」），`114` 处按语境改为「你」「拍档」等自然措辞，消除自定义称呼后仍偶发夹杂硬编码称呼的割裂感。
+
+---
+
 # v0.10.0+1220 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（自 `v0.9.7+1215` 累计集成未单独上线的本地 `v0.9.8` 增量、情境概率路由台词系统全量重构与 `4,470+` 模块化词库、右键日程拨杆与分页设置重整、云端额度变动侦测、待机额度气泡自动弹出、完成报告翻面评语与三态终态标题、消耗预警三色双滑块、思考启动提示音及多项状态机与元数据修复）。
@@ -15,10 +52,10 @@
   - `hud/preload_hud.js`：`Stage 1` 正面底栏 `.agt-th-quote` 按路由 `tag` 分流常规灰（`#64748B`）、纪念紫（`.is-memorial` `#7C3AED`）与后台告警橙（`.is-alert` `#D97706`）；`Stage 3` 完成报告新增点击翻面交互（首次翻面懒抽取 `turn_done.json` 轻/重度完成、手动停止或异常中断评语，未翻面直接关闭不消耗防重窗口；再次点击收起）；`Stage 4` 思考态支持左键三连戳抽取 `*_easter` 彩蛋台词。
 
 ### 右键一级卡日程拨杆、挂件设置面板重整与个性化选项
-- **简述**：重构右键二级面板与设置交互——一级信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）三段滑动拨杆；挂件设置按 `基础 | 会话 | 音效 | 高级` 底部分页重组并统一为滑动开关，新增用户称呼、生日设置、轮换独立开关与待机长周期预设、音效总开关及戳一戳次数长按清零。
+- **简述**：重构右键二级面板与设置交互——一级信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）三段滑动拨杆；挂件设置按 `基础 | 会话 | 音效 | 高级` 底部分页重组并统一为滑动开关，新增用户称呼、生日设置、轮换独立开关与待机长周期预设、音效总开关。
 - **开发详述**：
   - `hud/main_bridge.js` & `hud/preload_hud.js`：扩展并白名单归一化偏好字段 `scheduleMode`（`'workday' | 'work' | 'chill'`）、`userName`（`clipUserNameFullWidth` `<= 3.0` 全角字宽，ASCII/半角假名计 `0.5`、Emoji 计 `1.2`、全角计 `1.0`）、`userBirthday`（默认 `'02-23'`，显式区分 `undefined` 首次默认与 `''` 未设置空串防覆盖，`2月` 兼容 `29日`）、`idleRotateSec`（支持 `0` 关闭、`5~60s` 滑块及 `180/300/600s` 长周期预设，记忆 `lastNonZeroIdleSec`）、`thinkRotateSec`（支持 `0` 关闭或 `5~30s`，记忆 `lastNonZeroThinkSec`）与 `soundMaster`（默认 `true`，`getMasterVolume()` 首行短路静音并保留原 `volume`）。
-  - `hud/preload_hud.js`：右键一级卡接入 `.agt-sched-bar` 滑动胶囊，通过 `hud.scheduleDirtyForStage1` 延迟至面板关闭时单次重抽 `Stage 1` 台词，防止面板开启期连续切档冲刷防重窗口；设置面板拆分为 `basic / session / sound / advanced` 4-Tab（切 Tab 置顶、同 Tab 保滚动），移除原贴边停靠角落四按钮与气泡大小 `±` 按钮；用户称呼输入框实时按字宽局部更新状态徽标与生效预览而不重建 `innerHTML`，避免打断输入法组合态；`advanced` 置顶新增 `👆 重置戳一戳次数`（`0.35s` 延迟浮现下方独立进度条，按满 `5s` 即时清零 `patCount`、清空 `dialogueTaboo` 并标记待机台词重抽，附全路径中断清理）。
+  - `hud/preload_hud.js`：右键一级卡接入 `.agt-sched-bar` 滑动胶囊，通过 `hud.scheduleDirtyForStage1` 延迟至面板关闭时单次重抽 `Stage 1` 台词，防止面板开启期连续切档冲刷防重窗口；设置面板拆分为 `basic / session / sound / advanced` 4-Tab（切 Tab 置顶、同 Tab 保滚动），移除原贴边停靠角落四按钮与气泡大小 `±` 按钮；用户称呼输入框实时按字宽局部更新状态徽标与生效预览而不重建 `innerHTML`，避免打断输入法组合态。
 
 ### 云端额度变动侦测与常亮双色四角星提醒
 - **简述**：在不新增任何后台轮询的前提下，依托既有自然缓存读取侦测同账号 `Gemini` 额度池的非本机实时结算变动（其他设备账外消耗、Google 后记账非同步额度变更与满额回血重置），自动记入任务记录 `云端` 行（配 `▲ / ▼` 尾标）并点亮常亮青绿/暗酒红四角星，提供待机星标、记录满额重置与戳挂件消星 3 个子开关。
@@ -27,9 +64,9 @@
   - `hud/preload_hud.js`：新增 `.agt-bg-star[data-state="cloud_up"]`（青绿常亮 `animation: none`）与 `[data-state="cloud_down"]`（暗酒红常亮 `animation: none`）及 `.is-host-light` 亮色宿主适配；`getBgStarSummary()` 仅在无跨会话任务时回退展示云端星标且保持 `baseState: ''` 隔离跨会话后台台词抢权；打开记录面板、关闭侦测/星标开关或开启 `cloudQuotaPokeClear` 后左键戳挂件均通过 `clearCloudStarNow()` 即时消星；`renderHistoryPanel()` 新增青绿 `云端` 行与带符号增减着色渲染。
 
 ### 待机额度气泡自动弹出模式
-- **简述**：新增「💬 额度气泡自动弹出」设置项及子项「↳ 总是自动弹出」（均默认关闭）：开启后，待机或完成报告解除满 `5 秒` 自动展开额度气泡（已有额度快照时零云端请求）；默认待机期间手动收起后本轮保持安静直至下次思考恢复，开启「总是自动弹出」后手动收起满 `5 秒` 仍会再次弹出，翻面超时也会自动翻回额度正面而不消失。
+- **简述**：新增「💬 额度气泡自动弹出」设置项（默认关闭）：开启后，待机或完成报告解除满 `5 秒` 自动展开额度气泡（已有额度快照时零云端请求）；待机期间手动收起后本轮保持安静直至下次思考恢复，翻面超时也会自动翻回额度正面而不消失。
 - **开发详述**：
-  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好 `idleBubbleAutoPop` 与 `idleBubbleAlwaysAutoPop`（均默认 `false`），实装 `scheduleIdleBubbleAutoPop(5000)`、`idleBubbleDismissed` 手动收起压制与思考/切会话边沿重置、开启 `idleBubbleAlwaysAutoPop` 时在 `Stage 2` 点击关闭与 `Esc` 收起后重挂 `5s` 弹出定时器、`Stage 2` 超时自动翻回 `Stage 1` 以及关闭待机轮换时的 `60s` `stage2FallbackTimer` 兜底；当用户关闭「任务完成报告」导致回合结束无气泡可点收时，`doneState` 通过 `doneSilentTimer` 展示 `3s` 后自动归位 `idle`，避免阻塞待机自动弹窗。
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好 `idleBubbleAutoPop`（默认 `false`），实装 `scheduleIdleBubbleAutoPop(5000)`、`idleBubbleDismissed` 手动收起压制与思考边沿重置、`Stage 2` 超时自动翻回 `Stage 1` 以及关闭待机轮换时的 `60s` `stage2FallbackTimer` 兜底；当用户关闭「任务完成报告」导致回合结束无气泡可点收时，`doneState` 通过 `doneSilentTimer` 展示 `3s` 后自动归位 `idle`，避免阻塞待机自动弹窗。
 
 ### 自定义消耗预警着色与三色双滑块阈值设置
 - **简述**：实装设置面板「🎨 消耗预警着色」完整配置，支持独立开启/关闭着色、一键重置、切换 `0~30%` 高精度（`0.5%` 步进）与 `0~100%` 全区间（`1%` 步进），并通过三色双滑块分别微调 `5h` 与周窗口的蓝/黄/红预警分界，实时同步至完成报告与任务记录。
