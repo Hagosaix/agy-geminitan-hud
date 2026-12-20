@@ -6,12 +6,12 @@ echo   AGY Gemini-tan HUD 一键安装 / 更新程序
 echo ======================================================
 echo.
 echo 正在同步 Gemini-tan 立绘与台词资产，并安装主窗口 HUD 补丁...
-echo (会自动保留原中文汉化补丁，并安全重启 Antigravity)
+echo (增量写入标准 app.asar，保留其他标准插件修改，并安全重启 Antigravity)
 echo.
 node setup.cjs --kill --relaunch
 if errorlevel 1 (
   echo.
-  echo [!] 安装遇到问题，请确认已安装 Node.js 18+ 且拥有 Antigravity 目录写入权限。
+  echo [!] 安装未完成，请根据上方报错排查（需 Node.js 18+、标准 app.asar 目录结构及写入权限）。
   pause
   exit /b 1
 )

@@ -41,8 +41,28 @@ function listStateFrameFiles(dir) {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
+function isDirectory(p) {
+  if (!p) return false;
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function hasUnpackedAppDir(resourcesDir) {
+  return Boolean(resourcesDir && isDirectory(path.join(resourcesDir, 'app')));
+}
+
+function formatUnpackedAppError(resourcesDir) {
+  return `Unsupported unpacked directory detected at ${path.join(resourcesDir, 'app')} (Electron loads resources/app instead of app.asar). Restore standard app.asar mode before installing.`;
+}
+
 function resolveAntigravityResourcesDir(explicitDir) {
-  if (explicitDir && fs.existsSync(path.join(explicitDir, 'app.asar'))) return explicitDir;
+  if (explicitDir) {
+    const resolved = path.resolve(explicitDir);
+    return isDirectory(resolved) ? resolved : '';
+  }
   const candidates = [];
   if (process.platform === 'win32') {
     const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -58,7 +78,10 @@ function resolveAntigravityResourcesDir(explicitDir) {
     );
   }
   for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'app.asar'))) return dir;
+    if (fs.existsSync(path.join(dir, 'app.asar')) || hasUnpackedAppDir(dir)) return dir;
+  }
+  for (const dir of candidates) {
+    if (isDirectory(dir)) return dir;
   }
   return '';
 }
@@ -96,8 +119,10 @@ function relaunchAntigravityWindows(resourcesDir) {
 
 function stripHudMarkers(text) {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`\\n?${esc(HUD_BEGIN)}[\\s\\S]*?${esc(HUD_END)}\\n?`, 'g');
-  return String(text || '').replace(re, '').trimEnd();
+  const re = new RegExp(`(?:\\r?\\n)?${esc(HUD_BEGIN)}[\\s\\S]*?${esc(HUD_END)}(?:\\r?\\n)?`, 'g');
+  return String(text || '')
+    .replace(re, (m, offset, str) => (offset > 0 && offset + m.length < str.length ? '\n' : ''))
+    .trimEnd();
 }
 
 function isPidAlive(pid) {
@@ -335,14 +360,15 @@ function checkAsarStatus(resourcesDir) {
   const out = {
     resourcesDir: resourcesDir || '',
     asarExists: false,
+    unpackedAppDirExists: false,
     hudMainPatched: false,
     hudPreloadPatched: false,
-    zhLocalizationIntact: false,
     stagedReady: false
   };
   if (!resourcesDir) return out;
   const asarPath = path.join(resourcesDir, 'app.asar');
   const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
+  out.unpackedAppDirExists = hasUnpackedAppDir(resourcesDir);
   out.stagedReady = fs.existsSync(stagedPath);
   if (!fs.existsSync(asarPath)) return out;
   out.asarExists = true;
@@ -355,7 +381,6 @@ function checkAsarStatus(resourcesDir) {
     }
     if (preloadFile && preloadFile.body) {
       out.hudPreloadPatched = preloadFile.body.includes(Buffer.from(HUD_BEGIN, 'utf8'));
-      out.zhLocalizationIntact = preloadFile.body.includes(Buffer.from('AG_ZH_BEGIN:engine', 'utf8'));
     }
   } catch {}
   return out;
@@ -384,7 +409,7 @@ function inspectInstalledAssets() {
 function checkStatus(resourcesDir) {
   const { pluginOk, assetsOk, frameCounts } = inspectInstalledAssets();
   const asarStatus = checkAsarStatus(resourcesDir);
-  const asarOk = Boolean(asarStatus.hudMainPatched && asarStatus.hudPreloadPatched);
+  const asarOk = Boolean(!asarStatus.unpackedAppDirExists && asarStatus.hudMainPatched && asarStatus.hudPreloadPatched);
 
   const report = {
     platform: process.platform,
@@ -413,14 +438,20 @@ async function runDoctor(args, resourcesDir) {
     {
       id: 'geminitan_window_hud_patch',
       title: 'In-Window Widget & Static Stats Bar ASAR Bridge',
-      status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
-        ? 'pass'
-        : (asarStatus.stagedReady ? 'warn' : 'fail'),
-      detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
-        ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
-        : (asarStatus.stagedReady
-            ? 'Candidate ASAR staged; run install.bat while Antigravity is closed to apply.'
-            : (asarStatus.asarExists ? 'ASAR bridge not installed yet.' : 'Antigravity app.asar not found.'))
+      status: asarStatus.unpackedAppDirExists
+        ? 'fail'
+        : (asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
+            ? 'pass'
+            : (asarStatus.stagedReady ? 'warn' : 'fail')),
+      detail: asarStatus.unpackedAppDirExists
+        ? formatUnpackedAppError(resourcesDir)
+        : (asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
+            ? 'Patched inside app.asar'
+            : (asarStatus.stagedReady
+                ? 'Candidate ASAR staged; run install.bat while Antigravity is closed to apply.'
+                : (asarStatus.asarExists
+                    ? 'ASAR bridge not installed yet.'
+                    : (resourcesDir ? `Antigravity app.asar not found in ${resourcesDir}.` : 'Antigravity app.asar not found.'))))
     },
     {
       id: 'geminitan_ls_daemon_discovery',
@@ -469,6 +500,9 @@ async function main() {
     if (fs.existsSync(PLUGIN_DEST_DIR)) {
       fs.rmSync(PLUGIN_DEST_DIR, { recursive: true, force: true });
     }
+    if (hasUnpackedAppDir(resourcesDir)) {
+      console.warn(`[agy-geminitan-hud] Note: unpacked directory ${path.join(resourcesDir, 'app')} exists and is unmanaged by this plugin.`);
+    }
     if (resourcesDir && fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
       const res = buildPatchedAsar(resourcesDir, true);
       if (!res.ok) {
@@ -495,8 +529,22 @@ async function main() {
   }
 
   if (args.includes('--apply-staged')) {
-    if (!resourcesDir) throw new Error('Antigravity resources directory not found');
+    if (!resourcesDir) {
+      console.error('[agy-geminitan-hud] Antigravity resources directory not found. Pass --install-dir <path/to/resources>.');
+      process.exitCode = 1;
+      return;
+    }
+    if (hasUnpackedAppDir(resourcesDir)) {
+      console.error('[agy-geminitan-hud]', formatUnpackedAppError(resourcesDir));
+      process.exitCode = 1;
+      return;
+    }
     const asarPath = path.join(resourcesDir, 'app.asar');
+    if (!fs.existsSync(asarPath)) {
+      console.error(`[agy-geminitan-hud] Antigravity app.asar not found in ${resourcesDir}.`);
+      process.exitCode = 1;
+      return;
+    }
     const stagedPath = path.join(resourcesDir, 'app.asar.geminitan-staged');
     if (!fs.existsSync(stagedPath)) {
       const built = buildPatchedAsar(resourcesDir, false);
@@ -514,15 +562,25 @@ async function main() {
   }
 
   // Default install:
-  const assetRes = installHudAssets();
-  console.log('[agy-geminitan-hud] Plugin manifest & HUD assets synced:', assetRes.pluginDir);
-  console.log('  Frame counts (max 5/state):', JSON.stringify(assetRes.frameCounts));
-
   if (!resourcesDir) {
-    console.error('[agy-geminitan-hud] Antigravity resources directory (app.asar) not found. Pass --install-dir <path/to/resources>.');
+    console.error('[agy-geminitan-hud] Antigravity resources directory not found. Pass --install-dir <path/to/resources>.');
     process.exitCode = 1;
     return;
   }
+  if (hasUnpackedAppDir(resourcesDir)) {
+    console.error('[agy-geminitan-hud]', formatUnpackedAppError(resourcesDir));
+    process.exitCode = 1;
+    return;
+  }
+  if (!fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
+    console.error(`[agy-geminitan-hud] Antigravity app.asar not found in ${resourcesDir}. Ensure client uses standard app.asar packaging.`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const assetRes = installHudAssets();
+  console.log('[agy-geminitan-hud] Plugin manifest & HUD assets synced:', assetRes.pluginDir);
+  console.log('  Frame counts (max 5/state):', JSON.stringify(assetRes.frameCounts));
 
   const built = buildPatchedAsar(resourcesDir, false);
   if (!built.ok) {
