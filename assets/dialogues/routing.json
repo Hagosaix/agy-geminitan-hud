@@ -1,0 +1,331 @@
+{
+  "meta": {
+    "version": "3.2.1",
+    "lang": "zh",
+    "status": "v3.2.1-locked",
+    "affectionTagSyntax": {
+      "idlePair": "[\"front\", \"back\"] (初始 <500) | [\"front\", \"back\", 500 | 1000 | 5000]",
+      "singleLine": "\"text\" (初始 <500) | [\"text\", 500 | 1000 | 5000]"
+    },
+    "stage1QuoteTags": {
+      "normal": "#64748B (常规低调灰)",
+      "memorial": "#7C3AED (紫罗兰：彩蛋 / 里程碑 / 生日)",
+      "alert": "#D97706 (琥珀橙：后台四角星挂起提醒)"
+    },
+    "bubbleWidthLimits": {
+      "stage1FrontNormal": 17.0,
+      "stage1FrontBoldTag": 15.5,
+      "stage2Back": 36.0,
+      "stage3TurnDoneBack": 36.0,
+      "stage4BusyLine": 34.0
+    },
+    "variables": {
+      "global": {
+        "user_name": "用户自定义称呼（限长 <=3.0 全角字，未填写时默认兜底为“搭档”，最坏字宽 3.0；全通道 ①~④ 可用）",
+        "pats": "当前累计被戳总次数（无千分位纯整数，例: 238 / 10482，最坏字宽 3.0；milestone.pat_* 及全通道可用）"
+      },
+      "idle": {
+        "p5": "5h 剩余额度百分比，例: 90.7%",
+        "pw": "周剩余额度百分比，例: 97.8%",
+        "t5": "5h 重置倒计时，例: 3时42分",
+        "tw": "周重置倒计时，例: 6天22时",
+        "user_birthday": "用户生日中文格式（去前导零，例: 5月20日 / 12月31日，最坏字宽 4.0；birthday.user 可用）",
+        "bg_count": "当前最高优先级亮灯 bg_* 状态对应的后台会话数（抽中时快照锁存，例: 1 / 4，最坏字宽 1.0；idle_bg.json 全 7 池可用）"
+      },
+      "busy": {
+        "ctx": "当前上下文占用百分比，例: 64%",
+        "tok": "当前上下文 Token 数，例: 128K",
+        "steps": "当前会话步数，例: 18",
+        "work": "本轮已思考时长，例: 45秒 / 6分12秒",
+        "p5": "5h 剩余额度百分比，例: 86.5%",
+        "pw": "周剩余额度百分比，例: 92.0%",
+        "t5": "5h 重置倒计时，例: 3时42分",
+        "tw": "周重置倒计时，例: 5天12时"
+      },
+      "turn_done": {
+        "inheritsGlobal": ["user_name", "pats"]
+      }
+    }
+  },
+  "rules": {
+    "quotaTiers": [
+      { "key": "full", "gte": 99 },
+      { "key": "abundant", "gt": 85, "lt": 99 },
+      { "key": "high", "gt": 50, "lte": 85 },
+      { "key": "medium", "gt": 25, "lte": 50 },
+      { "key": "low", "gt": 10, "lte": 25 },
+      { "key": "critical", "gt": 0, "lte": 10 },
+      { "key": "empty", "lte": 0 }
+    ],
+    "paceGates": {
+      "fiveH": { "remGt": 0, "remLt": 99, "minsGt": 5, "minsLt": 290 },
+      "week": { "remGt": 0, "remLt": 99, "hrsGt": 1.5, "hrsLt": 167 }
+    },
+    "paceTiers": [
+      { "key": "surplus", "gt": 10 },
+      { "key": "balanced", "gte": -10, "lte": 10 },
+      { "key": "deficit", "lt": -10 }
+    ],
+    "timer5hTiers": [
+      { "key": "fresh", "gte": 290 },
+      { "key": "long", "gt": 180, "lt": 290 },
+      { "key": "medium", "gt": 90, "lte": 180 },
+      { "key": "short", "gt": 5, "lte": 90 },
+      { "key": "imminent", "lte": 5 }
+    ],
+    "timerWeekTiers": [
+      { "key": "fresh", "gte": 167 },
+      { "key": "long", "gt": 120, "lt": 167 },
+      { "key": "medium", "gt": 48, "lte": 120 },
+      { "key": "short", "gt": 1.5, "lte": 48 },
+      { "key": "imminent", "lte": 1.5 }
+    ],
+    "milestoneTiers": [
+      { "key": "pat_10000", "gte": 10000 },
+      { "key": "pat_5000", "gte": 5000, "lt": 10000 },
+      { "key": "pat_3000", "gte": 3000, "lt": 5000 },
+      { "key": "pat_1000", "gte": 1000, "lt": 3000 },
+      { "key": "pat_500", "gte": 500, "lt": 1000 },
+      { "key": "pat_200", "gte": 200, "lt": 500 }
+    ],
+    "affectionUnlock": {
+      "mode": "threshold_filter_equal_weight",
+      "thresholds": [
+        { "key": "familiar", "minPats": 500 },
+        { "key": "fond", "minPats": 1000 },
+        { "key": "love", "minPats": 5000 }
+      ],
+      "note": "好感尾缀仅作为入池解锁门槛（patCount >= minPats）；解锁后与无尾缀初始词（<500）在同一叶子池内完全等权（1 / N_unlocked），不切分固定百分比子桶。具体防抽重机制由独立方案定义。"
+    },
+    "seasons": [
+      { "key": "spring", "start": "03-01", "end": "05-31" },
+      { "key": "summer", "start": "06-01", "end": "08-31" },
+      { "key": "autumn", "start": "09-01", "end": "11-30" },
+      { "key": "winter", "start": "12-01", "end": "02-29" }
+    ],
+    "birthdays": {
+      "gemini": "12-06",
+      "userPrefKey": "userBirthday"
+    },
+    "holidays": {
+      "new_year": { "label": "元旦", "calendarKind": "solar", "anchor": "01-01", "hasEveDay": false, "warmupDays": 7, "vacationDays": 0 },
+      "laba": {
+        "label": "腊八", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 0, "vacationDays": 0,
+        "anchorsByYear": { "2026": "01-26", "2027": "01-15", "2028": "01-04", "2029": "01-22", "2030": "01-11", "2031": "01-01" }
+      },
+      "xiaonian": {
+        "label": "小年", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 0, "vacationDays": 0,
+        "anchorsByYear": {
+          "2026": ["02-10", "02-11"],
+          "2027": ["01-30", "01-31"],
+          "2028": ["01-19", "01-20"],
+          "2029": ["02-06", "02-07"],
+          "2030": ["01-26", "01-27"],
+          "2031": ["01-16", "01-17"]
+        }
+      },
+      "spring_festival": {
+        "label": "除夕+春节", "calendarKind": "lunar", "anchor": null, "hasEveDay": true, "warmupDays": 7, "vacationDays": 6,
+        "anchorsByYear": { "2026": "02-17", "2027": "02-06", "2028": "01-26", "2029": "02-13", "2030": "02-03", "2031": "01-23" }
+      },
+      "lantern": {
+        "label": "元宵节", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "03-03", "2027": "02-20", "2028": "02-09", "2029": "02-27", "2030": "02-17", "2031": "02-06" }
+      },
+      "valentine": { "label": "情人节", "calendarKind": "solar", "anchor": "02-14", "hasEveDay": false, "warmupDays": 3, "vacationDays": 0 },
+      "april_fools": { "label": "愚人节", "calendarKind": "solar", "anchor": "04-01", "hasEveDay": false, "warmupDays": 0, "vacationDays": 0 },
+      "qingming": {
+        "label": "清明节", "calendarKind": "solar_term", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "04-05", "2027": "04-05", "2028": "04-04", "2029": "04-04", "2030": "04-05", "2031": "04-05" }
+      },
+      "labor_day": { "label": "劳动节", "calendarKind": "solar", "anchor": "05-01", "hasEveDay": false, "warmupDays": 5, "vacationDays": 0 },
+      "youth_day": { "label": "青年节", "calendarKind": "solar", "anchor": "05-04", "hasEveDay": false, "warmupDays": 0, "vacationDays": 0 },
+      "mothers_day": {
+        "label": "母亲节", "calendarKind": "weekday_rule", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "05-10", "2027": "05-09", "2028": "05-14", "2029": "05-13", "2030": "05-12", "2031": "05-11" }
+      },
+      "childrens_day": { "label": "儿童节", "calendarKind": "solar", "anchor": "06-01", "hasEveDay": false, "warmupDays": 3, "vacationDays": 0 },
+      "dragon_boat": {
+        "label": "端午节", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "06-19", "2027": "06-09", "2028": "05-28", "2029": "06-16", "2030": "06-05", "2031": "06-24" }
+      },
+      "fathers_day": {
+        "label": "父亲节", "calendarKind": "weekday_rule", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "06-21", "2027": "06-20", "2028": "06-18", "2029": "06-17", "2030": "06-16", "2031": "06-15" }
+      },
+      "qixi": {
+        "label": "七夕", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 3, "vacationDays": 0,
+        "anchorsByYear": { "2026": "08-19", "2027": "08-08", "2028": "08-26", "2029": "08-16", "2030": "08-05", "2031": "08-24" }
+      },
+      "teachers_day": { "label": "教师节", "calendarKind": "solar", "anchor": "09-10", "hasEveDay": false, "warmupDays": 3, "vacationDays": 0 },
+      "mid_autumn": {
+        "label": "中秋节", "calendarKind": "lunar", "anchor": null, "hasEveDay": false, "warmupDays": 7, "vacationDays": 0,
+        "anchorsByYear": { "2026": "09-25", "2027": "09-15", "2028": "10-03", "2029": "09-22", "2030": "09-12", "2031": "10-01" }
+      },
+      "national_day": { "label": "国庆节", "calendarKind": "solar", "anchor": "10-01", "hasEveDay": false, "warmupDays": 7, "vacationDays": 6 },
+      "halloween": { "label": "万圣夜", "calendarKind": "solar", "anchor": "10-31", "hasEveDay": false, "warmupDays": 5, "vacationDays": 0 },
+      "double_11": { "label": "双11", "calendarKind": "solar", "anchor": "11-11", "hasEveDay": false, "warmupDays": 5, "vacationDays": 0 },
+      "thanksgiving": {
+        "label": "感恩节", "calendarKind": "weekday_rule", "anchor": null, "hasEveDay": false, "warmupDays": 0, "vacationDays": 0,
+        "anchorsByYear": { "2026": "11-26", "2027": "11-25", "2028": "11-23", "2029": "11-22", "2030": "11-28", "2031": "11-27" }
+      },
+      "black_friday": {
+        "label": "黑五", "calendarKind": "weekday_rule", "anchor": null, "hasEveDay": false, "warmupDays": 0, "vacationDays": 0,
+        "anchorsByYear": { "2026": "11-27", "2027": "11-26", "2028": "11-24", "2029": "11-23", "2030": "11-29", "2031": "11-28" }
+      },
+      "christmas": { "label": "平安夜+圣诞节", "calendarKind": "solar", "anchor": "12-25", "hasEveDay": true, "warmupDays": 7, "vacationDays": 0 }
+    },
+    "dayMap": {
+      "0": { "dayType": "weekend", "dayKey": "sun" },
+      "1": { "dayType": "weekday", "dayKey": "mon" },
+      "2": { "dayType": "weekday", "dayKey": "tue" },
+      "3": { "dayType": "weekday", "dayKey": "wed" },
+      "4": { "dayType": "weekday", "dayKey": "thu" },
+      "5": { "dayType": "weekday", "dayKey": "fri" },
+      "6": { "dayType": "weekend", "dayKey": "sat" }
+    },
+    "timeSlots": {
+      "slots_10": [
+        { "key": "00_02", "startHour": 0, "endHour": 2 },
+        { "key": "02_05", "startHour": 2, "endHour": 5 },
+        { "key": "05_06", "startHour": 5, "endHour": 6 },
+        { "key": "06_08", "startHour": 6, "endHour": 8 },
+        { "key": "08_11", "startHour": 8, "endHour": 11 },
+        { "key": "11_13", "startHour": 11, "endHour": 13 },
+        { "key": "13_16", "startHour": 13, "endHour": 16 },
+        { "key": "16_17", "startHour": 16, "endHour": 17 },
+        { "key": "17_19", "startHour": 17, "endHour": 19 },
+        { "key": "19_24", "startHour": 19, "endHour": 24 }
+      ],
+      "slots_9": [
+        { "key": "00_02", "startHour": 0, "endHour": 2 },
+        { "key": "02_05", "startHour": 2, "endHour": 5 },
+        { "key": "05_06", "startHour": 5, "endHour": 6 },
+        { "key": "06_08", "startHour": 6, "endHour": 8 },
+        { "key": "08_11", "startHour": 8, "endHour": 11 },
+        { "key": "11_13", "startHour": 11, "endHour": 13 },
+        { "key": "13_18", "startHour": 13, "endHour": 18 },
+        { "key": "18_20", "startHour": 18, "endHour": 20 },
+        { "key": "20_24", "startHour": 20, "endHour": 24 }
+      ]
+    }
+  },
+  "routing": {
+    "idle_easter_entry": {
+      "idle_easter": { "weight": 0.985, "tag": "memorial" },
+      "milestone": { "weight": 0.015, "tag": "memorial" }
+    },
+    "idle": {
+      "bgPreempt": {
+        "urgentStates": ["error", "interrupt"],
+        "urgentShare": 0.6,
+        "ambientStates": [
+          "working",
+          "working_heavy",
+          "side_working",
+          "done",
+          "done_heavy"
+        ],
+        "ambientShare": 0.2,
+        "tag": "alert"
+      },
+      "mainTree": {
+        "general_group": {
+          "weight": 0.5,
+          "mode": "fixed_cutout_with_residual",
+          "fixedShares": {
+            "birthday": {
+              "share": 0.25,
+              "tag": "memorial",
+              "children": {
+                "user": { "weight": 0.5 },
+                "gemini": { "weight": 0.5 }
+              }
+            },
+            "holiday": {
+              "share": 0.15,
+              "tag": "normal",
+              "children": {
+                "day": { "weight": 0.5 },
+                "vacation": { "weight": 0.3 },
+                "warmup": { "weight": 0.2 }
+              }
+            },
+            "season": {
+              "share": 0.05,
+              "tag": "normal"
+            },
+            "custom_hotwords": {
+              "share": 0.05,
+              "tag": "normal"
+            },
+            "milestone": {
+              "share": 0.03,
+              "tag": "memorial"
+            }
+          },
+          "residualTarget": {
+            "pool": "general",
+            "tag": "normal"
+          }
+        },
+        "schedule_group": {
+          "weight": 0.3,
+          "tag": "normal",
+          "children": {
+            "common": { "weight": 0.6 },
+            "days": { "weight": 0.4 }
+          }
+        },
+        "telemetry_group": {
+          "weight": 0.2,
+          "tag": "normal",
+          "children": {
+            "pace": {
+              "weight": 0.5,
+              "children": {
+                "pace_5h": { "weight": 0.65 },
+                "pace_week": { "weight": 0.35 }
+              }
+            },
+            "quota": {
+              "weight": 0.25,
+              "children": {
+                "quota_5h": { "weight": 0.65 },
+                "quota_week": { "weight": 0.35 }
+              }
+            },
+            "timer": {
+              "weight": 0.25,
+              "children": {
+                "timer_5h": { "weight": 0.65 },
+                "timer_week": { "weight": 0.35 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "busy_thinking": {
+      "normal": { "weight": 1 },
+      "poke": { "weight": 1 },
+      "easter": { "weight": 1 }
+    },
+    "busy_ask": {
+      "question": {
+        "dedicated": { "weight": 0.9 },
+        "fallback": { "weight": 0.1 }
+      },
+      "permission": {
+        "dedicated": { "weight": 0.9 },
+        "fallback": { "weight": 0.1 }
+      },
+      "review_or_unknown": {
+        "fallback": { "weight": 1 }
+      }
+    },
+    "turn_done": {
+      "byTerminalState": { "weight": 1 }
+    }
+  }
+}

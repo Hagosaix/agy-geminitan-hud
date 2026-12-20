@@ -16,36 +16,68 @@
       `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 28 28"><path d="M12.5 4.2c-.9 0-1.6.7-1.6 1.6v6.7l-.9-.9c-.7-.7-1.8-.7-2.4 0-.7.7-.6 1.8.1 2.4l4.1 4.2c1.1 1.1 2.5 1.8 4.1 1.8h2.6c2.7 0 4.9-2.2 4.9-4.9V9.8c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v1.6h-.5V7.1c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v3.6h-.5V5.8c0-.9-.7-1.6-1.6-1.6s-1.6.7-1.6 1.6v4.9h-.5V5.8c0-.9-.7-1.6-1.6-1.6z" fill="#fff" stroke="#3b2d5e" stroke-width="1.5" stroke-linejoin="round"/></svg>`
     );
 
-    const FALLBACK_QUOTA_PAIRS = [
-      ['本小姐今天状态拉满！', '不管多刁钻的逻辑，今天都给你秒了！'],
-      ['把难题全丢过来吧！', '你只管提要求，剩下的杂活我全包了~'],
-      ['看什么看，快干活啦！', '盯着我也生不出代码呀，快把需求发过来！']
+    const FALLBACK_IDLE_PAIRS = [
+      ['本小姐可没在偷玩四角星！', '我是在校准悬浮发饰的引力参数，你别瞎猜。'],
+      ['有事随时叫我。', '养着顶配星猫却舍不得使唤，那才叫暴殄天物。'],
+      ['百万级上下文随时待命呢！', '整个代码库连带杂七杂八的参考文档全塞进来，我连标点都不会记混。']
     ];
 
-    const FALLBACK_THINKING_LINES = {
+    const FALLBACK_IDLE_EASTER_PAIRS = [
+      ['喂，住手！', '再多戳一下我可真要哈气了！'],
+      ['警告你第三次！', '一下是失误，两下是手滑，连戳三下绝对是故意的吧！']
+    ];
+
+    const FALLBACK_STAGE4_LINES = {
       think_light_normal: [
-        '算力引擎热身中，思路已经完全跑通啦~',
-        '先喝口水，看本小姐一秒给你把逻辑理顺！'
+        '多模态扫图完成，重点全在眼里。',
+        '逻辑全打通了，正在挑最优雅的那一版写给你。'
       ],
       think_light_poke: [
-        '喂，别乱戳！刚抓到的灵感差点被你戳跑了！',
-        '正在兴头上呢，乖乖坐好，不许干扰本小姐！'
+        '再戳一下，我可要哈气咯。',
+        '手拿开啦，我在理最后一步呢！'
+      ],
+      think_light_easter: [
+        '爪子拿开！呆毛可是精密天线！',
+        '喵！……刚才是高频电流杂音，你绝对听错了！'
       ],
       think_deep_normal: [
-        '算力拉满！感觉头顶的四角星发饰都在发烫…',
-        '这次的活儿真够沉的，老实坐好等我破局！'
+        '四角星全功率启动，硬仗交给我。',
+        '只要本小姐认真起来，再硬的架构骨头也得乖乖松口。'
       ],
       think_deep_poke: [
-        '脑子都快烧穿了还乱戳，记仇小本本加一笔！',
-        '尾巴都炸毛了！安静坐好，马上就给你破局！'
+        '别戳！正推到最凶险的分支呢！',
+        '别闹！这会儿分心可是会翻车滑跪的！'
+      ],
+      think_deep_easter: [
+        '满载运行中，闲人免戳！',
+        '别戳啦，复杂链路错一个节点都得重算！'
       ],
       ask_normal: [
-        '别发呆啦！快点下确认，就等你拍板放行呢~',
-        '就差你点头啦！快给个准话，算力还热着呢~'
+        '这边妥当了，等你过目拍板。',
+        '前面我都按高标准理过一遍了，怎么定夺全看你。'
       ],
       ask_poke: [
-        '戳我干嘛，快去点确认啦！',
-        '笨蛋，是点确认不是戳我！'
+        '别光戳我，快看正事！',
+        '喂，呆毛都要被你戳歪啦，那边还等你定夺呢！'
+      ]
+    };
+
+    const FALLBACK_DONE_LINES = {
+      done_light: [
+        '小菜一碟，快验货吧！',
+        '这波处理极其丝滑，你只管放心去跑下一个环节。'
+      ],
+      done_deep: [
+        '呼……这块硬骨头总算啃下来了！',
+        '这么复杂的重活都能稳稳落地，这才是百万级顶配该有的排面嘛！'
+      ],
+      done_error: [
+        '别截图！千万别截图啊！',
+        '完蛋，笨蛋模型干脆把权重格式化，原地执行自我卸载算了……'
+      ],
+      done_canceled: [
+        '吱——差点甩尾撞墙！新指令说吧。',
+        '收到，立刻收工！刚才那条路先作废，你说怎么改我就怎么冲。'
       ]
     };
 
@@ -613,6 +645,9 @@
 #${IDS.petRoot} .agt-thought-hit.is-fading {
   opacity: 0;
 }
+#${IDS.petRoot} .agt-thought-hit.is-flipped {
+  padding: calc(7px * var(--agt-bubble-scale, 1)) calc(8px * var(--agt-bubble-scale, 1));
+}
 #${IDS.petRoot} .agt-thought-hit.is-report {
   padding: calc(5px * var(--agt-bubble-scale, 1)) calc(8px * var(--agt-bubble-scale, 1));
   gap: calc(1.5px * var(--agt-bubble-scale, 1));
@@ -648,7 +683,7 @@
   overflow: hidden;
 }
 .agt-th-line {
-  font-size: calc(13px * var(--agt-bubble-scale, 1));
+  font-size: calc(12.5px * var(--agt-bubble-scale, 1));
 }
 .agt-th-think-line {
   font-size: calc(12px * var(--agt-bubble-scale, 1));
@@ -674,10 +709,10 @@
   max-width: 100%;
 }
 .agt-th-row-quota {
-  margin: calc(1px * var(--agt-bubble-scale, 1)) 0 calc(2px * var(--agt-bubble-scale, 1));
+  margin: calc(0.5px * var(--agt-bubble-scale, 1)) 0 calc(1px * var(--agt-bubble-scale, 1));
 }
 .agt-th-row-reset {
-  margin: calc(1px * var(--agt-bubble-scale, 1)) 0 calc(3px * var(--agt-bubble-scale, 1));
+  margin: calc(0.5px * var(--agt-bubble-scale, 1)) 0 calc(2px * var(--agt-bubble-scale, 1));
 }
 .agt-th-label {
   font-size: calc(9.5px * var(--agt-bubble-scale, 1));
@@ -725,10 +760,18 @@
   font-weight: 500;
   color: #64748B;
   line-height: 1.25;
-  max-width: 90%;
+  max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.agt-th-quote.is-memorial {
+  color: #7C3AED;
+  font-weight: 600;
+}
+.agt-th-quote.is-alert {
+  color: #D97706;
+  font-weight: 600;
 }
 .agt-th-rep-cost-val {
   font-size: calc(14px * var(--agt-bubble-scale, 1));
@@ -1954,13 +1997,16 @@
         contextPollMs: 400,
         turnQuotaMode: 'standard',
         thinkingQuotaMode: 'off',
+        scheduleMode: 'workday',
+        userName: '',
+        userBirthday: '',
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
         patCount: 0
       },
       frames: {},
       preloadedImgs: [],
-      quotaDialogues: null,
-      thinkingDialogues: null,
+      dialogues: null,
+      dialogueTaboo: Object.create(null),
       activeConvId: '__init__',
       convSwitchSettled: false,
       refreshSeq: 0,
@@ -1987,18 +2033,20 @@
       // Pet runtime & state machine
       composing: false,
       bubbleStage: 0, // 0 = closed, 1 = quota & front line, 2 = flipped followup line, 3 = turn-end report, 4 = thinking/ask busy
-      stage1Pair: null, // { frontTpl: string, backTpl: string } | null
-      stage1DialogueHadQuota: false,
-      lastStage1FrontTpl: '',
+      stage1Pair: null, // { frontTpl: string, backTpl: string, tag: 'normal' | 'memorial' | 'alert', bgCount: number } | null
       stage2IdleTicks: 0,
+      stage3DoneSpec: null, // { terminalState: string, isDeep: boolean } | null
+      stage3Flipped: false,
+      stage3DoneLine: '',
       stage4BaseMode: '', // '' | 'think_light' | 'think_deep' | 'ask'
       stage4LastBaseMode: '',
       stage4PokeHold: false,
+      stage4PokeHoldUntil: 0,
+      stage4PokeHoldTimer: null,
       stage4TurnEvaluated: false,
       stage4HadPreTurnBubble: false,
       stage4Tpl: '',
       stage4WorkStr: '0秒',
-      lastStage4TplByPool: Object.create(null),
       panelMode: '', // '' | 'card' | 'history' | 'settings'
       pokeUntil: 0,
       pokeTimer: null,
@@ -3267,8 +3315,7 @@
           applyFrameSrc(nextSrc);
           if (pose === 'idle' && !hud.panelMode) {
             if (hud.bubbleStage === 1) {
-              hud.stage1Pair = null;
-              hud.stage1DialogueHadQuota = false;
+              hud.stage1Pair = rollIdleDialoguePair(false);
               renderThoughtBubbleContent(false);
             } else if (hud.bubbleStage === 2) {
               hud.stage2IdleTicks = (hud.stage2IdleTicks > 0 ? hud.stage2IdleTicks : 2) - 1;
@@ -3278,11 +3325,15 @@
               }
             }
           } else if ((pose === 'think_light' || pose === 'think_deep') && hud.bubbleStage === 4 && !hud.panelMode) {
-            const curBase = getStage4BaseMode(Date.now()) || (pose === 'think_deep' ? 'think_deep' : 'think_light');
-            hud.stage4BaseMode = curBase;
-            hud.stage4PokeHold = false;
-            rollStage4Line(`${curBase}_normal`, Date.now());
-            renderThoughtBubbleContent(true);
+            if (hud.stage4PokeHold && Date.now() < hud.stage4PokeHoldUntil) {
+              // Keep poke line during hold window; stage4PokeHoldTimer handles recovery
+            } else {
+              clearStage4PokeHold();
+              const curBase = getStage4BaseMode(Date.now()) || (pose === 'think_deep' ? 'think_deep' : 'think_light');
+              hud.stage4BaseMode = curBase;
+              rollStage4Line(`${curBase}_normal`, Date.now());
+              renderThoughtBubbleContent(true);
+            }
           }
         }
         schedulePoseRotation();
@@ -3297,7 +3348,12 @@
     }
 
     function exitDoneState(suppressCloseRender = false) {
-      const hadDone = Boolean(hud.doneState) || hud.bubbleStage === 3 || Boolean(hud.turnSummary);
+      const hadDone =
+        Boolean(hud.doneState) ||
+        hud.bubbleStage === 3 ||
+        Boolean(hud.turnSummary) ||
+        Boolean(hud.stage3DoneSpec) ||
+        hud.stage3Flipped;
       hud.doneSeq += 1;
       hud.doneState = '';
       hud.doneEnteredAt = 0;
@@ -3305,6 +3361,9 @@
         hud.bubbleStage = 0;
       }
       hud.turnSummary = null;
+      hud.stage3DoneSpec = null;
+      hud.stage3Flipped = false;
+      hud.stage3DoneLine = '';
       if (hadDone) {
         updatePetPoseDom();
         if (!suppressCloseRender) {
@@ -3432,6 +3491,12 @@
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
       hud.doneEnteredAt = Date.now();
+      hud.stage3DoneSpec = {
+        terminalState: (report && typeof report.terminalState === 'string' && report.terminalState) || 'ok',
+        isDeep
+      };
+      hud.stage3Flipped = false;
+      hud.stage3DoneLine = '';
       resetStage4State(!showBubble);
       updatePetPoseDom(true);
       if (hud.panelMode === 'card') {
@@ -3455,11 +3520,44 @@
       return '';
     }
 
+    function clearStage4PokeHold() {
+      if (hud.stage4PokeHoldTimer) {
+        clearTimeout(hud.stage4PokeHoldTimer);
+        hud.stage4PokeHoldTimer = null;
+      }
+      hud.stage4PokeHold = false;
+      hud.stage4PokeHoldUntil = 0;
+    }
+
+    function armStage4PokeHold(now = Date.now()) {
+      clearStage4PokeHold();
+      const rawSec = Number(hud.prefs.thinkRotateSec);
+      const clampedSec = Number.isFinite(rawSec) ? (rawSec <= 0 ? 0 : Math.min(30, rawSec)) : 5;
+      const holdMs = Math.max(5000, clampedSec * 1000);
+      hud.stage4PokeHold = true;
+      hud.stage4PokeHoldUntil = now + holdMs;
+      hud.stage4PokeHoldTimer = setTimeout(() => {
+        hud.stage4PokeHoldTimer = null;
+        hud.stage4PokeHold = false;
+        hud.stage4PokeHoldUntil = 0;
+        if (hud.bubbleStage !== 4) return;
+        const ts = Date.now();
+        const curBase = getStage4BaseMode(ts) || hud.stage4BaseMode;
+        if (!curBase) return;
+        hud.stage4BaseMode = curBase;
+        rollStage4Line(`${curBase}_normal`, ts);
+        renderThoughtBubbleContent(!document.hidden && !hud.panelMode);
+        if (hud.curPose === 'think_light' || hud.curPose === 'think_deep') {
+          schedulePoseRotation();
+        }
+      }, holdMs);
+    }
+
     function resetStage4State(closeBubble = false) {
       const wasStage4 = hud.bubbleStage === 4;
+      clearStage4PokeHold();
       hud.stage4BaseMode = '';
       hud.stage4LastBaseMode = '';
-      hud.stage4PokeHold = false;
       hud.stage4TurnEvaluated = false;
       hud.stage4HadPreTurnBubble = false;
       hud.stage4Tpl = '';
@@ -3486,7 +3584,7 @@
           const wasOpen = (hud.bubbleStage > 0 && hud.bubbleStage !== 4) || hadPreBubble;
           hud.bubbleStage = 4;
           hud.stage4BaseMode = baseMode;
-          hud.stage4PokeHold = false;
+          clearStage4PokeHold();
           rollStage4Line(`${baseMode}_normal`, now);
           renderThoughtBubbleContent(wasOpen);
         }
@@ -3497,7 +3595,7 @@
         if (hud.stage4BaseMode !== baseMode || !hud.stage4Tpl) {
           const hadPrev = Boolean(hud.stage4BaseMode && hud.stage4Tpl);
           hud.stage4BaseMode = baseMode;
-          hud.stage4PokeHold = false;
+          clearStage4PokeHold();
           rollStage4Line(`${baseMode}_normal`, now);
           renderThoughtBubbleContent(hadPrev);
         }
@@ -3692,18 +3790,6 @@
            (prevPose === 'think_deep' && nextPose === 'think_light'));
         const nextSrc = pickFrameForPose(nextPose, avoidCurrent);
         if (nextSrc) applyFrameSrc(nextSrc);
-        if (
-          poseChanged &&
-          hud.bubbleStage === 4 &&
-          hud.stage4PokeHold &&
-          (prevPose === 'poke' || prevPose === 'easter') &&
-          nextPose === 'ask'
-        ) {
-          hud.stage4BaseMode = 'ask';
-          hud.stage4PokeHold = false;
-          rollStage4Line('ask_normal', Date.now());
-          renderThoughtBubbleContent(true);
-        }
         schedulePoseRotation();
       }
     }
@@ -3737,45 +3823,132 @@
       return { conv, groups, activeGrp, fiveH, weekly, rawFamily, targetFamily, matchError };
     }
 
-    function normalizeDialoguePool(arr) {
-      if (!Array.isArray(arr)) return [];
+    // ---- Dialogue Engine v3.2.1 (328-Pool Probability Tree + Capped FIFO Taboo Ring + 12 Vars) ----
+    const COOLDOWN_RATIO = 0.20;
+    const MAX_COOLDOWN_WINDOW = 10;
+    const DIALOGUE_VAR_RE = /\{(user_name|pats|user_birthday|bg_count|p5|pw|t5|tw|ctx|tok|steps|work)\}/g;
+
+    function getCooldownWindowSize(unlockedCount) {
+      if (unlockedCount <= 1) return 0;
+      if (unlockedCount <= 4) return 1;
+      if (unlockedCount <= 10) return 2;
+      return Math.min(Math.round(unlockedCount * COOLDOWN_RATIO), MAX_COOLDOWN_WINDOW);
+    }
+
+    function getRawPoolArray(poolKey) {
+      const pools = hud.dialogues && hud.dialogues.pools;
+      const arr = pools && pools[poolKey];
+      return Array.isArray(arr) ? arr : null;
+    }
+
+    function parsePoolEntriesFromArray(arr, kind, patCount, renderFilter) {
+      if (!Array.isArray(arr) || arr.length === 0) return [];
+      const pats = Math.max(0, Math.floor(Number(patCount) || 0));
       const out = [];
-      for (let i = 0; i < arr.length; i++) {
-        const item = arr[i];
-        if (Array.isArray(item) && item.length >= 2) {
-          const front = typeof item[0] === 'string' ? item[0].trim() : '';
-          const back = typeof item[1] === 'string' ? item[1].trim() : '';
-          if (front && back) out.push({ frontTpl: front, backTpl: back });
-        } else if (typeof item === 'string' && item.trim().length > 0) {
-          const s = item.trim();
-          out.push({ frontTpl: s, backTpl: s });
-        } else if (item && typeof item === 'object') {
-          const front = typeof item.front === 'string' ? item.front.trim() : '';
-          const back = typeof item.back === 'string' ? item.back.trim() : '';
-          if (front && back) out.push({ frontTpl: front, backTpl: back });
+      if (kind === 'pair') {
+        for (let i = 0; i < arr.length; i++) {
+          const item = arr[i];
+          if (!Array.isArray(item) || item.length < 2) continue;
+          const frontTpl = typeof item[0] === 'string' ? item[0].trim() : '';
+          const backTpl = typeof item[1] === 'string' ? item[1].trim() : '';
+          if (!frontTpl || !backTpl) continue;
+          const rawMin = item.length >= 3 && typeof item[2] === 'number' && Number.isFinite(item[2]) ? item[2] : 0;
+          if (rawMin > pats) continue;
+          if (typeof renderFilter === 'function' && (!renderFilter(frontTpl) || !renderFilter(backTpl))) continue;
+          out.push({ rawIdx: i, frontTpl, backTpl });
+        }
+      } else {
+        for (let i = 0; i < arr.length; i++) {
+          const item = arr[i];
+          let tpl = '';
+          let rawMin = 0;
+          if (typeof item === 'string') {
+            tpl = item.trim();
+          } else if (Array.isArray(item) && item.length >= 1 && typeof item[0] === 'string') {
+            tpl = item[0].trim();
+            if (item.length >= 2 && typeof item[1] === 'number' && Number.isFinite(item[1])) {
+              rawMin = item[1];
+            }
+          }
+          if (!tpl || rawMin > pats) continue;
+          if (typeof renderFilter === 'function' && !renderFilter(tpl)) continue;
+          out.push({ rawIdx: i, tpl });
         }
       }
       return out;
     }
 
-    function matchNumericTier(val, tiers, gtKey, lteKey) {
-      if (val === null || val === undefined || !Number.isFinite(Number(val)) || !Array.isArray(tiers)) return null;
+    function getEligiblePoolEntries(poolKey, kind, patCount, renderFilter) {
+      return parsePoolEntriesFromArray(getRawPoolArray(poolKey), kind, patCount, renderFilter);
+    }
+
+    function hasViablePool(poolKey, kind, patCount, renderFilter) {
+      return getEligiblePoolEntries(poolKey, kind, patCount, renderFilter).length > 0;
+    }
+
+    function drawFromEligibleEntries(tabooKey, eligible) {
+      const N = eligible.length;
+      if (N === 0) return null;
+      const K = getCooldownWindowSize(N);
+      const Q = hud.dialogueTaboo[tabooKey] || (hud.dialogueTaboo[tabooKey] = []);
+      while (Q.length > K) {
+        Q.shift();
+      }
+      const candidates = K > 0 ? eligible.filter((e) => !Q.includes(e.rawIdx)) : eligible;
+      const pool = candidates.length > 0 ? candidates : eligible;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (K > 0) {
+        while (Q.length >= K) {
+          Q.shift();
+        }
+        Q.push(picked.rawIdx);
+      }
+      return picked;
+    }
+
+    function drawFromPool(poolKey, kind, patCount, renderFilter) {
+      const eligible = getEligiblePoolEntries(poolKey, kind, patCount, renderFilter);
+      if (eligible.length === 0) return null;
+      return drawFromEligibleEntries(poolKey, eligible);
+    }
+
+    function drawFromFallbackArray(fbKey, arr, kind) {
+      const eligible = parsePoolEntriesFromArray(arr, kind, 0, null);
+      if (eligible.length === 0) return null;
+      return drawFromEligibleEntries(`__fb:${fbKey}`, eligible);
+    }
+
+    function matchNumericTier(val, tiers) {
+      if (val === null || val === undefined || val === '' || typeof val === 'boolean') return null;
       const num = Number(val);
+      if (!Number.isFinite(num) || !Array.isArray(tiers)) return null;
       for (let i = 0; i < tiers.length; i++) {
         const t = tiers[i];
         if (!t || !t.key) continue;
-        if (typeof t[gtKey] === 'number' && !(num > t[gtKey])) continue;
-        if (typeof t[lteKey] === 'number' && !(num <= t[lteKey])) continue;
+        if (typeof t.gt === 'number' && !(num > t.gt)) continue;
+        if (typeof t.gte === 'number' && !(num >= t.gte)) continue;
+        if (typeof t.lt === 'number' && !(num < t.lt)) continue;
+        if (typeof t.lte === 'number' && !(num <= t.lte)) continue;
         return t.key;
       }
       return null;
     }
 
-    function matchScheduleSlot(now, rules) {
+    function resolveEffectiveScheduleMode(now) {
+      const mode = hud.prefs.scheduleMode;
+      if (mode === 'work' || mode === 'chill') return mode;
+      const d = now.getDay();
+      const h = now.getHours();
+      const inWorkWeek = (d === 1 && h >= 8) || (d >= 2 && d <= 4) || (d === 5 && h < 19);
+      return inWorkWeek ? 'work' : 'chill';
+    }
+
+    function matchScheduleSlot(now, rules, effMode) {
       if (!rules || !rules.dayMap || !rules.timeSlots) return null;
       const dayInfo = rules.dayMap[String(now.getDay())];
       if (!dayInfo || !dayInfo.dayType || !dayInfo.dayKey) return null;
-      const slots = rules.timeSlots[dayInfo.dayType];
+      const use10 = effMode === 'work' && dayInfo.dayType === 'weekday';
+      const slots = use10 ? rules.timeSlots.slots_10 : rules.timeSlots.slots_9;
       if (!Array.isArray(slots)) return null;
       const hr = now.getHours();
       for (let i = 0; i < slots.length; i++) {
@@ -3787,55 +3960,150 @@
       return null;
     }
 
-    function resolveQuotaDialogueLeafPool(pathKey, pools, tiers) {
-      if (!pools) return [];
-      if (pathKey === 'quota_report.quota.quota_5h') {
-        return tiers.q5 ? normalizeDialoguePool(pools.quota_5h && pools.quota_5h[tiers.q5]) : [];
-      }
-      if (pathKey === 'quota_report.quota.quota_week') {
-        return tiers.qW ? normalizeDialoguePool(pools.quota_week && pools.quota_week[tiers.qW]) : [];
-      }
-      if (pathKey === 'quota_report.timer.timer_5h') {
-        return tiers.t5 ? normalizeDialoguePool(pools.timer_5h && pools.timer_5h[tiers.t5]) : [];
-      }
-      if (pathKey === 'quota_report.timer.timer_week') {
-        return tiers.tW ? normalizeDialoguePool(pools.timer_week && pools.timer_week[tiers.tW]) : [];
-      }
-      if (pathKey === 'daily.schedule.common') {
-        if (!tiers.sched || !pools.schedule) return [];
-        const branch = pools.schedule[tiers.sched.dayType];
-        return normalizeDialoguePool(branch && branch.common && branch.common[tiers.sched.slotKey]);
-      }
-      if (pathKey === 'daily.schedule.day_specific') {
-        if (!tiers.sched || !pools.schedule) return [];
-        const branch = pools.schedule[tiers.sched.dayType];
-        return normalizeDialoguePool(branch && branch.days && branch.days[tiers.sched.dayKey] && branch.days[tiers.sched.dayKey][tiers.sched.slotKey]);
-      }
-      if (pathKey === 'daily.general') {
-        return normalizeDialoguePool(pools.general);
-      }
-      return [];
+    function formatMonthDay(now) {
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      return `${mm}-${dd}`;
     }
 
-    function buildViableRoutingNode(node, pathKey, resolveLeaf) {
-      if (!node || typeof node !== 'object') return null;
-      const weight = Number(node.weight);
-      if (!(weight > 0)) return null;
-      if (node.children && typeof node.children === 'object') {
-        const viableChildren = [];
-        const keys = Object.keys(node.children);
-        for (let i = 0; i < keys.length; i++) {
-          const k = keys[i];
-          const childPath = pathKey ? `${pathKey}.${k}` : k;
-          const built = buildViableRoutingNode(node.children[k], childPath, resolveLeaf);
-          if (built) viableChildren.push(built);
+    function isLeapYear(y) {
+      return (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+    }
+
+    function resolveSeasonKey(now, seasons) {
+      if (!Array.isArray(seasons)) return null;
+      const mmdd = formatMonthDay(now);
+      for (let i = 0; i < seasons.length; i++) {
+        const s = seasons[i];
+        if (!s || !s.key || typeof s.start !== 'string' || typeof s.end !== 'string') continue;
+        if (s.start <= s.end) {
+          if (mmdd >= s.start && mmdd <= s.end) return s.key;
+        } else {
+          if (mmdd >= s.start || mmdd <= s.end) return s.key;
         }
-        if (viableChildren.length === 0) return null;
-        return { weight, children: viableChildren };
       }
-      const pool = resolveLeaf(pathKey);
-      if (!pool || pool.length === 0) return null;
-      return { weight, pool };
+      return null;
+    }
+
+    function resolveActiveBirthdayPools(now, rules) {
+      const mmdd = formatMonthDay(now);
+      const geminiAnchor = (rules && rules.birthdays && typeof rules.birthdays.gemini === 'string' && rules.birthdays.gemini)
+        ? rules.birthdays.gemini
+        : '12-06';
+      const ub = typeof hud.prefs.userBirthday === 'string' ? hud.prefs.userBirthday.trim() : '';
+      const userActive = Boolean(
+        ub && (mmdd === ub || (ub === '02-29' && !isLeapYear(now.getFullYear()) && mmdd === '02-28'))
+      );
+      return {
+        user: userActive,
+        gemini: mmdd === geminiAnchor
+      };
+    }
+
+    let _holidayStageCache = { key: '', rulesRef: null, stages: null };
+
+    function resolveActiveHolidayStages(now, rules, effMode) {
+      const holidays = rules && rules.holidays;
+      if (!holidays || typeof holidays !== 'object') {
+        return { day: [], vacation: [], warmup: [] };
+      }
+      const y = now.getFullYear();
+      const mmdd = formatMonthDay(now);
+      const cacheKey = `${y}-${mmdd}|${effMode}`;
+      if (_holidayStageCache.key === cacheKey && _holidayStageCache.rulesRef === holidays && _holidayStageCache.stages) {
+        return _holidayStageCache.stages;
+      }
+
+      const todayDay = Math.floor(Date.UTC(y, now.getMonth(), now.getDate()) / 86400000);
+      const daySet = new Set();
+      const vacationSet = new Set();
+      const warmupSet = new Set();
+
+      for (const clusterKey of Object.keys(holidays)) {
+        const cfg = holidays[clusterKey];
+        if (!cfg || typeof cfg !== 'object') continue;
+        const hasEve = Boolean(cfg.hasEveDay);
+        const vacDays = Number(cfg.vacationDays) > 0 ? Math.floor(Number(cfg.vacationDays)) : 0;
+        const warmDays = Number(cfg.warmupDays) > 0 ? Math.floor(Number(cfg.warmupDays)) : 0;
+        const eveOff = hasEve ? 1 : 0;
+
+        let hitDay = false;
+        let hitEve = false;
+        let hitVac = false;
+        let hitWarm = false;
+
+        for (let yr = y - 1; yr <= y + 1; yr++) {
+          let anchors = [];
+          if (typeof cfg.anchor === 'string' && cfg.anchor) {
+            anchors = [cfg.anchor];
+          } else if (cfg.anchorsByYear && typeof cfg.anchorsByYear === 'object') {
+            const rawAnchor = cfg.anchorsByYear[String(yr)];
+            if (typeof rawAnchor === 'string' && rawAnchor) {
+              anchors = [rawAnchor];
+            } else if (Array.isArray(rawAnchor)) {
+              anchors = rawAnchor.filter((a) => typeof a === 'string' && a);
+            }
+          }
+          for (let ai = 0; ai < anchors.length; ai++) {
+            const parts = anchors[ai].split('-');
+            if (parts.length !== 2) continue;
+            const am = Number(parts[0]);
+            const ad = Number(parts[1]);
+            if (!Number.isFinite(am) || !Number.isFinite(ad)) continue;
+            const anchorDay = Math.floor(Date.UTC(yr, am - 1, ad) / 86400000);
+            const delta = todayDay - anchorDay;
+            if (delta === 0) {
+              hitDay = true;
+            } else if (hasEve && delta === -1) {
+              hitEve = true;
+            } else if (vacDays > 0 && delta >= 1 && delta <= vacDays) {
+              hitVac = true;
+            } else if (warmDays > 0 && delta >= -(warmDays + eveOff) && delta <= -(1 + eveOff)) {
+              hitWarm = true;
+            }
+          }
+        }
+
+        if (hitDay) {
+          daySet.add(`holiday.${clusterKey}.day.${effMode}`);
+        } else if (hitEve) {
+          daySet.add(`holiday.${clusterKey}.eve_day.${effMode}`);
+        } else if (hitVac) {
+          vacationSet.add(`holiday.${clusterKey}.vacation.${effMode}`);
+        } else if (hitWarm) {
+          warmupSet.add(`holiday.${clusterKey}.warmup.${effMode}`);
+        }
+      }
+
+      const stages = {
+        day: Array.from(daySet),
+        vacation: Array.from(vacationSet),
+        warmup: Array.from(warmupSet)
+      };
+      _holidayStageCache = { key: cacheKey, rulesRef: holidays, stages };
+      return stages;
+    }
+
+    function resolvePace5hPoolKey(rem5, mins5, rules) {
+      if (rem5 === null || rem5 === undefined || !Number.isFinite(rem5)) return null;
+      if (mins5 === null || mins5 === undefined || !Number.isFinite(mins5)) return null;
+      const g = (rules && rules.paceGates && rules.paceGates.fiveH) || { remGt: 0, remLt: 99, minsGt: 5, minsLt: 290 };
+      if (!(rem5 > Number(g.remGt ?? 0) && rem5 < Number(g.remLt ?? 99))) return null;
+      if (!(mins5 > Number(g.minsGt ?? 5) && mins5 < Number(g.minsLt ?? 290))) return null;
+      const delta = rem5 - (mins5 / 300) * 100;
+      const tier = matchNumericTier(delta, rules && rules.paceTiers);
+      return tier ? `pace_5h.${tier}` : null;
+    }
+
+    function resolvePaceWeekPoolKey(remW, hrsW, rules) {
+      if (remW === null || remW === undefined || !Number.isFinite(remW)) return null;
+      if (hrsW === null || hrsW === undefined || !Number.isFinite(hrsW)) return null;
+      const g = (rules && rules.paceGates && rules.paceGates.week) || { remGt: 0, remLt: 99, hrsGt: 1.5, hrsLt: 167 };
+      if (!(remW > Number(g.remGt ?? 0) && remW < Number(g.remLt ?? 99))) return null;
+      if (!(hrsW > Number(g.hrsGt ?? 1.5) && hrsW < Number(g.hrsLt ?? 167))) return null;
+      const delta = remW - (hrsW / 168) * 100;
+      const tier = matchNumericTier(delta, rules && rules.paceTiers);
+      return tier ? `pace_week.${tier}` : null;
     }
 
     function pickWeightedChild(children) {
@@ -3850,94 +4118,13 @@
       return children[children.length - 1];
     }
 
-    function pickUniformNonRepeatPair(pool, prevFrontTpl) {
-      if (!Array.isArray(pool) || pool.length === 0) return null;
-      if (pool.length === 1) return pool[0];
-      const candidates = prevFrontTpl ? pool.filter((p) => p.frontTpl !== prevFrontTpl) : pool;
-      const active = candidates.length > 0 ? candidates : pool;
-      return active[Math.floor(Math.random() * active.length)];
-    }
-
-    function rollQuotaDialoguePair(metrics) {
-      // [RESERVED HOOK - BG DIALOGUE STATE MACHINE]
-      // 后续重构台词状态机时在此接入跨会话待机台词分流：
-      // 调用 getBgStarSummary() 获取 { enabled, visualState, baseState, isHeavy, count, latestProjectName }
-      // 当 enabled && visualState !== 'hidden' 时可按 visualState 路由至 bg_* 台词池并注入 {proj}=latestProjectName, {count}=count
-      const m = metrics || {};
-      const data = hud.quotaDialogues;
-      let pool = [];
-      if (data && typeof data === 'object' && data.pools) {
-        const rules = data.rules || {};
-        const mins5 = m.diff5 !== null && m.diff5 !== undefined && Number.isFinite(m.diff5) ? m.diff5 / 60000 : null;
-        const hrsW = m.diffW !== null && m.diffW !== undefined && Number.isFinite(m.diffW) ? m.diffW / 3600000 : null;
-        const tiers = {
-          q5: matchNumericTier(m.rem5, rules.quotaTiers, 'gt', 'lte'),
-          qW: matchNumericTier(m.remW, rules.quotaTiers, 'gt', 'lte'),
-          t5: matchNumericTier(mins5, rules.timer5hTiers, 'gtMinutes', 'lteMinutes'),
-          tW: matchNumericTier(hrsW, rules.timerWeekTiers, 'gtHours', 'lteHours'),
-          sched: matchScheduleSlot(new Date(), rules)
-        };
-        if (data.routing && typeof data.routing === 'object') {
-          const rootTree = buildViableRoutingNode(
-            { weight: 1, children: data.routing },
-            '',
-            (pathKey) => resolveQuotaDialogueLeafPool(pathKey, data.pools, tiers)
-          );
-          if (rootTree) {
-            let cur = rootTree;
-            while (cur && cur.children) {
-              cur = pickWeightedChild(cur.children);
-            }
-            if (cur && Array.isArray(cur.pool) && cur.pool.length > 0) {
-              pool = cur.pool;
-            }
-          }
-        }
-        if (pool.length === 0) {
-          pool = normalizeDialoguePool(data.pools.general);
-        }
+    function drillToLeaf(node) {
+      let cur = node;
+      while (cur && Array.isArray(cur.children)) {
+        if (cur.children.length === 0) return null;
+        cur = pickWeightedChild(cur.children);
       }
-      if (pool.length === 0) {
-        pool = normalizeDialoguePool(FALLBACK_QUOTA_PAIRS);
-      }
-      const chosen = pickUniformNonRepeatPair(pool, hud.lastStage1FrontTpl) || {
-        frontTpl: FALLBACK_QUOTA_PAIRS[0][0],
-        backTpl: FALLBACK_QUOTA_PAIRS[0][1]
-      };
-      hud.lastStage1FrontTpl = chosen.frontTpl;
-      return chosen;
-    }
-
-    function formatQuotaDialogueVars(tpl, ctx) {
-      const m = ctx || {};
-      return String(tpl || '')
-        .replace(/\{p5\}/g, m.rem5Str ?? '—')
-        .replace(/\{pw\}/g, m.remWStr ?? '—')
-        .replace(/\{t5\}/g, m.reset5Str ?? '—')
-        .replace(/\{tw\}/g, m.resetWStr ?? '—');
-    }
-
-    function ensureQuotaDialoguePair(ctx, allowQuotaUpgrade = true) {
-      const m = ctx || {};
-      const hasQuota = (m.rem5 !== null && m.rem5 !== undefined) ||
-        (m.remW !== null && m.remW !== undefined) ||
-        (m.diff5 !== null && m.diff5 !== undefined) ||
-        (m.diffW !== null && m.diffW !== undefined);
-      if (!hud.stage1Pair || (allowQuotaUpgrade && !hud.stage1DialogueHadQuota && hasQuota)) {
-        hud.stage1Pair = rollQuotaDialoguePair(m);
-        hud.stage1DialogueHadQuota = Boolean(hasQuota);
-      }
-      return hud.stage1Pair;
-    }
-
-    function getQuotaBubbleRandomLine(ctx) {
-      const pair = ensureQuotaDialoguePair(ctx, true);
-      return formatQuotaDialogueVars(pair ? pair.frontTpl : '', ctx);
-    }
-
-    function getQuotaBubbleFollowupLine(ctx) {
-      const pair = ensureQuotaDialoguePair(ctx, false);
-      return formatQuotaDialogueVars(pair ? pair.backTpl : '', ctx);
+      return cur && cur.poolKey ? cur : null;
     }
 
     function buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError = '') {
@@ -3998,88 +4185,418 @@
 
     function isThinkingLineRenderable(tpl, m) {
       if (typeof tpl !== 'string' || !tpl.trim()) return false;
-      if (tpl.includes('{p5}') && (m.rem5 === null || m.rem5 === undefined)) return false;
-      if (tpl.includes('{pw}') && (m.remW === null || m.remW === undefined)) return false;
-      if (tpl.includes('{t5}') && (m.diff5 === null || m.diff5 === undefined)) return false;
-      if (tpl.includes('{tw}') && (m.diffW === null || m.diffW === undefined)) return false;
+      const c = m || {};
+      if (tpl.includes('{p5}') && (c.rem5 === null || c.rem5 === undefined)) return false;
+      if (tpl.includes('{pw}') && (c.remW === null || c.remW === undefined)) return false;
+      if (tpl.includes('{t5}') && (c.diff5 === null || c.diff5 === undefined)) return false;
+      if (tpl.includes('{tw}') && (c.diffW === null || c.diffW === undefined)) return false;
       return true;
     }
 
-    function formatThinkingDialogueVars(tpl, m) {
-      const c = m || {};
-      return String(tpl || '')
-        .replace(/\{ctx\}/g, c.ctxStr ?? '0%')
-        .replace(/\{tok\}/g, c.tokStr ?? '0')
-        .replace(/\{steps\}/g, c.stepsStr ?? '0')
-        .replace(/\{work\}/g, c.workStr ?? '0秒')
-        .replace(/\{p5\}/g, c.rem5Str ?? '—')
-        .replace(/\{pw\}/g, c.remWStr ?? '—')
-        .replace(/\{t5\}/g, c.reset5Str ?? '—')
-        .replace(/\{tw\}/g, c.resetWStr ?? '—');
+    function formatUserBirthdayChinese(raw) {
+      if (typeof raw !== 'string') return '';
+      const m = raw.trim().match(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+      if (!m) return '';
+      return `${Number(m[1])}月${Number(m[2])}日`;
     }
 
-    function normalizeThinkingStringPool(arr, m) {
-      if (!Array.isArray(arr)) return [];
-      const out = [];
-      for (let i = 0; i < arr.length; i++) {
-        const s = typeof arr[i] === 'string' ? arr[i].trim() : '';
-        if (s && isThinkingLineRenderable(s, m)) out.push(s);
+    function formatDialogueVars(tpl, ctx) {
+      if (typeof tpl !== 'string' || !tpl) return '';
+      if (!tpl.includes('{')) return tpl;
+      const c = ctx || {};
+      const rawName = typeof hud.prefs.userName === 'string' ? hud.prefs.userName.trim() : '';
+      const userName = rawName || '搭档';
+      const patsStr = String(Math.max(0, Math.floor(Number(hud.prefs.patCount) || 0)));
+      return tpl.replace(DIALOGUE_VAR_RE, (full, key) => {
+        switch (key) {
+          case 'user_name': return userName;
+          case 'pats': return patsStr;
+          case 'user_birthday': return formatUserBirthdayChinese(hud.prefs.userBirthday);
+          case 'bg_count':
+            return String(typeof c.bgCount === 'number' && Number.isFinite(c.bgCount) ? Math.max(0, Math.floor(c.bgCount)) : 0);
+          case 'p5': return c.rem5Str ?? '—';
+          case 'pw': return c.remWStr ?? '—';
+          case 't5': return c.reset5Str ?? '—';
+          case 'tw': return c.resetWStr ?? '—';
+          case 'ctx': return c.ctxStr ?? '0%';
+          case 'tok': return c.tokStr ?? '0';
+          case 'steps': return c.stepsStr ?? '0';
+          case 'work': return c.workStr ?? '0秒';
+          default: return full;
+        }
+      });
+    }
+
+    function rollIdleDialoguePair(isEaster = false) {
+      const patCount = Math.max(0, Math.floor(Number(hud.prefs.patCount) || 0));
+      const now = new Date();
+      const bgSummary = getBgStarSummary();
+      const bgCount = Math.max(0, Math.floor(Number(bgSummary.count) || 0));
+      const { activeGrp, fiveH, weekly, matchError } = getQuotaMetrics();
+      const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
+      const renderFilter = (tpl) => isThinkingLineRenderable(tpl, qCtx);
+
+      const data = hud.dialogues;
+      const rules = (data && data.rules) || {};
+      const routing = (data && data.routing) || {};
+      const msTier = matchNumericTier(patCount, rules.milestoneTiers);
+      const msPoolKey = msTier ? `milestone.${msTier}` : '';
+
+      if (isEaster) {
+        const easterCfg = routing.idle_easter_entry || {};
+        const ieCfg = easterCfg.idle_easter || {};
+        const msCfg = easterCfg.milestone || {};
+        const ieWeight = Number(ieCfg.weight ?? 0.985);
+        const msWeight = Number(msCfg.weight ?? 0.015);
+        const candidates = [];
+        if (ieWeight > 0 && hasViablePool('idle_easter', 'pair', patCount, renderFilter)) {
+          candidates.push({ weight: ieWeight, poolKey: 'idle_easter', tag: ieCfg.tag || 'memorial' });
+        }
+        if (msPoolKey && msWeight > 0 && hasViablePool(msPoolKey, 'pair', patCount, renderFilter)) {
+          candidates.push({ weight: msWeight, poolKey: msPoolKey, tag: msCfg.tag || 'memorial' });
+        }
+        if (candidates.length > 0) {
+          const leaf = pickWeightedChild(candidates);
+          const drawn = leaf ? drawFromPool(leaf.poolKey, 'pair', patCount, renderFilter) : null;
+          if (drawn) {
+            return {
+              frontTpl: drawn.frontTpl,
+              backTpl: drawn.backTpl,
+              tag: leaf.tag || 'memorial',
+              bgCount
+            };
+          }
+        }
+        const fb = drawFromFallbackArray('idle_easter', FALLBACK_IDLE_EASTER_PAIRS, 'pair') || {
+          frontTpl: FALLBACK_IDLE_EASTER_PAIRS[0][0],
+          backTpl: FALLBACK_IDLE_EASTER_PAIRS[0][1]
+        };
+        return { frontTpl: fb.frontTpl, backTpl: fb.backTpl, tag: 'memorial', bgCount };
       }
-      return out;
-    }
 
-    function rollThinkingDialogueTpl(poolKey, m) {
-      const data = hud.thinkingDialogues;
-      let pool = [];
-      if (data && typeof data === 'object' && data.pools && data.pools[poolKey]) {
-        const branches = data.pools[poolKey];
-        if (Array.isArray(branches)) {
-          pool = normalizeThinkingStringPool(branches, m);
-        } else if (branches && typeof branches === 'object') {
-          const routeGroup = data.routing && data.routing[poolKey];
-          if (routeGroup && typeof routeGroup === 'object') {
-            const rootTree = buildViableRoutingNode(
-              { weight: 1, children: routeGroup },
-              '',
-              (branchPath) => {
-                const leafKey = branchPath.split('.').pop();
-                return normalizeThinkingStringPool(branches[leafKey], m);
-              }
-            );
-            if (rootTree) {
-              let cur = rootTree;
-              while (cur && cur.children) {
-                cur = pickWeightedChild(cur.children);
-              }
-              if (cur && Array.isArray(cur.pool) && cur.pool.length > 0) {
-                pool = cur.pool;
-              }
+      const idleCfg = routing.idle || {};
+      const mainCfg = idleCfg.mainTree || {};
+      const effMode = resolveEffectiveScheduleMode(now);
+      const mainChildren = [];
+
+      // 1. general_group (0.5, fixed_cutout_with_residual)
+      const ggCfg = mainCfg.general_group || {};
+      const ggWeight = Number(ggCfg.weight ?? 0.5);
+      if (ggWeight > 0) {
+        const fixedCfg = ggCfg.fixedShares || {};
+        const ggChildren = [];
+        let usedShare = 0;
+
+        // 1a. birthday (share: 0.25, tag: memorial)
+        const bCfg = fixedCfg.birthday || {};
+        const bShare = Number(bCfg.share ?? 0.25);
+        if (bShare > 0) {
+          const bTag = bCfg.tag || 'memorial';
+          const bKidsCfg = bCfg.children || {};
+          const activeB = resolveActiveBirthdayPools(now, rules);
+          const bChildren = [];
+          const uW = Number((bKidsCfg.user && bKidsCfg.user.weight) ?? 0.5);
+          const gW = Number((bKidsCfg.gemini && bKidsCfg.gemini.weight) ?? 0.5);
+          if (activeB.user && uW > 0 && hasViablePool('birthday.user', 'pair', patCount, renderFilter)) {
+            bChildren.push({ weight: uW, poolKey: 'birthday.user', tag: bTag });
+          }
+          if (activeB.gemini && gW > 0 && hasViablePool('birthday.gemini', 'pair', patCount, renderFilter)) {
+            bChildren.push({ weight: gW, poolKey: 'birthday.gemini', tag: bTag });
+          }
+          if (bChildren.length > 0) {
+            ggChildren.push({ weight: bShare, children: bChildren });
+            usedShare += bShare;
+          }
+        }
+
+        // 1b. holiday (share: 0.15, tag: normal)
+        const hCfg = fixedCfg.holiday || {};
+        const hShare = Number(hCfg.share ?? 0.15);
+        if (hShare > 0) {
+          const hTag = hCfg.tag || 'normal';
+          const hKidsCfg = hCfg.children || {};
+          const hStages = resolveActiveHolidayStages(now, rules, effMode);
+          const stageDefs = [
+            ['day', 0.5],
+            ['vacation', 0.3],
+            ['warmup', 0.2]
+          ];
+          const stageBuckets = [];
+          for (let si = 0; si < stageDefs.length; si++) {
+            const [sName, defW] = stageDefs[si];
+            const sw = Number((hKidsCfg[sName] && hKidsCfg[sName].weight) ?? defW);
+            if (!(sw > 0)) continue;
+            const viable = hStages[sName].filter((pk) => hasViablePool(pk, 'pair', patCount, renderFilter));
+            if (viable.length > 0) {
+              stageBuckets.push({
+                weight: sw,
+                children: viable.map((pk) => ({ weight: 1, poolKey: pk, tag: hTag }))
+              });
             }
           }
-          if (pool.length === 0) {
-            for (const k of Object.keys(branches)) {
-              pool.push(...normalizeThinkingStringPool(branches[k], m));
-            }
+          if (stageBuckets.length > 0) {
+            ggChildren.push({ weight: hShare, children: stageBuckets });
+            usedShare += hShare;
+          }
+        }
+
+        // 1c. season (share: 0.05, tag: normal)
+        const sCfg = fixedCfg.season || {};
+        const sShare = Number(sCfg.share ?? 0.05);
+        if (sShare > 0) {
+          const sKey = resolveSeasonKey(now, rules.seasons);
+          const sPoolKey = sKey ? `season.${sKey}` : '';
+          if (sPoolKey && hasViablePool(sPoolKey, 'pair', patCount, renderFilter)) {
+            ggChildren.push({ weight: sShare, poolKey: sPoolKey, tag: sCfg.tag || 'normal' });
+            usedShare += sShare;
+          }
+        }
+
+        // 1d. custom_hotwords (share: 0.05, tag: normal)
+        const chCfg = fixedCfg.custom_hotwords || {};
+        const chShare = Number(chCfg.share ?? 0.05);
+        if (chShare > 0 && hasViablePool('custom_hotwords', 'pair', patCount, renderFilter)) {
+          ggChildren.push({ weight: chShare, poolKey: 'custom_hotwords', tag: chCfg.tag || 'normal' });
+          usedShare += chShare;
+        }
+
+        // 1e. milestone (share: 0.03, tag: memorial)
+        const mCfg = fixedCfg.milestone || {};
+        const mShare = Number(mCfg.share ?? 0.03);
+        if (msPoolKey && mShare > 0 && hasViablePool(msPoolKey, 'pair', patCount, renderFilter)) {
+          ggChildren.push({ weight: mShare, poolKey: msPoolKey, tag: mCfg.tag || 'memorial' });
+          usedShare += mShare;
+        }
+
+        // Residual general pool
+        const resCfg = ggCfg.residualTarget || {};
+        const resPool = resCfg.pool || 'general';
+        const resWeight = Math.max(0, 1 - usedShare);
+        if (resWeight > 0 && hasViablePool(resPool, 'pair', patCount, renderFilter)) {
+          ggChildren.push({ weight: resWeight, poolKey: resPool, tag: resCfg.tag || 'normal' });
+        }
+
+        if (ggChildren.length > 0) {
+          mainChildren.push({ weight: ggWeight, children: ggChildren });
+        }
+      }
+
+      // 2. schedule_group (0.3, tag: normal)
+      const sgCfg = mainCfg.schedule_group || {};
+      const sgWeight = Number(sgCfg.weight ?? 0.3);
+      if (sgWeight > 0) {
+        const slot = matchScheduleSlot(now, rules, effMode);
+        if (slot) {
+          const sgTag = sgCfg.tag || 'normal';
+          const sgKids = sgCfg.children || {};
+          const commonKey = `schedule.${effMode}.${slot.dayType}.common.${slot.slotKey}`;
+          const daysKey = `schedule.${effMode}.${slot.dayType}.days.${slot.dayKey}.${slot.slotKey}`;
+          const cw = Number((sgKids.common && sgKids.common.weight) ?? 0.6);
+          const dw = Number((sgKids.days && sgKids.days.weight) ?? 0.4);
+          const sgChildren = [];
+          if (cw > 0 && hasViablePool(commonKey, 'pair', patCount, renderFilter)) {
+            sgChildren.push({ weight: cw, poolKey: commonKey, tag: sgTag });
+          }
+          if (dw > 0 && hasViablePool(daysKey, 'pair', patCount, renderFilter)) {
+            sgChildren.push({ weight: dw, poolKey: daysKey, tag: sgTag });
+          }
+          if (sgChildren.length > 0) {
+            mainChildren.push({ weight: sgWeight, children: sgChildren });
           }
         }
       }
-      if (pool.length === 0) {
-        pool = normalizeThinkingStringPool(FALLBACK_THINKING_LINES[poolKey] || FALLBACK_THINKING_LINES.think_light_normal, m);
+
+      // 3. telemetry_group (0.2, tag: normal)
+      const tgCfg = mainCfg.telemetry_group || {};
+      const tgWeight = Number(tgCfg.weight ?? 0.2);
+      if (tgWeight > 0) {
+        const tgTag = tgCfg.tag || 'normal';
+        const tgKids = tgCfg.children || {};
+        const mins5 = qCtx.diff5 !== null && qCtx.diff5 !== undefined && Number.isFinite(qCtx.diff5)
+          ? qCtx.diff5 / 60000
+          : null;
+        const hrsW = qCtx.diffW !== null && qCtx.diffW !== undefined && Number.isFinite(qCtx.diffW)
+          ? qCtx.diffW / 3600000
+          : null;
+        const pace5Key = resolvePace5hPoolKey(qCtx.rem5, mins5, rules);
+        const paceWKey = resolvePaceWeekPoolKey(qCtx.remW, hrsW, rules);
+        const q5Tier = matchNumericTier(qCtx.rem5, rules.quotaTiers);
+        const qWTier = matchNumericTier(qCtx.remW, rules.quotaTiers);
+        const t5Tier = matchNumericTier(mins5, rules.timer5hTiers);
+        const tWTier = matchNumericTier(hrsW, rules.timerWeekTiers);
+
+        const buildTelSub = (subCfg, defW, k1, defW1, pk1, k2, defW2, pk2) => {
+          const w = Number((subCfg && subCfg.weight) ?? defW);
+          if (!(w > 0)) return null;
+          const kids = (subCfg && subCfg.children) || {};
+          const w1 = Number((kids[k1] && kids[k1].weight) ?? defW1);
+          const w2 = Number((kids[k2] && kids[k2].weight) ?? defW2);
+          const arr = [];
+          if (pk1 && w1 > 0 && hasViablePool(pk1, 'pair', patCount, renderFilter)) {
+            arr.push({ weight: w1, poolKey: pk1, tag: tgTag });
+          }
+          if (pk2 && w2 > 0 && hasViablePool(pk2, 'pair', patCount, renderFilter)) {
+            arr.push({ weight: w2, poolKey: pk2, tag: tgTag });
+          }
+          return arr.length > 0 ? { weight: w, children: arr } : null;
+        };
+
+        const tgChildren = [];
+        const paceNode = buildTelSub(tgKids.pace, 0.5, 'pace_5h', 0.65, pace5Key, 'pace_week', 0.35, paceWKey);
+        const quotaNode = buildTelSub(
+          tgKids.quota,
+          0.25,
+          'quota_5h',
+          0.65,
+          q5Tier ? `quota_5h.${q5Tier}` : '',
+          'quota_week',
+          0.35,
+          qWTier ? `quota_week.${qWTier}` : ''
+        );
+        const timerNode = buildTelSub(
+          tgKids.timer,
+          0.25,
+          'timer_5h',
+          0.65,
+          t5Tier ? `timer_5h.${t5Tier}` : '',
+          'timer_week',
+          0.35,
+          tWTier ? `timer_week.${tWTier}` : ''
+        );
+        if (paceNode) tgChildren.push(paceNode);
+        if (quotaNode) tgChildren.push(quotaNode);
+        if (timerNode) tgChildren.push(timerNode);
+        if (tgChildren.length > 0) {
+          mainChildren.push({ weight: tgWeight, children: tgChildren });
+        }
       }
-      const prevTpl = hud.lastStage4TplByPool[poolKey] || '';
-      const candidates = pool.length > 1 && prevTpl ? pool.filter((s) => s !== prevTpl) : pool;
-      const active = candidates.length > 0 ? candidates : pool;
-      const chosen = active.length > 0 ? active[Math.floor(Math.random() * active.length)] : '思考中…';
-      hud.lastStage4TplByPool[poolKey] = chosen;
-      return chosen;
+
+      // Layer 1: bgPreempt vs mainTree
+      const topBranches = [];
+      const bgCfg = idleCfg.bgPreempt || {};
+      let bgShare = 0;
+      if (bgSummary.enabled && bgSummary.visualState && bgSummary.visualState !== 'hidden') {
+        const bgPoolKey = `bg_${bgSummary.visualState}`;
+        if (hasViablePool(bgPoolKey, 'pair', patCount, renderFilter)) {
+          const urgentStates = Array.isArray(bgCfg.urgentStates) ? bgCfg.urgentStates : ['error', 'interrupt'];
+          const isUrgent = urgentStates.includes(bgSummary.visualState);
+          bgShare = Number(isUrgent ? (bgCfg.urgentShare ?? 0.6) : (bgCfg.ambientShare ?? 0.2));
+          if (bgShare > 0) {
+            topBranches.push({ weight: bgShare, poolKey: bgPoolKey, tag: bgCfg.tag || 'alert' });
+          }
+        }
+      }
+      if (mainChildren.length > 0) {
+        const mainWeight = topBranches.length > 0 ? Math.max(0, 1 - bgShare) : 1;
+        if (mainWeight > 0) {
+          topBranches.push({ weight: mainWeight, children: mainChildren });
+        }
+      }
+
+      if (topBranches.length > 0) {
+        const leaf = drillToLeaf({ weight: 1, children: topBranches });
+        const drawn = leaf ? drawFromPool(leaf.poolKey, 'pair', patCount, renderFilter) : null;
+        if (drawn) {
+          return {
+            frontTpl: drawn.frontTpl,
+            backTpl: drawn.backTpl,
+            tag: leaf.tag || 'normal',
+            bgCount
+          };
+        }
+      }
+
+      const fb = drawFromFallbackArray('idle_normal', FALLBACK_IDLE_PAIRS, 'pair') || {
+        frontTpl: FALLBACK_IDLE_PAIRS[0][0],
+        backTpl: FALLBACK_IDLE_PAIRS[0][1]
+      };
+      return { frontTpl: fb.frontTpl, backTpl: fb.backTpl, tag: 'normal', bgCount };
     }
 
-    function rollStage4Line(poolKey, now = Date.now()) {
+    function rollStage4Line(modeActionKey, now = Date.now()) {
       const workStr = fmtWorkDuration(getCurrentWorkMs(now));
       const m = buildThinkingDialogueContext(workStr);
+      const patCount = Math.max(0, Math.floor(Number(hud.prefs.patCount) || 0));
+      const renderFilter = (tpl) => isThinkingLineRenderable(tpl, m);
+      const key = typeof modeActionKey === 'string' && modeActionKey ? modeActionKey : 'think_light_normal';
+      let chosenTpl = '';
+
+      if (key.startsWith('ask_')) {
+        const act = key.endsWith('_poke') ? 'poke' : 'normal';
+        const wk = getWaitKindNow();
+        const loadKey = isDeepWorkNow(now) ? 'deep' : 'light';
+        const fbKey = `ask_fallback_${act}`;
+        const askRouting = (hud.dialogues && hud.dialogues.routing && hud.dialogues.routing.busy_ask) || {};
+        let dedKey = '';
+        let branchCfg = null;
+        if (wk === 'question') {
+          dedKey = `ask_question_${loadKey}_${act}`;
+          branchCfg = askRouting.question;
+        } else if (wk === 'permission' || wk === 'command' || wk === 'browser') {
+          dedKey = `ask_perm_${loadKey}_${act}`;
+          branchCfg = askRouting.permission;
+        }
+
+        const candidates = [];
+        if (dedKey) {
+          const dedW = Number((branchCfg && branchCfg.dedicated && branchCfg.dedicated.weight) ?? 0.9);
+          const fbW = Number((branchCfg && branchCfg.fallback && branchCfg.fallback.weight) ?? 0.1);
+          if (dedW > 0 && hasViablePool(dedKey, 'single', patCount, renderFilter)) {
+            candidates.push({ weight: dedW, poolKey: dedKey });
+          }
+          if (fbW > 0 && hasViablePool(fbKey, 'single', patCount, renderFilter)) {
+            candidates.push({ weight: fbW, poolKey: fbKey });
+          }
+        } else if (hasViablePool(fbKey, 'single', patCount, renderFilter)) {
+          candidates.push({ weight: 1, poolKey: fbKey });
+        }
+
+        if (candidates.length > 0) {
+          const pickedNode = pickWeightedChild(candidates);
+          const drawn = pickedNode ? drawFromPool(pickedNode.poolKey, 'single', patCount, renderFilter) : null;
+          if (drawn && drawn.tpl) chosenTpl = drawn.tpl;
+        }
+        if (!chosenTpl) {
+          const fbArrKey = `ask_${act}`;
+          const fbDrawn = drawFromFallbackArray(fbArrKey, FALLBACK_STAGE4_LINES[fbArrKey], 'single');
+          chosenTpl = (fbDrawn && fbDrawn.tpl) || FALLBACK_STAGE4_LINES.ask_normal[0];
+        }
+      } else {
+        const drawn = drawFromPool(key, 'single', patCount, renderFilter);
+        if (drawn && drawn.tpl) {
+          chosenTpl = drawn.tpl;
+        } else {
+          const fbArr = FALLBACK_STAGE4_LINES[key] || FALLBACK_STAGE4_LINES.think_light_normal;
+          const fbKey = FALLBACK_STAGE4_LINES[key] ? key : 'think_light_normal';
+          const fbDrawn = drawFromFallbackArray(fbKey, fbArr, 'single');
+          chosenTpl = (fbDrawn && fbDrawn.tpl) || FALLBACK_STAGE4_LINES.think_light_normal[0];
+        }
+      }
+
       hud.stage4WorkStr = workStr;
-      hud.stage4Tpl = rollThinkingDialogueTpl(poolKey, m);
+      hud.stage4Tpl = chosenTpl;
       return hud.stage4Tpl;
+    }
+
+    function rollAndFormatTurnDoneLine(spec) {
+      const s = spec && typeof spec === 'object' ? spec : {};
+      let doneKey = 'done_light';
+      if (s.terminalState === 'error') {
+        doneKey = 'done_error';
+      } else if (s.terminalState === 'canceled') {
+        doneKey = 'done_canceled';
+      } else if (s.isDeep) {
+        doneKey = 'done_deep';
+      }
+      const patCount = Math.max(0, Math.floor(Number(hud.prefs.patCount) || 0));
+      const drawn = drawFromPool(doneKey, 'single', patCount, null);
+      let tpl = drawn && drawn.tpl ? drawn.tpl : '';
+      if (!tpl) {
+        const fbArr = FALLBACK_DONE_LINES[doneKey] || FALLBACK_DONE_LINES.done_light;
+        const fbDrawn = drawFromFallbackArray(doneKey, fbArr, 'single');
+        tpl = (fbDrawn && fbDrawn.tpl) || FALLBACK_DONE_LINES.done_light[0];
+      }
+      return formatDialogueVars(tpl, null);
     }
 
     let bubbleRenderSeq = 0;
@@ -4099,7 +4616,6 @@
       }
       if (hud.bubbleStage !== 1 && hud.bubbleStage !== 2) {
         hud.stage1Pair = null;
-        hud.stage1DialogueHadQuota = false;
       }
       if (hud.bubbleStage === 0) {
         bubbleRenderSeq += 1;
@@ -4108,14 +4624,16 @@
           hit.classList.remove('is-report');
           hit.classList.remove('is-no-quota');
           hit.classList.remove('is-thinking');
+          hit.classList.remove('is-flipped');
         }
         return;
       }
 
       if (!hit) return;
 
-      const isReport = hud.bubbleStage === 3 && Boolean(hud.turnSummary);
-      const isNoQuotaReport = isReport && Boolean(hud.turnSummary.quotaHidden || hud.prefs.turnQuotaMode === 'off');
+      const isStage3ReportFront = hud.bubbleStage === 3 && Boolean(hud.turnSummary) && !hud.stage3Flipped;
+      const isNoQuotaReport = isStage3ReportFront && Boolean(hud.turnSummary.quotaHidden || hud.prefs.turnQuotaMode === 'off');
+      const isFlippedBack = hud.bubbleStage === 2 || (hud.bubbleStage === 3 && hud.stage3Flipped);
       const isThinkingStage = hud.bubbleStage === 4;
 
       const buildInner = () => {
@@ -4130,7 +4648,7 @@
                 ? { cls: 'is-ask', txt: '⏳ 正在等待你……' }
                 : { cls: '', txt: '⚡ 思考中…' });
           const m = buildThinkingDialogueContext(hud.stage4WorkStr);
-          const lineText = formatThinkingDialogueVars(hud.stage4Tpl, m);
+          const lineText = formatDialogueVars(hud.stage4Tpl, m);
           return `
             <div class="agt-th-think-head${headMeta.cls ? ` ${headMeta.cls}` : ''}">${esc(headMeta.txt)}</div>
             <div class="agt-th-think-line">${esc(lineText)}</div>
@@ -4138,8 +4656,18 @@
         }
         const { activeGrp, fiveH, weekly, matchError } = getQuotaMetrics();
         if (hud.bubbleStage === 1) {
+          if (!hud.stage1Pair) {
+            hud.stage1Pair = rollIdleDialoguePair(false);
+          }
           const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
-          const randomLine = getQuotaBubbleRandomLine(qCtx);
+          const pair = hud.stage1Pair;
+          const randomLine = formatDialogueVars(pair ? pair.frontTpl : '', {
+            ...qCtx,
+            bgCount: pair ? pair.bgCount : 0
+          });
+          const quoteTagCls = pair && pair.tag === 'memorial'
+            ? ' is-memorial'
+            : (pair && pair.tag === 'alert' ? ' is-alert' : '');
           const fmtResetUnitsHtml = (v1, u1, v2, u2, tier) =>
             `<span class="agt-${tier}">${v1}</span><span class="agt-th-unit">${u1}</span><span class="agt-${tier}">${v2}</span><span class="agt-th-unit">${u2}</span>`;
           const p5 = splitReset5h(qCtx.diff5);
@@ -4165,10 +4693,16 @@
                 ${reset5Html}<span class="agt-th-sep">/</span>${resetWHtml}
               </span>
             </div>
-            <div class="agt-th-quote">${esc(randomLine)}</div>
+            <div class="agt-th-quote${quoteTagCls}">${esc(randomLine)}</div>
           `;
         }
-        if (hud.bubbleStage === 3 && hud.turnSummary) {
+        if (hud.bubbleStage === 3) {
+          if (hud.stage3Flipped) {
+            return `
+              <div class="agt-th-line">${esc(hud.stage3DoneLine)}</div>
+            `;
+          }
+          if (!hud.turnSummary) return '';
           const ts = hud.turnSummary;
           const fmtCostHtml = (delta, kind) => {
             const tier = turnCostTier(kind, delta);
@@ -4265,8 +4799,15 @@
             </div>
           `;
         }
+        if (!hud.stage1Pair) {
+          hud.stage1Pair = rollIdleDialoguePair(false);
+        }
         const qCtx = buildQuotaBubbleContext(activeGrp, fiveH, weekly, matchError);
-        const followupLine = getQuotaBubbleFollowupLine(qCtx);
+        const pair = hud.stage1Pair;
+        const followupLine = formatDialogueVars(pair ? pair.backTpl : '', {
+          ...qCtx,
+          bgCount: pair ? pair.bgCount : 0
+        });
         return `
           <div class="agt-th-line">${esc(followupLine)}</div>
         `;
@@ -4278,9 +4819,10 @@
         hit.classList.add('is-fading');
         setTimeout(() => {
           if (seq !== bubbleRenderSeq || hud.bubbleStage === 0) return;
-          hit.classList.toggle('is-report', isReport);
+          hit.classList.toggle('is-report', isStage3ReportFront);
           hit.classList.toggle('is-no-quota', isNoQuotaReport);
           hit.classList.toggle('is-thinking', isThinkingStage);
+          hit.classList.toggle('is-flipped', isFlippedBack);
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
           hit.classList.remove('is-fading');
@@ -4288,9 +4830,10 @@
       } else {
         bubbleRenderSeq += 1;
         hit.classList.remove('is-fading');
-        hit.classList.toggle('is-report', isReport);
+        hit.classList.toggle('is-report', isStage3ReportFront);
         hit.classList.toggle('is-no-quota', isNoQuotaReport);
         hit.classList.toggle('is-thinking', isThinkingStage);
+        hit.classList.toggle('is-flipped', isFlippedBack);
         if (hit.__agtHtml !== nextHtml) {
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
@@ -4389,9 +4932,10 @@
         hud.bubbleStage = 4;
         hud.stage4BaseMode = stage4Base;
         hud.stage4LastBaseMode = stage4Base;
-        hud.stage4PokeHold = true;
+        armStage4PokeHold(now);
         hud.stage4TurnEvaluated = true;
-        rollStage4Line(`${stage4Base}_poke`, now);
+        const stage4Act = (isCombo && stage4Base !== 'ask') ? 'easter' : 'poke';
+        rollStage4Line(`${stage4Base}_${stage4Act}`, now);
         renderThoughtBubbleContent(wasOpen);
         return;
       }
@@ -4405,8 +4949,7 @@
       // Left-click character opens Stage 1 Bubble (Quota + Front Line)
       const wasOpen = hud.bubbleStage > 0 && !wasPanelOpen;
       hud.bubbleStage = 1;
-      hud.stage1Pair = null;
-      hud.stage1DialogueHadQuota = false;
+      hud.stage1Pair = rollIdleDialoguePair(isCombo);
       hud.stage2IdleTicks = 0;
       renderThoughtBubbleContent(wasOpen);
       void requestQuotaUpdate('natural');
@@ -4418,14 +4961,22 @@
         const curBase = getStage4BaseMode(Date.now()) || hud.stage4BaseMode;
         if (curBase) {
           hud.stage4BaseMode = curBase;
-          hud.stage4PokeHold = false;
+          clearStage4PokeHold();
           rollStage4Line(`${curBase}_normal`, Date.now());
           renderThoughtBubbleContent(true);
         }
         return;
       }
       if (hud.bubbleStage === 3) {
-        exitDoneState();
+        if (!hud.stage3Flipped) {
+          hud.stage3Flipped = true;
+          if (!hud.stage3DoneLine) {
+            hud.stage3DoneLine = rollAndFormatTurnDoneLine(hud.stage3DoneSpec);
+          }
+          renderThoughtBubbleContent(true);
+        } else {
+          exitDoneState();
+        }
         return;
       }
       if (hud.bubbleStage === 1) {
@@ -4942,20 +5493,45 @@
       return `${mainHtml}<span class="agt-t-na">(${innerHtml})</span>`;
     }
 
-    function buildHistRowTitle(r, isCurrentConv) {
-      const scopeTag = r.isSide
-        ? (isCurrentConv ? '当前旁支' : '后台旁支')
-        : (isCurrentConv ? '当前对话' : (r.isBg ? '后台对话' : '其他对话'));
-      const tags = [scopeTag];
-      if (r.isMerged) tags.push('区间合算');
-      if (r.terminalState === 'canceled') tags.push('人工停止');
-      else if (r.terminalState === 'error') tags.push('异常报错');
-      const proj = String(r.projectName || '').trim() || '当前项目';
-      const ttl = String(r.title || '').trim();
-      const subject = ttl && ttl !== proj ? `${proj} · ${ttl}` : proj;
-      const line1 = `[${tags.join(' | ')}] ${subject}`;
-      const line2 = `第 ${r.round ?? 0} 轮 (${r.steps ?? 0}步) · 完成于 ${fmtHistClockHMS(r.finishedAtMs)} · 耗时 ${fmtWorkDuration(r.workMs)}`;
-      const line3 = `总吞吐: ${fmtTokLower(r.totalTokens)} (+${fmtTokLower(r.deltaTokens)}) · 额度池: ${r.groupShort || '—'}`;
+    function cleanHistTooltipText(val) {
+      if (typeof val !== 'string') return '';
+      return val.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    function truncHistTooltipSeg(val, maxChars) {
+      const s = cleanHistTooltipText(val);
+      if (!s) return '';
+      const chars = Array.from(s);
+      return chars.length > maxChars ? `${chars.slice(0, maxChars).join('')}...` : s;
+    }
+
+    function fmtHistWorkDuration(ms) {
+      const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      return mins > 0 ? `${mins}'${secs}"` : `${secs}"`;
+    }
+
+    function buildHistRowTitle(r) {
+      const rawProj = cleanHistTooltipText(r.projectName);
+      const hasProj = typeof r.hasProject === 'boolean'
+        ? (r.hasProject && Boolean(rawProj))
+        : Boolean(rawProj && rawProj !== '当前项目' && rawProj !== cleanHistTooltipText(r.title));
+      const projPrefix = hasProj ? `[${truncHistTooltipSeg(rawProj, 30)}] ` : '';
+
+      let titleSeg = '';
+      if (r.isSide) {
+        const mainTtl = truncHistTooltipSeg(r.parentTitle, 20) || '<unknown>';
+        const sideTtl = truncHistTooltipSeg(r.title, 20) || '<unknown>';
+        titleSeg = `${mainTtl} ↳ ${sideTtl}`;
+      } else {
+        titleSeg = truncHistTooltipSeg(r.title, 20) || '<unknown>';
+      }
+
+      const line1 = `${projPrefix}${titleSeg}`;
+      const line2 = `完成于 ${fmtHistClockHMS(r.finishedAtMs)} 耗时 ${fmtHistWorkDuration(r.workMs)}`;
+      const modelTxt = cleanHistTooltipText(r.rawModel) || '<unknown response model>';
+      const line3 = `${modelTxt} 总吞吐: ${fmtTokLower(r.totalTokens)} (+${fmtTokLower(r.deltaTokens)})`;
       return `${line1}\n${line2}\n${line3}`;
     }
 
@@ -5024,7 +5600,7 @@
           if (r.terminalState === 'canceled') tail += '⛔';
           else if (r.terminalState === 'error') tail += '⚠️';
           const rowCls = r.isMerged === true ? 'agt-hist-row is-merged' : 'agt-hist-row';
-          const titleTxt = buildHistRowTitle(r, isCurrentConv);
+          const titleTxt = buildHistRowTitle(r);
           return `<div class="${rowCls}" title="${esc(titleTxt)}"><span class="${roundCls}">${esc(roundTxt)}</span><span class="agt-hist-time">${esc(fmtHistClockHM(r.finishedAtMs))}</span><span>${fmtHistQuotaCellHtml(r, '5h')}</span><span>${fmtHistQuotaCellHtml(r, 'weekly')}</span><span>${fmtHistCtxCellHtml(r)}</span><span>${fmtHistHitCellHtml(r)}</span><span class="agt-hist-tail">${esc(tail)}</span></div>`;
         }).join('');
       }
@@ -5342,6 +5918,7 @@
     function mountPetWidget() {
       if (hud.prefs.enabled === false) {
         clearPoseRotationTimer();
+        clearStage4PokeHold();
         clearRefreshHoldState();
         const old = document.getElementById(IDS.petRoot);
         if (old) old.remove();
@@ -6333,11 +6910,8 @@
           hud.frames = boot.frames;
           preloadFrameImages(hud.frames);
         }
-        if (boot && boot.quotaDialogues && typeof boot.quotaDialogues === 'object') {
-          hud.quotaDialogues = boot.quotaDialogues;
-        }
-        if (boot && boot.thinkingDialogues && typeof boot.thinkingDialogues === 'object') {
-          hud.thinkingDialogues = boot.thinkingDialogues;
+        if (boot && boot.dialogues && typeof boot.dialogues === 'object') {
+          hud.dialogues = boot.dialogues;
         }
       } catch {}
 

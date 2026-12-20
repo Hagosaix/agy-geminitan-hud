@@ -173,9 +173,21 @@ function installHudAssets() {
     fs.cpSync(docsSrcDir, DOCS_DEST_DIR, { recursive: true, force: true });
   }
 
-  for (const f of ['logo.png', 'quota_dialogues.json', 'thinking_dialogues.json']) {
-    const src = path.join(REPO_ROOT, 'assets', f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ASSETS_DEST_DIR, f));
+  const logoSrc = path.join(REPO_ROOT, 'assets', 'logo.png');
+  if (fs.existsSync(logoSrc)) fs.copyFileSync(logoSrc, path.join(ASSETS_DEST_DIR, 'logo.png'));
+
+  const dialoguesSrcDir = path.join(REPO_ROOT, 'assets', 'dialogues');
+  const dialoguesDestDir = path.join(ASSETS_DEST_DIR, 'dialogues');
+  fs.rmSync(dialoguesDestDir, { recursive: true, force: true });
+  fs.mkdirSync(dialoguesDestDir, { recursive: true });
+  if (fs.existsSync(dialoguesSrcDir)) {
+    for (const f of fs.readdirSync(dialoguesSrcDir)) {
+      if (!f.toLowerCase().endsWith('.json')) continue;
+      const srcFile = path.join(dialoguesSrcDir, f);
+      if (fs.statSync(srcFile).isFile()) {
+        fs.copyFileSync(srcFile, path.join(dialoguesDestDir, f));
+      }
+    }
   }
 
   const framesSrcDir = path.join(REPO_ROOT, 'assets', 'frames');
@@ -194,8 +206,10 @@ function installHudAssets() {
     frameCounts[stateKey] = files.length;
   }
 
-  // Clean up legacy external sound assets on upgrade (all audio is procedurally synthesized in preload_hud.js)
+  // Clean up legacy external sound & dialogue assets on upgrade
   fs.rmSync(path.join(ASSETS_DEST_DIR, 'sounds'), { recursive: true, force: true });
+  fs.rmSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json'), { force: true });
+  fs.rmSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json'), { force: true });
 
   return { pluginDir: PLUGIN_DEST_DIR, frameCounts };
 }
@@ -356,10 +370,12 @@ function inspectInstalledAssets() {
     if (!fs.existsSync(stateDir)) allFrameDirsExist = false;
     frameCounts[stateKey] = listStateFrameFiles(stateDir).slice(0, MAX_FRAMES_PER_STATE).length;
   }
+  const dialoguesDir = path.join(ASSETS_DEST_DIR, 'dialogues');
+  const requiredDialogues = ['routing.json', 'idle_general.json', 'busy_thinking.json', 'busy_ask.json', 'turn_done.json'];
+  const dialoguesOk = requiredDialogues.every((f) => fs.existsSync(path.join(dialoguesDir, f)));
   const assetsOk =
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'quota_dialogues.json')) &&
-    fs.existsSync(path.join(ASSETS_DEST_DIR, 'thinking_dialogues.json')) &&
+    dialoguesOk &&
     allFrameDirsExist &&
     frameCounts.idle > 0;
   return { pluginOk, assetsOk, frameCounts };

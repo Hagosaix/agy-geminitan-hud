@@ -88,6 +88,9 @@
       contextPollMs: 400,
       turnQuotaMode: 'standard',
       thinkingQuotaMode: 'off',
+      scheduleMode: 'workday',
+      userName: '',
+      userBirthday: '',
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0
     };
@@ -120,6 +123,37 @@
         vDist = 0;
       }
       return { v: 2, hAnchor, hDist, vAnchor, vDist };
+    }
+
+    const EMOJI_CHAR_RE = /\p{Extended_Pictographic}/u;
+    const MONTH_MAX_DAYS = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+    function clipUserNameFullWidth(raw, maxUnits = 3.0) {
+      if (typeof raw !== 'string') return '';
+      const clean = raw.replace(/[\r\n\t]+/g, ' ').trim();
+      if (!clean) return '';
+      let used = 0;
+      let out = '';
+      for (const ch of Array.from(clean)) {
+        const cp = ch.codePointAt(0) || 0;
+        if (cp < 0x20 || cp === 0x7F) continue;
+        const w = (cp <= 0x7E || (cp >= 0xFF61 && cp <= 0xFF9F))
+          ? 0.5
+          : (EMOJI_CHAR_RE.test(ch) ? 1.2 : 1.0);
+        if (used + w > maxUnits + 1e-9) break;
+        used += w;
+        out += ch;
+      }
+      return out.trim();
+    }
+
+    function normalizeUserBirthday(raw) {
+      if (typeof raw !== 'string') return '';
+      const m = raw.trim().match(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
+      if (!m) return '';
+      const month = Number(m[1]);
+      const day = Number(m[2]);
+      return day >= 1 && day <= MONTH_MAX_DAYS[month] ? `${m[1]}-${m[2]}` : '';
     }
 
     function normalizePrefs(raw) {
@@ -165,6 +199,9 @@
         contextPollMs: Number(src.contextPollMs) === 1000 ? 1000 : 400,
         turnQuotaMode: ['off', 'cache', 'standard'].includes(src.turnQuotaMode) ? src.turnQuotaMode : 'standard',
         thinkingQuotaMode: ['off', 'cache', 'force'].includes(src.thinkingQuotaMode) ? src.thinkingQuotaMode : 'off',
+        scheduleMode: ['workday', 'work', 'chill'].includes(src.scheduleMode) ? src.scheduleMode : 'workday',
+        userName: clipUserNameFullWidth(src.userName, 3.0),
+        userBirthday: normalizeUserBirthday(src.userBirthday),
         anchor: normalizeAnchor(src.anchor, rawVer),
         patCount: Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0
       };
@@ -247,9 +284,27 @@
       }
     }
 
-    let cachedStaticAssets = { sig: '', frames: null, quotaDialogues: null, thinkingDialogues: null };
+    let cachedStaticAssets = { sig: '', frames: null, dialogues: null };
 
-    function computeStaticAssetsSig(framesRoot, dialoguesPath, thinkingDialoguesPath) {
+    function listDialogueJsonFiles(dialoguesDir) {
+      try {
+        if (!dialoguesDir || !fs.existsSync(dialoguesDir)) return [];
+        return fs.readdirSync(dialoguesDir)
+          .filter((name) => {
+            if (!name.toLowerCase().endsWith('.json')) return false;
+            try {
+              return fs.statSync(path.join(dialoguesDir, name)).isFile();
+            } catch {
+              return false;
+            }
+          })
+          .sort((a, b) => a.localeCompare(b));
+      } catch {
+        return [];
+      }
+    }
+
+    function computeStaticAssetsSig(framesRoot, dialoguesDir) {
       const parts = [];
       for (const name of FRAME_KEYS) {
         const stateDir = path.join(framesRoot, name);
@@ -261,34 +316,35 @@
           } catch {}
         }
       }
-      if (dialoguesPath) {
+      for (const f of listDialogueJsonFiles(dialoguesDir)) {
         try {
-          if (fs.existsSync(dialoguesPath)) {
-            const st = fs.statSync(dialoguesPath);
-            parts.push(`d:quota_dialogues:${st.size}:${Math.trunc(st.mtimeMs)}`);
-          }
-        } catch {}
-      }
-      if (thinkingDialoguesPath) {
-        try {
-          if (fs.existsSync(thinkingDialoguesPath)) {
-            const st = fs.statSync(thinkingDialoguesPath);
-            parts.push(`d:thinking_dialogues:${st.size}:${Math.trunc(st.mtimeMs)}`);
-          }
+          const st = fs.statSync(path.join(dialoguesDir, f));
+          parts.push(`d:${f}:${st.size}:${Math.trunc(st.mtimeMs)}`);
         } catch {}
       }
       return parts.join('|');
     }
 
+    function flattenPoolsTree(obj, prefix, targetMap) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+      for (const k of Object.keys(obj)) {
+        const val = obj[k];
+        const nextKey = prefix ? `${prefix}.${k}` : k;
+        if (Array.isArray(val)) {
+          targetMap[nextKey] = val;
+        } else if (val && typeof val === 'object') {
+          flattenPoolsTree(val, nextKey, targetMap);
+        }
+      }
+    }
+
     function loadBootAssets() {
       const framesRoot = path.join(PLUGIN_DIR, 'assets', 'frames');
-      const dialoguesPath = path.join(PLUGIN_DIR, 'assets', 'quota_dialogues.json');
-      const thinkingDialoguesPath = path.join(PLUGIN_DIR, 'assets', 'thinking_dialogues.json');
-      const sig = computeStaticAssetsSig(framesRoot, dialoguesPath, thinkingDialoguesPath);
+      const dialoguesDir = path.join(PLUGIN_DIR, 'assets', 'dialogues');
+      const sig = computeStaticAssetsSig(framesRoot, dialoguesDir);
 
       let frames = cachedStaticAssets.frames;
-      let quotaDialogues = cachedStaticAssets.quotaDialogues;
-      let thinkingDialogues = cachedStaticAssets.thinkingDialogues;
+      let dialogues = cachedStaticAssets.dialogues;
       if (!frames || cachedStaticAssets.sig !== sig) {
         frames = {};
         for (const name of FRAME_KEYS) {
@@ -302,18 +358,32 @@
           frames[name] = urls;
         }
 
-        const parsedDialogues = readJsonSafe(dialoguesPath);
-        quotaDialogues = (parsedDialogues && typeof parsedDialogues === 'object' && parsedDialogues.pools)
-          ? parsedDialogues
+        const jsonFiles = listDialogueJsonFiles(dialoguesDir);
+        let routingDoc = null;
+        const flatPools = Object.create(null);
+        for (const f of jsonFiles) {
+          const parsed = readJsonSafe(path.join(dialoguesDir, f));
+          if (!parsed || typeof parsed !== 'object') continue;
+          if (f.toLowerCase() === 'routing.json') {
+            if (parsed.rules && typeof parsed.rules === 'object' && parsed.routing && typeof parsed.routing === 'object') {
+              routingDoc = parsed;
+            }
+          } else if (parsed.pools && typeof parsed.pools === 'object') {
+            flattenPoolsTree(parsed.pools, '', flatPools);
+          }
+        }
+        dialogues = routingDoc
+          ? {
+              meta: (routingDoc.meta && typeof routingDoc.meta === 'object') ? routingDoc.meta : {},
+              rules: routingDoc.rules,
+              routing: routingDoc.routing,
+              pools: flatPools
+            }
           : null;
-        const parsedThinking = readJsonSafe(thinkingDialoguesPath);
-        thinkingDialogues = (parsedThinking && typeof parsedThinking === 'object' && parsedThinking.pools)
-          ? parsedThinking
-          : null;
-        cachedStaticAssets = { sig, frames, quotaDialogues, thinkingDialogues };
+        cachedStaticAssets = { sig, frames, dialogues };
       }
 
-      return { frames, quotaDialogues, thinkingDialogues };
+      return { frames, dialogues };
     }
 
     function isPidAlive(pid) {
@@ -1152,6 +1222,7 @@
         seenCheckpointIndices: new Set(),
         userRoundTimestamps: [],
         roundBase: null,
+        roundHasPlanner: false,
         lastPlannerTokens: 0,
         baseContextTokens: 0,
         firstPromptEstTok: 0,
@@ -1203,8 +1274,10 @@
           if (stepIdx >= 0) acc.seenUserStepIndices.add(stepIdx);
           const preDenom = acc.inputTokens + acc.cacheReadTokens;
           const isForkMidStepWithoutCtx = acc.rounds === 0 && stepIdx > 0 && acc.contextTokens === 0;
+          acc.roundHasPlanner = false;
           acc.roundBase = {
             round: acc.rounds + 1,
+            userStepIndex: stepIdx,
             totalTokens: acc.inputTokens + acc.cacheReadTokens + acc.outputTokens,
             contextTokens: isForkMidStepWithoutCtx ? null : acc.contextTokens,
             cacheHitPct: preDenom > 0 ? Math.min(100, Math.round((acc.cacheReadTokens / preDenom) * 1000) / 10) : null
@@ -1220,6 +1293,9 @@
       }
 
       if (type === 'PLANNER_RESPONSE') {
+        if (!acc.roundBase || stepIdx < 0 || stepIdx > acc.roundBase.userStepIndex) {
+          acc.roundHasPlanner = true;
+        }
         if (isLatestOrUnindexed) {
           acc.lastStepType = 'PLANNER_RESPONSE';
           acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
@@ -1335,6 +1411,7 @@
         compactions: 0,
         cacheHitPct: null,
         roundBase: null,
+        roundHasPlanner: false,
         userRoundTimestamps: [],
         isThinking: false,
         waitState: '',
@@ -1406,6 +1483,7 @@
         out.compactions = acc.compactions;
         out.postCompactPending = Boolean(acc.postCompactPending);
         out.roundBase = acc.roundBase ? { ...acc.roundBase } : null;
+        out.roundHasPlanner = Boolean(acc.roundHasPlanner);
         out.userRoundTimestamps = acc.userRoundTimestamps.slice();
         out.totalTokens = out.inputTokens + out.cacheReadTokens + out.outputTokens;
         const denom = out.inputTokens + out.cacheReadTokens;
@@ -1681,16 +1759,30 @@
       return 0;
     }
 
+    function normalizeSingleLineText(val) {
+      if (typeof val !== 'string') return '';
+      return val.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    function extractTrajRawTitle(traj) {
+      if (!traj || typeof traj !== 'object') return '';
+      return normalizeSingleLineText(
+        (typeof traj.summary === 'string' && traj.summary.trim()) ||
+        (typeof traj.title === 'string' && traj.title.trim()) ||
+        ''
+      );
+    }
+
     function lookupSideQuestionTitle(parentTraj, convId) {
       const map = parentTraj && parentTraj.annotations && parentTraj.annotations.sideQuestionTitles;
       if (!map || typeof map !== 'object') return '';
       const normCid = String(convId || '').trim().toLowerCase();
       if (!normCid) return '';
-      if (typeof map[normCid] === 'string' && map[normCid].trim()) return map[normCid].trim();
-      if (typeof map[convId] === 'string' && map[convId].trim()) return map[convId].trim();
+      if (typeof map[normCid] === 'string' && map[normCid].trim()) return normalizeSingleLineText(map[normCid]);
+      if (typeof map[convId] === 'string' && map[convId].trim()) return normalizeSingleLineText(map[convId]);
       for (const k of Object.keys(map)) {
         if (k.trim().toLowerCase() === normCid && typeof map[k] === 'string' && map[k].trim()) {
-          return map[k].trim();
+          return normalizeSingleLineText(map[k]);
         }
       }
       return '';
@@ -1707,90 +1799,88 @@
       return null;
     }
 
-    function resolveConvMeta(convId, traj, summariesMap = null) {
+    function resolveConvMeta(convId, traj, summariesMap = null, _depth = 0) {
       const normCid = String(convId || '').trim().toLowerCase();
-      const cacheKey = normCid || convId;
-      const isSide = isSideQuestionTrajectory(traj);
-      const cached = _convMetaCache.get(cacheKey);
-      if (!isSide && cached && !cached.isFallbackProj && !cached.isFallbackTitle) {
-        return cached;
-      }
-
+      const cacheKey = normCid || String(convId || '');
+      const cached = cacheKey ? _convMetaCache.get(cacheKey) : null;
       const effSummaries = (summariesMap && typeof summariesMap === 'object')
         ? summariesMap
         : _getCachedSummariesMapHook();
-      const parentId = isSide ? extractForkParentConvId(traj) : '';
+      const effTraj = traj || (normCid ? lookupTrajFromSummaries(effSummaries, normCid) : null);
+      const isSide = effTraj ? isSideQuestionTrajectory(effTraj) : Boolean(cached && cached.isSide);
+
+      const parentId = isSide
+        ? (extractForkParentConvId(effTraj) || (cached && cached.parentId) || '')
+        : '';
       const parentTraj = (isSide && parentId && parentId !== normCid)
         ? lookupTrajFromSummaries(effSummaries, parentId)
         : null;
+
+      let realProjectName = (cached && cached.realProjectName) ? cached.realProjectName : '';
+      if (!realProjectName && effTraj) {
+        const tm = effTraj.trajectoryMetadata && typeof effTraj.trajectoryMetadata === 'object'
+          ? effTraj.trajectoryMetadata
+          : null;
+        const rawProjId = String(effTraj.projectId || (tm && tm.projectId) || '').trim().toLowerCase();
+        if (rawProjId) {
+          const reg = loadProjectsRegistry();
+          realProjectName = normalizeSingleLineText(reg.get(rawProjId) || '');
+        }
+        if (!realProjectName) {
+          const uris = collectTrajectoryWorkspaceUris(effTraj);
+          for (const u of uris) {
+            const lbl = normalizeSingleLineText(extractLabelFromWorkspaceUri(u));
+            if (lbl) {
+              realProjectName = lbl;
+              break;
+            }
+          }
+        }
+      }
+
+      let parentTitle = '';
+      if (isSide && parentId && parentId !== normCid && _depth < 1) {
+        const parentMeta = resolveConvMeta(parentId, parentTraj, effSummaries, _depth + 1);
+        if (!realProjectName && parentMeta && parentMeta.realProjectName) {
+          realProjectName = parentMeta.realProjectName;
+        }
+        parentTitle = (parentMeta && parentMeta.title) || '';
+      }
+
+      const rawTitle = extractTrajRawTitle(effTraj);
       const sideTitle = isSide ? lookupSideQuestionTitle(parentTraj, normCid) : '';
-
-      if (isSide && cached && !cached.isFallbackProj && !cached.isFallbackTitle && (!sideTitle || sideTitle === cached.title)) {
-        return cached;
-      }
-
-      const rawTitle = traj
-        ? String((typeof traj.summary === 'string' && traj.summary.trim()) || (typeof traj.title === 'string' && traj.title.trim()) || '').trim()
+      const liveTitle = isSide ? (sideTitle || rawTitle) : rawTitle;
+      const title = liveTitle || (cached && cached.lastKnownTitle) || '';
+      const effParentTitle = isSide
+        ? (parentTitle || (cached && cached.lastKnownParentTitle) || '')
         : '';
-      const tm = traj && traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object' ? traj.trajectoryMetadata : null;
-      const rawProjId = String((traj && traj.projectId) || (tm && tm.projectId) || '').trim().toLowerCase();
 
-      let projectName = '';
-      let isFallbackProj = false;
-      if (rawProjId) {
-        const reg = loadProjectsRegistry();
-        projectName = reg.get(rawProjId) || '';
-      }
-      if (!projectName) {
-        const uris = collectTrajectoryWorkspaceUris(traj);
-        for (const u of uris) {
-          const lbl = extractLabelFromWorkspaceUri(u);
-          if (lbl) {
-            projectName = lbl;
-            break;
-          }
+      const hasProject = Boolean(realProjectName);
+      const projectName = realProjectName || (!isSide && title) || '当前项目';
+
+      if (cacheKey) {
+        const nextCache = {
+          isSide,
+          parentId,
+          realProjectName,
+          lastKnownTitle: title,
+          lastKnownParentTitle: effParentTitle
+        };
+        if (_convMetaCache.has(cacheKey)) _convMetaCache.delete(cacheKey);
+        else if (_convMetaCache.size >= MAX_CONV_META_CACHE) {
+          const oldest = _convMetaCache.keys().next().value;
+          if (oldest !== undefined) _convMetaCache.delete(oldest);
         }
-      }
-      if (!projectName && isSide && parentId && parentId !== normCid) {
-        const parentMeta = resolveConvMeta(parentId, parentTraj, effSummaries);
-        if (parentMeta && parentMeta.projectName) {
-          if (!parentMeta.isFallbackProj || !(cached && cached.projectName && !cached.isFallbackProj)) {
-            projectName = parentMeta.projectName;
-            isFallbackProj = Boolean(parentMeta.isFallbackProj);
-          }
-        }
-      }
-      if (!projectName) {
-        if (cached && cached.projectName && cached.projectName !== '当前项目') {
-          projectName = cached.projectName;
-          isFallbackProj = cached.isFallbackProj;
-        } else {
-          projectName = (!isSide && rawTitle) || '当前项目';
-          isFallbackProj = true;
-        }
+        _convMetaCache.set(cacheKey, nextCache);
       }
 
-      const preferredTitle = isSide ? (sideTitle || rawTitle) : rawTitle;
-      let title = preferredTitle;
-      let isFallbackTitle = !preferredTitle;
-      if (!title) {
-        if (cached && cached.title && !cached.isFallbackTitle) {
-          title = cached.title;
-          isFallbackTitle = false;
-        } else {
-          title = isSide ? '旁支提问' : `对话 ${String(convId || '').slice(0, 8)}`;
-          isFallbackTitle = true;
-        }
-      }
-
-      const next = { projectName, title, isFallbackProj, isFallbackTitle };
-      if (_convMetaCache.has(cacheKey)) _convMetaCache.delete(cacheKey);
-      else if (_convMetaCache.size >= MAX_CONV_META_CACHE) {
-        const oldest = _convMetaCache.keys().next().value;
-        if (oldest !== undefined) _convMetaCache.delete(oldest);
-      }
-      _convMetaCache.set(cacheKey, next);
-      return next;
+      return {
+        projectName,
+        realProjectName,
+        hasProject,
+        title,
+        parentTitle: effParentTitle
+      };
     }
 
     // --- Single-Window State Registry (shared by lsBridgeManager, bgTracker, hiddenPushManager) ---
@@ -2334,7 +2424,11 @@
         const gmCached = _genMetaCache.get(convId);
         if (gmCached && gmCached.data) {
           if (forSettlement) {
-            if (gmCached.steps === curSteps && (gmCached.data.modelLabel || gmCached.data.modelEnum)) {
+            if (
+              !gmCached.isThinking &&
+              gmCached.steps === curSteps &&
+              (gmCached.data.modelLabel || gmCached.data.modelEnum)
+            ) {
               return gmCached.data;
             }
           } else if (
@@ -2358,6 +2452,9 @@
         let estimatedTokensUsed = 0;
         let foundEnum = '';
         let foundLabel = '';
+        let foundRawModel = '';
+        let rawModelMaxStep = -1;
+        let visitedLatestGen = false;
         for (let i = list.length - 1; i >= 0; i--) {
           const item = list[i];
           if (!item) continue;
@@ -2369,11 +2466,22 @@
             (item.plannerConfig && item.plannerConfig.planModel) ||
             (cm && cm.model) ||
             '';
+          const respModel = (cm && typeof cm.responseModel === 'string') ? cm.responseModel.trim() : '';
           const mLabel =
             (cm && cm.modelDisplayName) ||
             (item.plannerConfig && item.plannerConfig.modelName) ||
-            (cm && cm.responseModel) ||
+            respModel ||
             '';
+          if (!visitedLatestGen && ((mEnum && mEnum !== 'MODEL_UNSPECIFIED') || mLabel || respModel)) {
+            visitedLatestGen = true;
+            foundRawModel = respModel;
+            if (Array.isArray(item.stepIndices) && item.stepIndices.length > 0) {
+              for (let si = 0; si < item.stepIndices.length; si++) {
+                const sn = Number(item.stepIndices[si]);
+                if (Number.isFinite(sn) && sn > rawModelMaxStep) rawModelMaxStep = sn;
+              }
+            }
+          }
           if (!foundEnum && !foundLabel && ((mEnum && mEnum !== 'MODEL_UNSPECIFIED') || mLabel)) {
             foundEnum = mEnum && mEnum !== 'MODEL_UNSPECIFIED' ? String(mEnum) : '';
             foundLabel = mLabel ? String(mLabel) : '';
@@ -2415,11 +2523,16 @@
         }
 
         const prevData = gmCached && gmCached.data ? gmCached.data : null;
+        const hasFreshRpc = gmRes !== null;
         const gm = {
           maxContextTokens: maxContextTokens || (prevData ? prevData.maxContextTokens : 0),
           estimatedTokensUsed: estimatedTokensUsed || (prevData ? prevData.estimatedTokensUsed : 0),
           modelLabel: modelLabel || (prevData ? prevData.modelLabel : ''),
-          modelEnum: modelEnum || (prevData ? prevData.modelEnum : '')
+          modelEnum: modelEnum || (prevData ? prevData.modelEnum : ''),
+          rawModel: hasFreshRpc ? foundRawModel : (prevData ? (prevData.rawModel || '') : ''),
+          rawModelMaxStep: hasFreshRpc
+            ? rawModelMaxStep
+            : (prevData && typeof prevData.rawModelMaxStep === 'number' ? prevData.rawModelMaxStep : -1)
         };
         if (gmRes !== null) {
           if (_genMetaCache.has(convId)) _genMetaCache.delete(convId);
@@ -2509,6 +2622,7 @@
           lastActMs: parsed.lastActMs || 0,
           modelEnum: gm.modelEnum || '',
           modelLabel: gm.modelLabel || '',
+          rawModel: gm.rawModel || '',
           rounds: parsed.rounds,
           steps: parsed.steps,
           totalTokens: parsed.totalTokens,
@@ -2872,11 +2986,17 @@
             }
 
             const gm = await lsBridgeManager.ensureConvGenMetadata(convId, finalSteps, false, true);
+            let resolvedModelLabel = normalizeSingleLineText(gm.modelLabel || '');
             let modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
-            if (!modelHint) {
+            if (!modelHint || !resolvedModelLabel) {
               const defEnum = lsBridgeManager.getDefaultModelEnum();
               const defHit = defEnum ? lsBridgeManager.lookupModelByAny(defEnum) : null;
-              modelHint = defHit ? `${defHit.label} ${defHit.modelEnum}` : defEnum;
+              if (!resolvedModelLabel && defHit && defHit.label) {
+                resolvedModelLabel = normalizeSingleLineText(defHit.label);
+              }
+              if (!modelHint) {
+                modelHint = defHit ? `${defHit.label} ${defHit.modelEnum}` : defEnum;
+              }
             }
             const rawFamily = classifyModelFamilyText(modelHint);
             const targetFamily = rawFamily && rawFamily !== 'unknown' ? rawFamily : 'gemini';
@@ -3019,17 +3139,41 @@
               : 0;
             const workMs = Math.max(trackedWorkMs, fgWorkMs);
             const meta = resolveConvMeta(convId, traj);
+            let effRealProj = meta.realProjectName || '';
+            let effParentTitle = isSide ? (meta.parentTitle || '') : '';
+            if (isSide && parentConvId && (!effParentTitle || !effRealProj)) {
+              const fallbackParentMeta = resolveConvMeta(parentConvId, null, null, 1);
+              if (!effRealProj && fallbackParentMeta.realProjectName) {
+                effRealProj = fallbackParentMeta.realProjectName;
+              }
+              if (!effParentTitle && fallbackParentMeta.title) {
+                effParentTitle = fallbackParentMeta.title;
+              }
+            }
             const groupShort = matchedGrp
               ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim()
               : '未匹配';
+            const userStepIdx = (parsed.roundBase && typeof parsed.roundBase.userStepIndex === 'number')
+              ? parsed.roundBase.userStepIndex
+              : -1;
+            const isStalePrevRoundRawModel =
+              (userStepIdx >= 0 && typeof gm.rawModelMaxStep === 'number' && gm.rawModelMaxStep >= 0 && gm.rawModelMaxStep <= userStepIdx) ||
+              (parsed.roundBase !== null && !parsed.roundHasPlanner && deltaTokens === 0 && terminalState !== 'ok' && (typeof gm.rawModelMaxStep !== 'number' || gm.rawModelMaxStep < 0));
+            const resolvedRawModel = isStalePrevRoundRawModel
+              ? ''
+              : normalizeSingleLineText(gm.rawModel || '');
 
             const reportItem = {
               id: `${convId}:${finalSteps}:${doneAtMs}`,
               convId,
               isSide,
               parentConvId,
-              projectName: meta.projectName,
+              hasProject: Boolean(effRealProj),
+              projectName: effRealProj,
               title: meta.title,
+              parentTitle: effParentTitle,
+              modelLabel: resolvedModelLabel,
+              rawModel: resolvedRawModel,
               round: finalRounds,
               steps: finalSteps,
               finishedAtMs: doneAtMs,
@@ -3398,10 +3542,41 @@
       }
 
       function getReportsSnapshot() {
+        const summaries = lsBridgeManager.getCachedSummariesMap();
+        const reports = _recentReports.map((r) => {
+          if (!r || typeof r !== 'object') return r;
+          const liveTraj = r.convId ? lookupTrajFromSummaries(summaries, r.convId) : null;
+          const meta = resolveConvMeta(r.convId, liveTraj, summaries);
+          if (meta.hasProject && meta.realProjectName) {
+            r.hasProject = true;
+            r.projectName = meta.realProjectName;
+          }
+          if (meta.title) {
+            r.title = meta.title;
+          }
+          if (r.isSide) {
+            let pTitle = meta.parentTitle || '';
+            if ((!pTitle || !r.hasProject) && r.parentConvId) {
+              const pTraj = lookupTrajFromSummaries(summaries, r.parentConvId);
+              const pMeta = resolveConvMeta(r.parentConvId, pTraj, summaries, 1);
+              if (!r.hasProject && pMeta.hasProject && pMeta.realProjectName) {
+                r.hasProject = true;
+                r.projectName = pMeta.realProjectName;
+              }
+              if (!pTitle && pMeta.title) {
+                pTitle = pMeta.title;
+              }
+            }
+            if (pTitle) {
+              r.parentTitle = pTitle;
+            }
+          }
+          return { ...r };
+        });
         return {
-          reports: _recentReports.slice(),
+          reports,
           rev: _reportsRev,
-          count: _recentReports.length
+          count: reports.length
         };
       }
 
@@ -3592,8 +3767,7 @@
         pluginVersion: loadPluginVersion(),
         prefs,
         frames: assets.frames,
-        quotaDialogues: assets.quotaDialogues || null,
-        thinkingDialogues: assets.thinkingDialogues || null
+        dialogues: assets.dialogues || null
       };
     });
 
@@ -3652,6 +3826,7 @@
     });
 
     ipcMain.handle('geminitan-hud:get-reports', async () => {
+      await lsBridgeManager.fetchTrajectorySummaries();
       const snap = bgTracker.getReportsSnapshot();
       return {
         ok: true,
