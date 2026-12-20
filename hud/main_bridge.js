@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.9.8+1216';
+    const FALLBACK_PLUGIN_VERSION = '0.10.0+1220';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -68,6 +68,8 @@
       opacity: 1,
       idleRotateSec: 30,
       thinkRotateSec: 5,
+      idleBubbleAutoPop: false,
+      soundMaster: true,
       volume: 0.8,
       soundInteract: true,
       soundStart: true,
@@ -88,9 +90,14 @@
       contextPollMs: 400,
       turnQuotaMode: 'standard',
       thinkingQuotaMode: 'off',
+      cloudQuotaDetect: true,
+      cloudQuotaStar: true,
+      cloudQuotaReset: true,
+      cloudQuotaPokeClear: false,
+      debugRpcAudit: true,
       scheduleMode: 'workday',
       userName: '',
-      userBirthday: '',
+      userBirthday: '02-23',
       anchor: { ...DEFAULT_ANCHOR },
       patCount: 0
     };
@@ -162,8 +169,10 @@
       const sz = Number(src.size);
       const bs = Number(src.bubbleScale);
       const op = Number(src.opacity);
-      const idleSec = Number(src.idleRotateSec);
-      const thinkSec = Number(src.thinkRotateSec);
+      const hasIdleSec = src.idleRotateSec !== undefined && src.idleRotateSec !== null && src.idleRotateSec !== '' && typeof src.idleRotateSec !== 'boolean';
+      const idleSec = hasIdleSec ? Number(src.idleRotateSec) : NaN;
+      const hasThinkSec = src.thinkRotateSec !== undefined && src.thinkRotateSec !== null && src.thinkRotateSec !== '' && typeof src.thinkRotateSec !== 'boolean';
+      const thinkSec = hasThinkSec ? Number(src.thinkRotateSec) : NaN;
       const hasVol = src.volume !== undefined && src.volume !== null && src.volume !== '' && typeof src.volume !== 'boolean';
       const vol = hasVol ? Number(src.volume) : NaN;
       const pats = Number(src.patCount);
@@ -177,8 +186,14 @@
         bgStarEnabled: src.bgStarEnabled !== false,
         bgStarSize: ['sm', 'md', 'lg', 'xl'].includes(src.bgStarSize) ? src.bgStarSize : DEFAULT_PREFS.bgStarSize,
         opacity: Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1,
-        idleRotateSec: Number.isFinite(idleSec) ? Math.max(3, Math.min(60, Math.round(idleSec))) : DEFAULT_PREFS.idleRotateSec,
-        thinkRotateSec: Number.isFinite(thinkSec) ? Math.max(1, Math.min(30, Math.round(thinkSec))) : DEFAULT_PREFS.thinkRotateSec,
+        idleRotateSec: !Number.isFinite(idleSec)
+          ? DEFAULT_PREFS.idleRotateSec
+          : (idleSec <= 0 ? 0 : ([180, 300, 600].includes(Math.round(idleSec)) ? Math.round(idleSec) : Math.max(5, Math.min(60, Math.round(idleSec))))),
+        thinkRotateSec: !Number.isFinite(thinkSec)
+          ? DEFAULT_PREFS.thinkRotateSec
+          : (thinkSec <= 0 ? 0 : Math.max(5, Math.min(30, Math.round(thinkSec)))),
+        idleBubbleAutoPop: src.idleBubbleAutoPop === true,
+        soundMaster: src.soundMaster !== false,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
         soundInteract: src.soundInteract !== false,
         soundStart: src.soundStart !== false,
@@ -199,9 +214,14 @@
         contextPollMs: Number(src.contextPollMs) === 1000 ? 1000 : 400,
         turnQuotaMode: ['off', 'cache', 'standard'].includes(src.turnQuotaMode) ? src.turnQuotaMode : 'standard',
         thinkingQuotaMode: ['off', 'cache', 'force'].includes(src.thinkingQuotaMode) ? src.thinkingQuotaMode : 'off',
+        cloudQuotaDetect: src.cloudQuotaDetect !== false,
+        cloudQuotaStar: src.cloudQuotaStar !== false,
+        cloudQuotaReset: src.cloudQuotaReset !== false,
+        cloudQuotaPokeClear: src.cloudQuotaPokeClear === true,
+        debugRpcAudit: src.debugRpcAudit !== false,
         scheduleMode: ['workday', 'work', 'chill'].includes(src.scheduleMode) ? src.scheduleMode : 'workday',
         userName: clipUserNameFullWidth(src.userName, 3.0),
-        userBirthday: normalizeUserBirthday(src.userBirthday),
+        userBirthday: src.userBirthday === undefined ? DEFAULT_PREFS.userBirthday : normalizeUserBirthday(src.userBirthday),
         anchor: normalizeAnchor(src.anchor, rawVer),
         patCount: Number.isFinite(pats) && pats >= 0 ? Math.floor(pats) : 0
       };
@@ -531,9 +551,8 @@
       return null;
     }
 
-    // ===== [DEBUG BEGIN] RPC 请求审计日志模块 (核验请求数专用，后续可改 ENABLED=false 或整体剥离) =====
+    // ===== [DEBUG BEGIN] RPC 请求审计日志模块 (可配置热开关 prefs.debugRpcAudit) =====
     const debugRpcAudit = (() => {
-      const ENABLED = true;
       const DEBUG_DIR = path.join(PLUGIN_DIR, 'debug_logs');
       const MAX_SESSION_FILES = 30;
       const LOCAL_HIGH_FREQ_RPCS = new Set([
@@ -547,6 +566,10 @@
       let _writeChain = Promise.resolve();
       let _skippedTotal = 0;
       let _skippedByReason = {};
+
+      function isAuditEnabled() {
+        return getCachedPrefs().debugRpcAudit !== false;
+      }
 
       function pad2(n) {
         return String(n).padStart(2, '0');
@@ -605,7 +628,7 @@
       }
 
       function enqueueLine(obj) {
-        if (!ENABLED || !_logPath) return;
+        if (!isAuditEnabled() || !_logPath) return;
         let line = '';
         try {
           line = JSON.stringify(obj) + '\n';
@@ -660,8 +683,9 @@
         }
       }
 
-      function init() {
-        if (!ENABLED) return;
+      function ensureLogInitialized() {
+        if (!isAuditEnabled()) return false;
+        if (_logPath) return true;
         try {
           fs.mkdirSync(DEBUG_DIR, { recursive: true });
           pruneOldLogs();
@@ -677,14 +701,16 @@
             version
           };
           fs.writeFileSync(_logPath, JSON.stringify(bootRecord) + '\n', 'utf8');
+          return true;
         } catch {
           _logPath = '';
+          return false;
         }
       }
 
       function recordSkip(reason = 'lock') {
         try {
-          if (!ENABLED) return;
+          if (!isAuditEnabled()) return;
           _skippedTotal += 1;
           _skippedByReason[reason] = (_skippedByReason[reason] || 0) + 1;
         } catch {}
@@ -692,7 +718,7 @@
 
       function beginRpc(method) {
         try {
-          if (!ENABLED || LOCAL_HIGH_FREQ_RPCS.has(method)) return null;
+          if (!isAuditEnabled() || LOCAL_HIGH_FREQ_RPCS.has(method)) return null;
           return { t0: nowPerfMs() };
         } catch {
           return null;
@@ -701,7 +727,8 @@
 
       function finishRpc(token, { method, bodyObj, debugMeta, ok, data, errMsg }) {
         try {
-          if (!ENABLED || !token || !_logPath) return;
+          if (!isAuditEnabled() || !token) return;
+          if (!ensureLogInitialized()) return;
           const doneMs = Date.now();
           const rttMs = Math.max(0, Math.round((nowPerfMs() - token.t0) * 10) / 10);
           const isForce = Boolean((bodyObj && bodyObj.forceRefresh) || (debugMeta && debugMeta.force));
@@ -746,7 +773,9 @@
         } catch {}
       }
 
-      init();
+      if (isAuditEnabled()) {
+        ensureLogInitialized();
+      }
       return { recordSkip, beginRpc, finishRpc };
     })();
     // ===== [DEBUG END] =====
@@ -1949,7 +1978,7 @@
     })();
 
     const GEMINI_FIXED_CONTEXT_MAX = 512000;
-    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i;
+    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|helium|carbon|orchestrator)\b/i;
     const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
 
     function round1(n) {
@@ -2647,6 +2676,7 @@
         getModelCatalog,
         getDefaultModelEnum,
         lookupModelByAny,
+        hasRecentThinkingVisibleConv,
         ensureStaticBundle,
         getQuotaSnapshot,
         getPlanSnapshot,
@@ -2686,8 +2716,15 @@
 
       const _recentReports = [];
       let _reportsRev = 0;
+      let _cloudQuotaStarState = '';
       const _bgEvents = [];
       let _bgEventSeq = 0;
+
+      function clearCloudStar() {
+        if (_cloudQuotaStarState) {
+          _cloudQuotaStarState = '';
+        }
+      }
 
       function classifyTrajState(traj) {
         if (!traj || typeof traj !== 'object') {
@@ -2733,7 +2770,11 @@
       function onQuotaUpdated(quotaSummary, origin = '') {
         if (!quotaSummary || !Array.isArray(quotaSummary.groups)) return;
         const isTurnEndOrigin = origin === 'turn-end' || origin === 'turn-end-s1' || origin === 'turn-end-s2';
-        const isClusterIdle = _activeTurns.size === 0 && _settleInFlightMap.size === 0;
+        const isThinkingOrigin = origin === 'thinking';
+        const isClusterIdle =
+          _activeTurns.size === 0 &&
+          _settleInFlightMap.size === 0 &&
+          !lsBridgeManager.hasRecentThinkingVisibleConv();
         for (const g of quotaSummary.groups) {
           if (!g || !g.key) continue;
           const buckets = Array.isArray(g.buckets) ? g.buckets : [];
@@ -2745,8 +2786,58 @@
             usedWeek: extractBucketUsedPct(bW),
             resetWeek: (bW && Number(bW.resetMs)) || 0
           };
-          if ((!_quotaWatermark.has(g.key) && !isTurnEndOrigin) || isClusterIdle) {
+          if (!_quotaWatermark.has(g.key)) {
+            if (!isTurnEndOrigin) {
+              _quotaWatermark.set(g.key, nextWm);
+            }
+            continue;
+          }
+          if (isClusterIdle && !isTurnEndOrigin && !isThinkingOrigin) {
+            const prevWm = _quotaWatermark.get(g.key);
             _quotaWatermark.set(g.key, nextWm);
+            if (prevWm && doesQuotaGroupMatchFamily(g, 'gemini')) {
+              const rawDelta5h = (prevWm.used5h !== null && nextWm.used5h !== null)
+                ? round1(prevWm.used5h - nextWm.used5h)
+                : 0;
+              const rawDeltaWeek = (prevWm.usedWeek !== null && nextWm.usedWeek !== null)
+                ? round1(prevWm.usedWeek - nextWm.usedWeek)
+                : 0;
+              const isReset5h = rawDelta5h >= 0.1 && (
+                nextWm.used5h <= 0.1 ||
+                (prevWm.reset5h > 0 && nextWm.reset5h > prevWm.reset5h + 60000)
+              );
+              const isResetWeek = rawDeltaWeek >= 0.1 && (
+                nextWm.usedWeek <= 0.1 ||
+                (prevWm.resetWeek > 0 && nextWm.resetWeek > prevWm.resetWeek + 60000)
+              );
+              const prefs = getCachedPrefs();
+              if (prefs.cloudQuotaDetect !== false) {
+                const allowReset = prefs.cloudQuotaReset !== false;
+                const eff5h = (isReset5h && !allowReset) ? 0 : rawDelta5h;
+                const effWeek = (isResetWeek && !allowReset) ? 0 : rawDeltaWeek;
+                if (Math.abs(eff5h) >= 0.1 || Math.abs(effWeek) >= 0.1) {
+                  const cloudDir = Math.abs(eff5h) >= 0.1
+                    ? (eff5h > 0 ? 'up' : 'down')
+                    : (effWeek > 0 ? 'up' : 'down');
+                  const nowMs = Date.now();
+                  _reportsRev += 1;
+                  _recentReports.unshift({
+                    id: `cloud:${nowMs}:${_reportsRev}`,
+                    kind: 'cloud',
+                    finishedAtMs: nowMs,
+                    cloudDelta5h: Math.abs(eff5h) >= 0.1 ? eff5h : null,
+                    cloudDeltaWeek: Math.abs(effWeek) >= 0.1 ? effWeek : null,
+                    cloudDir
+                  });
+                  if (_recentReports.length > MAX_RECENT_REPORTS) {
+                    _recentReports.length = MAX_RECENT_REPORTS;
+                  }
+                  if (prefs.cloudQuotaStar !== false) {
+                    _cloudQuotaStarState = cloudDir === 'up' ? 'cloud_up' : 'cloud_down';
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -3537,7 +3628,8 @@
           bgEventSeq: _bgEventSeq,
           bgEvents: _bgEvents.slice(),
           reportCount: _recentReports.length,
-          reportsRev: _reportsRev
+          reportsRev: _reportsRev,
+          cloudStarState: _cloudQuotaStarState
         };
       }
 
@@ -3545,6 +3637,7 @@
         const summaries = lsBridgeManager.getCachedSummariesMap();
         const reports = _recentReports.map((r) => {
           if (!r || typeof r !== 'object') return r;
+          if (r.kind === 'cloud') return { ...r };
           const liveTraj = r.convId ? lookupTrajFromSummaries(summaries, r.convId) : null;
           const meta = resolveConvMeta(r.convId, liveTraj, summaries);
           if (meta.hasProject && meta.realProjectName) {
@@ -3586,6 +3679,7 @@
 
       return {
         onQuotaUpdated,
+        clearCloudStar,
         recordIdleSnapshotIfClean,
         hasActiveWork,
         tick,
@@ -3771,9 +3865,16 @@
       };
     });
 
+    ipcMain.on('geminitan-hud:clear-cloud-star', () => {
+      bgTracker.clearCloudStar();
+    });
+
     ipcMain.handle('geminitan-hud:save-prefs', async (_event, patch) => {
       const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
       const next = savePrefs(safePatch);
+      if (next.cloudQuotaDetect === false || next.cloudQuotaStar === false) {
+        bgTracker.clearCloudStar();
+      }
       hiddenPushManager.syncTimer();
       return next;
     });
@@ -3826,6 +3927,7 @@
     });
 
     ipcMain.handle('geminitan-hud:get-reports', async () => {
+      bgTracker.clearCloudStar();
       await lsBridgeManager.fetchTrajectorySummaries();
       const snap = bgTracker.getReportsSnapshot();
       return {
@@ -3850,12 +3952,16 @@
       } else {
         await lsBridgeManager.getQuotaInfoNatural();
       }
+      const bgSnap = bgTracker.getSnapshotPayload();
       return {
         ok: true,
         ts: Date.now(),
         throttled,
         quota: lsBridgeManager.getQuotaSnapshot(),
-        plan: lsBridgeManager.getPlanSnapshot()
+        plan: lsBridgeManager.getPlanSnapshot(),
+        reportCount: bgSnap.reportCount,
+        reportsRev: bgSnap.reportsRev,
+        cloudStarState: bgSnap.cloudStarState
       };
     });
 

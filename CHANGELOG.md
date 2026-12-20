@@ -1,25 +1,88 @@
-# v0.9.8+1216 (dev) 更新说明
+# v0.10.0+1220 (dev) 更新说明
 
-> **分支 / 性质**：`dev` 开发测试版（基于 `v0.9.7+1215` 的增量功能更新，聚焦自定义消耗预警着色双滑块配置与思考开始 / 异步恢复 / 旁支启动提示音支持）。
+> **分支 / 性质**：`dev` 开发测试版（自 `v0.9.7+1215` 累计集成未单独上线的本地 `v0.9.8` 增量、情境概率路由台词系统全量重构与 `4,470+` 模块化词库、右键日程拨杆与分页设置重整、云端额度变动侦测、待机额度气泡自动弹出、完成报告翻面评语与三态终态标题、消耗预警三色双滑块、思考启动提示音及多项状态机与元数据修复）。
 > **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
 
 ---
 
 ## 新增特性
 
+### 情境路由台词系统全量重构、`4,470+` 模块化词库与完成报告翻面评语
+- **简述**：将原有双文件台词库全面升级为 `assets/dialogues/` 模块化情境路由系统（`routing.json` 概率树 + 17 份分类词库 JSON，共 328 个细分池、`4,477` 组·条亲笔台词），新增日程作息、节假日四阶段、季节、用户与 Gemini 生日、戳戳里程碑、额度配速、跨窗体后台提醒抽卡及**完成报告点击翻面结算评语**，支持单池滑动防重、12 个动态变量与待机底栏三色语义高亮。
+- **开发详述**：
+  - `assets/dialogues/` & `GEMINI_CHARACTER.md` & `setup.cjs` & `hud/main_bridge.js`：移除旧版 `assets/quota_dialogues.json` 与 `assets/thinking_dialogues.json`，拆分为 `routing.json`（含经 `GB/T 33661-2017` 官方历表核验的 `2026–2031` 年度浮动节日公历锚点表 `anchorsByYear`）与 17 份分类词库 JSON，并同步扩充 `GEMINI_CHARACTER.md` 人设规范；`loadBootAssets()` 启动期通过 `flattenPoolsTree()` 递归拍平嵌套池为点分字典并按全文件签名缓存；`setup.cjs` 切换安装校验至 `assets/dialogues/*.json` 并在升级时自动清理旧版双词库残留。
+  - `hud/preload_hud.js`：实装四通道概率路由抽卡器（`rollIdleDialoguePair()` / `rollStage4Line()` / `rollAndFormatTurnDoneLine()`），支持 `bgPreempt` 跨会话抢权（急诊 `60%` / 伴随 `20%`，兑现原预留后台台词钩子）、`fixedShares` 生日/节日/季节/热词切块与残差归并、好感解锁门槛过滤（`500 / 1000 / 5000`）、每池独立动态容量 FIFO 禁忌环（`hud.dialogueTaboo`，`20%` 冷却比、上限 `10`）、12 变量渲染校验及 29 条零变量内置兜底台词。
+  - `hud/preload_hud.js`：`Stage 1` 正面底栏 `.agt-th-quote` 按路由 `tag` 分流常规灰（`#64748B`）、纪念紫（`.is-memorial` `#7C3AED`）与后台告警橙（`.is-alert` `#D97706`）；`Stage 3` 完成报告新增点击翻面交互（首次翻面懒抽取 `turn_done.json` 轻/重度完成、手动停止或异常中断评语，未翻面直接关闭不消耗防重窗口；再次点击收起）；`Stage 4` 思考态支持左键三连戳抽取 `*_easter` 彩蛋台词。
+
+### 右键一级卡日程拨杆、挂件设置面板重整与个性化选项
+- **简述**：重构右键二级面板与设置交互——一级信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）三段滑动拨杆；挂件设置按 `基础 | 会话 | 音效 | 高级` 底部分页重组并统一为滑动开关，新增用户称呼、生日设置、轮换独立开关与待机长周期预设、音效总开关。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：扩展并白名单归一化偏好字段 `scheduleMode`（`'workday' | 'work' | 'chill'`）、`userName`（`clipUserNameFullWidth` `<= 3.0` 全角字宽，ASCII/半角假名计 `0.5`、Emoji 计 `1.2`、全角计 `1.0`）、`userBirthday`（默认 `'02-23'`，显式区分 `undefined` 首次默认与 `''` 未设置空串防覆盖，`2月` 兼容 `29日`）、`idleRotateSec`（支持 `0` 关闭、`5~60s` 滑块及 `180/300/600s` 长周期预设，记忆 `lastNonZeroIdleSec`）、`thinkRotateSec`（支持 `0` 关闭或 `5~30s`，记忆 `lastNonZeroThinkSec`）与 `soundMaster`（默认 `true`，`getMasterVolume()` 首行短路静音并保留原 `volume`）。
+  - `hud/preload_hud.js`：右键一级卡接入 `.agt-sched-bar` 滑动胶囊，通过 `hud.scheduleDirtyForStage1` 延迟至面板关闭时单次重抽 `Stage 1` 台词，防止面板开启期连续切档冲刷防重窗口；设置面板拆分为 `basic / session / sound / advanced` 4-Tab（切 Tab 置顶、同 Tab 保滚动），移除原贴边停靠角落四按钮与气泡大小 `±` 按钮；用户称呼输入框实时按字宽局部更新状态徽标与生效预览而不重建 `innerHTML`，避免打断输入法组合态。
+
+### 云端额度变动侦测与常亮双色四角星提醒
+- **简述**：在不新增任何后台轮询的前提下，依托既有自然缓存读取侦测同账号 `Gemini` 额度池的非本机实时结算变动（其他设备账外消耗、Google 后记账非同步额度变更与满额回血重置），自动记入任务记录 `云端` 行（配 `▲ / ▼` 尾标）并点亮常亮青绿/暗酒红四角星，提供待机星标、记录满额重置与戳挂件消星 3 个子开关。
+- **开发详述**：
+  - `hud/main_bridge.js`：新增偏好 `cloudQuotaDetect`（默认 `true`）、`cloudQuotaStar`（默认 `true`）、`cloudQuotaReset`（默认 `true`）、`cloudQuotaPokeClear`（默认 `false`）；`lsBridgeManager` 导出 `hasRecentThinkingVisibleConv()`；`bgTracker.onQuotaUpdated()` 在集群完全空闲且非回合结算/思考强刷来源时推进 `_quotaWatermark`，针对 `Gemini` 池比对 `>= 0.1%` 剩余差值与窗口重置条件，生成 `kind: 'cloud'` 记录并更新 `_cloudQuotaStarState`（`'cloud_up' | 'cloud_down'`）；`getReportsSnapshot()` 对 `r.kind === 'cloud'` 首行短路防会话标题回填污染，联动 `get-reports`、`clear-cloud-star` 与 `save-prefs` IPC 消星。
+  - `hud/preload_hud.js`：新增 `.agt-bg-star[data-state="cloud_up"]`（青绿常亮 `animation: none`）与 `[data-state="cloud_down"]`（暗酒红常亮 `animation: none`）及 `.is-host-light` 亮色宿主适配；`getBgStarSummary()` 仅在无跨会话任务时回退展示云端星标且保持 `baseState: ''` 隔离跨会话后台台词抢权；打开记录面板、关闭侦测/星标开关或开启 `cloudQuotaPokeClear` 后左键戳挂件均通过 `clearCloudStarNow()` 即时消星；`renderHistoryPanel()` 新增青绿 `云端` 行与带符号增减着色渲染。
+
+### 待机额度气泡自动弹出模式
+- **简述**：新增「💬 额度气泡自动弹出」设置项（默认关闭）：开启后，待机或完成报告解除满 `5 秒` 自动展开额度气泡（已有额度快照时零云端请求）；待机期间手动收起后本轮保持安静直至下次思考恢复，翻面超时也会自动翻回额度正面而不消失。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好 `idleBubbleAutoPop`（默认 `false`），实装 `scheduleIdleBubbleAutoPop(5000)`、`idleBubbleDismissed` 手动收起压制与思考边沿重置、`Stage 2` 超时自动翻回 `Stage 1` 以及关闭待机轮换时的 `60s` `stage2FallbackTimer` 兜底；当用户关闭「任务完成报告」导致回合结束无气泡可点收时，`doneState` 通过 `doneSilentTimer` 展示 `3s` 后自动归位 `idle`，避免阻塞待机自动弹窗。
+
 ### 自定义消耗预警着色与三色双滑块阈值设置
 - **简述**：实装设置面板「🎨 消耗预警着色」完整配置，支持独立开启/关闭着色、一键重置、切换 `0~30%` 高精度（`0.5%` 步进）与 `0~100%` 全区间（`1%` 步进），并通过三色双滑块分别微调 `5h` 与周窗口的蓝/黄/红预警分界，实时同步至完成报告与任务记录。
 - **开发详述**：
   - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `turnCostFullRange`（默认 `false`）、`turnCost5h`（默认 `[10, 20]`）与 `turnCostWeek`（默认 `[3, 8]`），统一通过 `normalizeTurnCostPair()` 完成 `0.5%` 步进吸附与区间裁剪；`turnCostTier()` 改为读取动态阈值 `getTurnCostPair()`。
-  - `hud/preload_hud.js`：移除原 `// 自定义报告预警(WIP)` 占位，新增「🎨 消耗预警着色」控制区及自定义双滑块组件（`.agt-dual-slider` / `.agt-dual-thumb`、`renderDualThresholdBlockHtml()`、`buildDualRailGradient()`、`buildDualPreviewHtml()`），支持指针拖拽捕获（`setPointerCapture`）、双滑块重合方向仲裁（`pendingTie`）、方向键 / `Home` / `End` 键盘微调及分界倒挂预警（`tWarn > tDanger` 时跳过黄色区间）。
-  - 拖拽调整过程中通过 `applyDualPairLiveDom()` 实时更新轨道着色、分界文案与当前展示的完成报告气泡（`bubbleStage === 3`），并在拖拽释放后设置 `120ms` 保护窗（`lastDualDragEndAt`）防止触发面板外点击误收起。
+  - `hud/preload_hud.js`：移除原 `// 自定义报告预警(WIP)` 占位，新增「🎨 消耗预警着色」控制区及自定义双滑块组件（`.agt-dual-slider` / `.agt-dual-thumb`、`renderDualThresholdBlockHtml()`、`buildDualRailGradient()`、`buildDualPreviewHtml()`），支持指针拖拽捕获（`setPointerCapture`）、双滑块重合方向仲裁（`pendingTie`）、方向键 / `Home` / `End` 键盘微调及分界倒挂预警（`tWarn > tDanger` 时跳过黄色区间）；拖拽期通过 `applyDualPairLiveDom()` 实时刷新轨道与展示中的完成报告气泡，并在释放后设 `120ms` 保护窗（`lastDualDragEndAt`）防止误触发面板外点击收起。
 
 ### 思考开始、异步恢复与旁支提问启动提示音
 - **简述**：新增思考启动提示音及设置面板「开始思考 / 异步恢复」独立开关：当前会话新发消息开始思考时播放清脆前台启动音，异步恢复或当前会话下发起/追问旁支提问时播放柔和区分音，且切会话与启动首帧不误响。
 - **开发详述**：
-  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `soundStart`（默认 `true`），并在设置面板音效区开放控制；内置合成引擎 v4 新增 `start_motif`（A5 + E6 水晶双音）及 `turn_start`（前台发送/思考开始）、`bg_start`（异步恢复 / 隔壁旁支启动）两个音效槽位。
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：新增偏好字段 `soundStart`（默认 `true`）；内置合成引擎 v4 新增 `start_motif`（A5 + E6 水晶双音）及 `turn_start`（前台发送/思考开始）、`bg_start`（异步恢复 / 隔壁旁支启动）两个音效槽位（总槽位扩展至 11 个）。
   - `hud/preload_hud.js`：在 `syncThinkingTransition()` 中引入 `getMainUserTurnSignal()`（联合 LS 会话轮次与主视图 `user-input-step` 尾节点位置）与边沿门控（`thinkEdgeSeeded`、`newBlankConvTransition`、`justSeededExistingActive`），区分用户新发消息（播 `turn_start`）与无新增用户轮次的异步恢复（播 `bg_start`），配合 `600ms` 冷却防抖（`lastStartSoundAt`）抑制高频抖动与切会话误播；`consumeIncomingBgEvents()` 放行 `bg_start` 后台事件播音。
   - `hud/main_bridge.js`：`bgTracker` 新增 `_knownSideUserRoundsMap` 与 `countSideUserTurnsFromParsed()` / `readSideUserTurnCount()`，在启动预热与轨迹清理周期同步维护已知旁支轮次；当监测到新建旁支或已有旁支在 `2500ms` 窗口内出现新增用户轮次且所属父会话正处于任意窗口激活态时，派发 `bg_start` 事件。
+
+---
+
+## 改动与调整
+
+### 完成报告卡三态终态标题、底栏耗时整合与气泡字宽扩容
+- **简述**：完成报告卡正面顶部标题现按正常完成、手动停止与异常中断自动分流三态颜色与文案，底栏统一展示「总吞吐 + 耗时」；同时微调翻面与待机气泡排版净宽，避免长台词行末标点避头换行被裁切。
+- **开发详述**：
+  - `hud/preload_hud.js`：`Stage 3` 正面标题按 `terminalState` 映射默认 `本轮任务完成`、`.is-canceled`（`#64748B` `本轮任务已停止`）与 `.is-error`（`#DC2626` `本轮任务异常中断`），底栏并入 `fmtHistWorkDuration(ts.workMs)` 统一渲染为 `总吞吐 X(+Y) 耗时 m'ss"`；翻面态新增 `.agt-thought-hit.is-flipped` 紧凑内边距并将 `.agt-th-line` 字号微调至 `12.5px`、`Stage 1` `.agt-th-quote` `max-width` 放宽至 `94%`。
+
+### 新增 `Gemini 4 Helium` 模型家族支持与 RPC 审计日志面板热开关
+- **简述**：新增 `Gemini 4 Helium` 翠绿家族高亮与 `512K` 上下文上限锁定；并将 `debug_logs/` 本地 RPC 请求审计日志改造为设置面板「高级」Tab 可随时热切换的开关。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：`GEMINI_FAMILY_RE` 与 `CARD_MODEL_TOKEN_GROUPS` 补入 `Helium`（`.agt-mt-helium`，暗底 `#34D399` / 亮底 `#059669`）；`debugRpcAudit` 移除硬编码 `ENABLED = true`，改为基于 `prefs.debugRpcAudit`（`v1.0` 前默认 `true`）的动态门控 `isAuditEnabled()` 与按需懒初始化 `ensureLogInitialized()`，关闭态下零磁盘 I/O 且启动不建目录或空文件。
+
+### 任务记录三行精简悬停提示、动态元数据回填与模型原始标识透传
+- **简述**：精简重构「📋 任务记录」悬停详情为清晰的三行格式，并在打开记录面板时自动回填结算后才生成的对话标题、项目名以及底层实际响应模型标识。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：`buildHistRowTitle()` 重构为三行元数据（`[项目名] 主会话 ↳ 旁支` / `完成于 HH:MM:SS 耗时 m'ss"` / `<responseModel> 总吞吐: X (+Y)`）；`geminitan-hud:get-reports` 调用前刷新轨迹摘要，`resolveConvMeta()` 与 `getReportsSnapshot()` 实时回填 `realProjectName`、`title` 与 `parentTitle`；`ensureConvGenMetadata()` 提取 `chatModel.responseModel`（`rawModel`）与对应步数上界 `rawModelMaxStep`，结算期跳过 `isThinking` 缓存并结合 `roundHasPlanner` / `userStepIndex` 过滤上一轮残留模型标识。
+
+---
+
+## 修复与优化
+
+### 修复忙碌/等待气泡被戳台词 `1.5s` 秒刷问题并统一保底驻留锁
+- **简述**：解决了等待确认（`ask`）状态下戳挂件触发的互动台词 `1.5 秒` 后随立绘恢复被瞬间刷掉，以及思考轮换周期较短或单图池时被戳台词驻留异常的问题。
+- **开发详述**：
+  - `hud/preload_hud.js`：移除 `updatePetPoseDom()` 中 `poke / easter` 瞬态立绘回落 `ask` 时的强刷分支，新增独立保底驻留定时器 `armStage4PokeHold()` / `clearStage4PokeHold()`（保底时长 `Math.max(5000, thinkRotateSec * 1000)`）；保护期内 `think_*` 立绘切帧仅换图不刷词，到期后平滑回退 `*_normal`（其中 `ask_normal` 恢复后保持静态不自动滚词），并在跨业务态跳变、手动点击气泡本体或回合结束时立即破锁。
+
+### 修复任务记录 7 列网格右列尾标裁切与中文输入法 `Esc` 误关面板
+- **简述**：修复了任务记录表格最右侧图标列被面板边缘裁切的问题，并避免在设置面板输入中文拼音按 `Esc` 取消候选词时误关整个面板或触发宿主快捷键。
+- **开发详述**：
+  - `hud/preload_hud.js`：将任务记录 7 列网格总宽由 `290px` 修正为 `278px`（`35px 30px 36px 34px 56px 55px 20px`，`column-gap: 2px`）且尾标列设为 `overflow: visible !important`，贴合 `280px` 面板净内容宽；拦截面板表单控件 `keydown / keyup` 冒泡，并在全局 `capture` 阶段 `Escape` 监听首行补齐 `hud.composing || e.isComposing || e.keyCode === 229` IME 守卫。
+
+---
+
+## 安装与更新提示
+
+- **从 `v0.9.x` 覆盖升级**：直接双击 `install.bat`（Linux 关闭客户端后运行 `node setup.cjs`）即可。本版本升级脚本会自动清理已安装目录下的旧版双文件台词（`assets/quota_dialogues.json` 与 `assets/thinking_dialogues.json`）并切换至 `assets/dialogues/` 模块化词库；**若此前曾在已安装运行目录直接热改过自定义台词，请务必在升级前先行备份**。
+- **从 `<= v0.8.x` 旧版升级**：请先运行旧版目录中的 `uninstall-hud.bat`（或 `node setup.cjs --uninstall --kill`）清理旧外部 Sidecar 进程与残留文件后再安装新版。
 
 ---
 

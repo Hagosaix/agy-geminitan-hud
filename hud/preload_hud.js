@@ -250,7 +250,9 @@
 #${IDS.petRoot}.is-resizing {
   transition: none !important;
 }
-#${IDS.petRoot} * {
+#${IDS.petRoot} *,
+#${IDS.petRoot} *::before,
+#${IDS.petRoot} *::after {
   box-sizing: border-box;
   -webkit-app-region: no-drag;
 }
@@ -526,6 +528,46 @@
   --glow-outer: rgba(5, 150, 105, 0.48);
   animation: agt-star-slow 2.2s ease-in-out infinite;
 }
+#${IDS.petRoot} .agt-bg-star[data-state="cloud_up"] {
+  --gem-c0: #ccfbf1;
+  --gem-c1: #2dd4bf;
+  --gem-c2: #0d9488;
+  --gem-c3: #115e59;
+  --gem-center: #f0fdfa;
+  --gem-facet-d1: #0f766e;
+  --gem-facet-d2: #134e4a;
+  --glow-color: rgba(45, 212, 191, 0.78);
+  animation: none !important;
+  filter: drop-shadow(0 0 6px rgba(45, 212, 191, 0.78)) drop-shadow(0 0 12px rgba(13, 148, 136, 0.42));
+}
+#${IDS.petRoot} .agt-bg-star.is-host-light[data-state="cloud_up"] {
+  --gem-c0: #99f6e4;
+  --gem-c1: #14b8a6;
+  --gem-c2: #0f766e;
+  --gem-c3: #134e4a;
+  --glow-color: rgba(13, 148, 136, 0.55);
+  filter: drop-shadow(0 0 5px rgba(13, 148, 136, 0.55)) drop-shadow(0 0 10px rgba(15, 118, 110, 0.28));
+}
+#${IDS.petRoot} .agt-bg-star[data-state="cloud_down"] {
+  --gem-c0: #fecdd3;
+  --gem-c1: #e11d48;
+  --gem-c2: #9f1239;
+  --gem-c3: #4c0519;
+  --gem-center: #ffe4e6;
+  --gem-facet-d1: #881337;
+  --gem-facet-d2: #3b0414;
+  --glow-color: rgba(190, 18, 60, 0.75);
+  animation: none !important;
+  filter: drop-shadow(0 0 5px rgba(190, 18, 60, 0.75)) drop-shadow(0 0 11px rgba(136, 19, 55, 0.45));
+}
+#${IDS.petRoot} .agt-bg-star.is-host-light[data-state="cloud_down"] {
+  --gem-c0: #fda4af;
+  --gem-c1: #be123c;
+  --gem-c2: #881337;
+  --gem-c3: #4c0519;
+  --glow-color: rgba(159, 18, 57, 0.52);
+  filter: drop-shadow(0 0 5px rgba(159, 18, 57, 0.52)) drop-shadow(0 0 9px rgba(136, 19, 55, 0.28));
+}
 @keyframes agt-star-slow {
   0%, 100% {
     opacity: 0.72;
@@ -700,6 +742,8 @@
   line-height: 1.18;
   margin-bottom: calc(0.5px * var(--agt-bubble-scale, 1));
 }
+.agt-th-title.is-canceled { color: #64748B; }
+.agt-th-title.is-error { color: #DC2626; }
 .agt-th-row {
   display: inline-flex;
   align-items: baseline;
@@ -839,6 +883,7 @@
   border-radius: 14px;
   background: color-mix(in srgb, var(--card, #141724) 96%, #121526);
   color: var(--foreground, #f8fafc);
+  color-scheme: dark;
   border: 1px solid rgba(167, 139, 250, 0.38);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.44);
   backdrop-filter: blur(16px);
@@ -850,6 +895,7 @@
   transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 #${IDS.petRoot} .agt-panel.is-light {
+  color-scheme: light;
   background: color-mix(in srgb, var(--card, #ffffff) 96%, #f8fafc);
   border: 1px solid rgba(124, 58, 237, 0.22);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
@@ -990,6 +1036,7 @@
 #${IDS.petRoot} .agt-panel.is-light .agt-model-paren { color: rgba(100, 116, 139, 0.65); }
 .agt-mt-gemini { color: #60A5FA; }
 .agt-mt-hydrogen { color: #22D3EE; }
+.agt-mt-helium { color: #34D399; }
 .agt-mt-carbon { color: #818CF8; }
 .agt-mt-orch { color: #E879F9; }
 .agt-mt-claude { color: #FB923C; }
@@ -1001,6 +1048,7 @@
 .agt-tl-extra-high { color: #FB7185; }
 #${IDS.petRoot} .agt-panel.is-light .agt-mt-gemini { color: #2563EB; }
 #${IDS.petRoot} .agt-panel.is-light .agt-mt-hydrogen { color: #0E7490; }
+#${IDS.petRoot} .agt-panel.is-light .agt-mt-helium { color: #059669; }
 #${IDS.petRoot} .agt-panel.is-light .agt-mt-carbon { color: #4338CA; }
 #${IDS.petRoot} .agt-panel.is-light .agt-mt-orch { color: #A21CAF; }
 #${IDS.petRoot} .agt-panel.is-light .agt-mt-claude { color: #C2590A; }
@@ -1086,10 +1134,68 @@
   color: var(--muted-foreground, #94a3b8);
   opacity: 0.6;
 }
+.agt-sched-bar {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agt-sched-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-foreground, #94a3b8);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.agt-sched-track {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.14)) 90%, transparent);
+  isolation: isolate;
+}
+.agt-sched-ind {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  border-radius: 6px;
+  background: #7c3aed;
+  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.35);
+  transition: transform 0.2s cubic-bezier(0.34, 1.2, 0.64, 1);
+  z-index: 0;
+}
+.agt-sched-btn {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground, #94a3b8);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3.5px 0;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+.agt-sched-btn:hover {
+  color: var(--foreground, #f8fafc);
+}
+.agt-sched-btn.is-active {
+  color: #ffffff;
+}
 .agt-card-actions {
   display: flex;
   gap: 5px;
-  margin-top: 10px;
+  margin-top: 9px;
   flex-wrap: nowrap;
 }
 .agt-btn {
@@ -1144,23 +1250,236 @@
   position: relative;
   z-index: 1;
 }
+#${IDS.petRoot} .agt-panel[data-mode="settings"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.agt-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-right: -6px;
+  padding-right: 6px;
+  scrollbar-gutter: stable;
+}
+#${IDS.petRoot} .agt-scroll-body::-webkit-scrollbar {
+  width: 4px !important;
+  height: 4px !important;
+}
+#${IDS.petRoot} .agt-scroll-body::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+#${IDS.petRoot} .agt-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28) !important;
+  border-radius: 999px !important;
+}
+#${IDS.petRoot} .agt-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.55) !important;
+}
+.agt-panel-foot {
+  flex-shrink: 0;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.14)) 92%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.agt-foot-back {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.18)) 95%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 7%, transparent);
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.agt-foot-back:hover {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.16);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-foot-back:hover {
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.10);
+}
+.agt-tab-bar {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.14)) 85%, transparent);
+}
+.agt-tab-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #94a3b8);
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.agt-tab-btn:hover {
+  color: var(--foreground, #f8fafc);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-tab-btn:hover {
+  color: var(--foreground, #0f172a);
+}
+.agt-tab-btn.is-active {
+  background: #7c3aed;
+  color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.35);
+}
+.agt-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 32px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(148, 163, 184, 0.24);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-switch {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+}
+.agt-switch::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.18s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+.agt-switch.is-on {
+  background: #8b5cf6;
+  border-color: #8b5cf6;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-switch.is-on {
+  background: #7c3aed;
+  border-color: #7c3aed;
+}
+.agt-switch.is-on::after {
+  transform: translateX(14px);
+}
 .agt-set-row {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.08)) 85%, transparent);
 }
+.agt-set-row.is-first {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: 0;
+}
 .agt-set-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 11.5px;
   font-weight: 600;
   margin-bottom: 5px;
 }
+.agt-set-label.is-tight {
+  margin-bottom: 0;
+}
+.agt-set-group-hd {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--muted-foreground, #94a3b8);
+  letter-spacing: 0.03em;
+  margin: 7px 0 4px;
+}
 .agt-range {
   width: 100%;
+  height: 16px;
   accent-color: #8b5cf6;
   cursor: pointer;
+  margin: 0;
+}
+.agt-range.is-dimmed {
+  opacity: 0.45;
+}
+.agt-input-text {
+  width: 100%;
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.16)) 95%, transparent);
+  background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
+  color: inherit;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.14s ease;
+}
+.agt-input-text:focus {
+  border-color: #8b5cf6;
+}
+.agt-input-text.is-over {
+  border-color: #F87171;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-input-text.is-over {
+  border-color: #DC2626;
+}
+.agt-name-warn {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #F87171;
+  white-space: nowrap;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-name-warn {
+  color: #DC2626;
+}
+.agt-select-row {
+  display: flex;
+  gap: 6px;
+}
+.agt-select {
+  flex: 1;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.16)) 95%, transparent);
+  background: color-mix(in srgb, var(--card, #141724) 92%, var(--foreground, #f8fafc));
+  color: inherit;
+  outline: none;
+  cursor: pointer;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-select {
+  background: color-mix(in srgb, var(--card, #ffffff) 94%, var(--foreground, #0f172a));
+}
+.agt-select:focus {
+  border-color: #8b5cf6;
+}
+.agt-select:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 .agt-chip-row {
   display: flex;
@@ -1169,7 +1488,7 @@
 }
 .agt-set-sub {
   margin-top: 5px;
-  padding-left: 12px;
+  padding-left: 11px;
   border-left: 2px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.14)) 90%, transparent);
 }
 .agt-set-hint {
@@ -1248,23 +1567,20 @@
 
 /* Right-Click Secondary View: High-Density Task History Table */
 #${IDS.petRoot} .agt-panel[data-mode="history"] {
-  padding: 10px 7px;
-  height: 336px;
-  max-height: min(76vh, 340px);
+  padding: 10px 12px;
+  height: 340px;
+  max-height: min(76vh, 380px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-#${IDS.petRoot} .agt-panel[data-mode="history"] .agt-card-head {
-  flex-shrink: 0;
-}
 .agt-hist-thead,
 .agt-hist-row {
   display: grid;
-  grid-template-columns: 38px 32px 36px 34px 58px 58px 22px;
+  grid-template-columns: 35px 30px 36px 34px 56px 55px 20px;
   column-gap: 2px;
   align-items: center;
-  width: 290px;
+  width: 278px;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1272,8 +1588,7 @@
 .agt-hist-thead {
   flex-shrink: 0;
   line-height: 20px;
-  padding-top: 4px;
-  padding-bottom: 2px;
+  padding-bottom: 3px;
   font-weight: 700;
   color: var(--muted-foreground, #94a3b8);
   border-bottom: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
@@ -1287,8 +1602,8 @@
 .agt-hist-tbody {
   flex: 1 1 auto;
   min-height: 0;
-  margin-right: -6px;
-  padding-right: 2px;
+  margin-right: -8px;
+  padding-right: 4px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable;
@@ -1338,6 +1653,13 @@
 #${IDS.petRoot} .agt-panel.is-light .agt-hist-round.is-current {
   color: var(--foreground, #0f172a);
 }
+.agt-hist-round.is-cloud {
+  color: #2DD4BF;
+  font-weight: 700;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-hist-round.is-cloud {
+  color: #0D9488;
+}
 .agt-hist-time {
   color: var(--muted-foreground, #94a3b8);
 }
@@ -1345,6 +1667,7 @@
   text-align: right;
   font-size: 9.5px;
   letter-spacing: -1px;
+  padding-right: 1px;
   overflow: visible !important;
 }
 .agt-hist-empty {
@@ -1376,7 +1699,7 @@
   #${IDS.petRoot} .agt-avatar-anim {
     animation: none !important;
   }
-  #${IDS.petRoot} .agt-bg-star:not([data-state="hidden"]) {
+  #${IDS.petRoot} .agt-bg-star:not([data-state="hidden"]):not([data-state^="cloud_"]) {
     animation: none !important;
     filter: drop-shadow(0 0 6px var(--glow-color));
   }
@@ -1390,7 +1713,7 @@
 
     // ---- Formatting & Context Ceiling helpers ----
     const GEMINI_FIXED_CONTEXT_MAX = 512_000;
-    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i;
+    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|helium|carbon|orchestrator)\b/i;
     const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
 
     function classifyModelFamily(text) {
@@ -1965,7 +2288,7 @@
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.9.8+1216',
+      pluginVersion: '0.10.0+1220',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -1977,6 +2300,8 @@
         opacity: 1,
         idleRotateSec: 30,
         thinkRotateSec: 5,
+        idleBubbleAutoPop: false,
+        soundMaster: true,
         volume: 0.8,
         soundInteract: true,
         soundStart: true,
@@ -1997,9 +2322,14 @@
         contextPollMs: 400,
         turnQuotaMode: 'standard',
         thinkingQuotaMode: 'off',
+        cloudQuotaDetect: true,
+        cloudQuotaStar: true,
+        cloudQuotaReset: true,
+        cloudQuotaPokeClear: false,
+        debugRpcAudit: true,
         scheduleMode: 'workday',
         userName: '',
-        userBirthday: '',
+        userBirthday: '02-23',
         anchor: { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 },
         patCount: 0
       },
@@ -2013,6 +2343,7 @@
       state: null,
       quotaFetchSettled: false,
       bgItems: [],
+      cloudStarState: '',
       lastConsumedBgEventSeq: -1,
       reportCount: 0,
       reportsRev: 0,
@@ -2035,6 +2366,15 @@
       bubbleStage: 0, // 0 = closed, 1 = quota & front line, 2 = flipped followup line, 3 = turn-end report, 4 = thinking/ask busy
       stage1Pair: null, // { frontTpl: string, backTpl: string, tag: 'normal' | 'memorial' | 'alert', bgCount: number } | null
       stage2IdleTicks: 0,
+      stage2FallbackTimer: null,
+      idleBubbleDismissed: false,
+      idleAutoPopTimer: null,
+      doneSilentClearTimer: null,
+      scheduleDirtyForStage1: false,
+      settingsTab: 'basic', // 'basic' | 'session' | 'sound' | 'advanced'
+      rawUserNameInput: '',
+      lastNonZeroIdleSec: 30,
+      lastNonZeroThinkSec: 5,
       stage3DoneSpec: null, // { terminalState: string, isDeep: boolean } | null
       stage3Flipped: false,
       stage3DoneLine: '',
@@ -2463,6 +2803,7 @@
     let lastPressPlayback = { startedAt: 0, duration: 0 };
 
     function getMasterVolume() {
+      if (hud.prefs.soundMaster === false) return 0;
       const raw = hud.prefs.volume;
       const hasVol = raw !== undefined && raw !== null && raw !== '' && typeof raw !== 'boolean';
       const num = hasVol ? Number(raw) : 0.8;
@@ -3063,14 +3404,9 @@
 
     function getBgStarSummary() {
       const enabled = hud.prefs.bgStarEnabled !== false;
-      const rawActive = (hud.activeConvId && hud.activeConvId !== '__init__') ? hud.activeConvId : detectActiveConvId();
-      const activeCid = String(rawActive || '').trim().toLowerCase();
-      const items = (Array.isArray(hud.bgItems) ? hud.bgItems : []).filter(
-        (x) => x && x.convId && String(x.convId).trim().toLowerCase() !== activeCid
-      );
-      if (!enabled || items.length === 0) {
+      if (!enabled) {
         return {
-          enabled,
+          enabled: false,
           visualState: 'hidden',
           baseState: '',
           isHeavy: false,
@@ -3078,6 +3414,30 @@
           latestProjectName: '',
           items: []
         };
+      }
+      const makeCloudSummary = () => {
+        const cloudSt = (
+          hud.prefs.cloudQuotaDetect !== false &&
+          hud.prefs.cloudQuotaStar !== false &&
+          (hud.cloudStarState === 'cloud_up' || hud.cloudStarState === 'cloud_down')
+        ) ? hud.cloudStarState : 'hidden';
+        return {
+          enabled,
+          visualState: cloudSt,
+          baseState: '', // 必须保持空串，避免误触发跨会话后台台词抢权！
+          isHeavy: false,
+          count: 0,
+          latestProjectName: '',
+          items: []
+        };
+      };
+      const rawActive = (hud.activeConvId && hud.activeConvId !== '__init__') ? hud.activeConvId : detectActiveConvId();
+      const activeCid = String(rawActive || '').trim().toLowerCase();
+      const items = (Array.isArray(hud.bgItems) ? hud.bgItems : []).filter(
+        (x) => x && x.convId && String(x.convId).trim().toLowerCase() !== activeCid
+      );
+      if (items.length === 0) {
+        return makeCloudSummary();
       }
       let baseState = '';
       for (let i = 0; i < BG_STAR_PRIORITY.length; i++) {
@@ -3088,15 +3448,7 @@
         }
       }
       if (!baseState) {
-        return {
-          enabled,
-          visualState: 'hidden',
-          baseState: '',
-          isHeavy: false,
-          count: 0,
-          latestProjectName: '',
-          items: []
-        };
+        return makeCloudSummary();
       }
       const matched = items
         .filter((x) => x.state === baseState)
@@ -3133,6 +3485,13 @@
         }
         starEl.dataset.state = visualState;
       }
+    }
+
+    function clearCloudStarNow() {
+      if (!hud.cloudStarState) return;
+      hud.cloudStarState = '';
+      updateBgStarDom();
+      try { ipcRenderer.send('geminitan-hud:clear-cloud-star'); } catch {}
     }
 
     function applyPetPositionFromAnchor() {
@@ -3294,19 +3653,107 @@
       }
     }
 
+    function clearIdleAutoPopTimer() {
+      if (hud.idleAutoPopTimer) {
+        clearTimeout(hud.idleAutoPopTimer);
+        hud.idleAutoPopTimer = null;
+      }
+    }
+
+    function clearStage2FallbackTimer() {
+      if (hud.stage2FallbackTimer) {
+        clearTimeout(hud.stage2FallbackTimer);
+        hud.stage2FallbackTimer = null;
+      }
+    }
+
+    function clearDoneSilentTimer() {
+      if (hud.doneSilentClearTimer) {
+        clearTimeout(hud.doneSilentClearTimer);
+        hud.doneSilentClearTimer = null;
+      }
+    }
+
+    function handleStage2AutoTimeout() {
+      clearStage2FallbackTimer();
+      if (hud.bubbleStage !== 2) return;
+      if (hud.prefs.idleBubbleAutoPop === true && !hud.idleBubbleDismissed) {
+        hud.bubbleStage = 1;
+        renderThoughtBubbleContent(true);
+      } else {
+        hud.bubbleStage = 0;
+        renderThoughtBubbleContent(false);
+      }
+    }
+
+    function armStage2FallbackIfNeeded() {
+      clearStage2FallbackTimer();
+      if (hud.bubbleStage !== 2) return;
+      const rawIdle = Number(hud.prefs.idleRotateSec);
+      const noIdleRotation = (Number.isFinite(rawIdle) && rawIdle <= 0) || getPoolForPose('idle').length <= 1;
+      if (!noIdleRotation) return;
+      hud.stage2FallbackTimer = setTimeout(() => {
+        hud.stage2FallbackTimer = null;
+        handleStage2AutoTimeout();
+      }, 60000);
+    }
+
+    function canAutoPopIdleBubble() {
+      return (
+        hud.prefs.enabled !== false &&
+        hud.prefs.idleBubbleAutoPop === true &&
+        !hud.idleBubbleDismissed &&
+        hud.turnPhase === 'idle' &&
+        !hud.doneState &&
+        hud.bubbleStage === 0 &&
+        !isThinkingNow() &&
+        !isWaitingNow()
+      );
+    }
+
+    function scheduleIdleBubbleAutoPop(delayMs = 5000) {
+      clearIdleAutoPopTimer();
+      if (!canAutoPopIdleBubble()) return;
+      hud.idleAutoPopTimer = setTimeout(() => {
+        hud.idleAutoPopTimer = null;
+        if (!canAutoPopIdleBubble()) return;
+        if (document.hidden) return;
+        hud.bubbleStage = 1;
+        hud.stage1Pair = rollIdleDialoguePair(false);
+        hud.stage2IdleTicks = 0;
+        renderThoughtBubbleContent(false);
+        if (!hud.state || !hud.state.quota) {
+          void requestQuotaUpdate('natural');
+        }
+      }, delayMs);
+    }
+
     function schedulePoseRotation() {
       clearPoseRotationTimer();
       if (document.hidden) return;
       const pose = hud.curPose;
       let sec = 0;
       if (pose === 'idle') {
-        sec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 30));
+        const rawIdle = Number(hud.prefs.idleRotateSec);
+        if (Number.isFinite(rawIdle) && rawIdle <= 0) {
+          armStage2FallbackIfNeeded();
+          return;
+        }
+        sec = [180, 300, 600].includes(Math.round(rawIdle))
+          ? Math.round(rawIdle)
+          : (Number.isFinite(rawIdle) ? Math.max(5, Math.min(60, Math.round(rawIdle))) : 30);
       } else if (pose === 'think_light' || pose === 'think_deep') {
-        sec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 5));
+        const rawThink = Number(hud.prefs.thinkRotateSec);
+        if (Number.isFinite(rawThink) && rawThink <= 0) return;
+        sec = Number.isFinite(rawThink) ? Math.max(5, Math.min(30, Math.round(rawThink))) : 5;
       } else {
         return;
       }
-      if (getPoolForPose(pose).length <= 1) return;
+      if (getPoolForPose(pose).length <= 1) {
+        if (pose === 'idle') armStage2FallbackIfNeeded();
+        return;
+      }
+      clearStage2FallbackTimer();
       hud.rotateTimer = setTimeout(() => {
         hud.rotateTimer = null;
         if (document.hidden || hud.curPose !== pose) return;
@@ -3320,8 +3767,7 @@
             } else if (hud.bubbleStage === 2) {
               hud.stage2IdleTicks = (hud.stage2IdleTicks > 0 ? hud.stage2IdleTicks : 2) - 1;
               if (hud.stage2IdleTicks <= 0) {
-                hud.bubbleStage = 0;
-                renderThoughtBubbleContent(false);
+                handleStage2AutoTimeout();
               }
             }
           } else if ((pose === 'think_light' || pose === 'think_deep') && hud.bubbleStage === 4 && !hud.panelMode) {
@@ -3348,6 +3794,7 @@
     }
 
     function exitDoneState(suppressCloseRender = false) {
+      clearDoneSilentTimer();
       const hadDone =
         Boolean(hud.doneState) ||
         hud.bubbleStage === 3 ||
@@ -3368,6 +3815,7 @@
         updatePetPoseDom();
         if (!suppressCloseRender) {
           renderThoughtBubbleContent(false);
+          scheduleIdleBubbleAutoPop(5000);
         }
         if (hud.panelMode === 'card') renderTelemetryCard();
       }
@@ -3410,6 +3858,7 @@
         syncThinkingQuotaTimer();
         resetStage4State(true);
         updatePetPoseDom();
+        scheduleIdleBubbleAutoPop(5000);
         return;
       }
 
@@ -3428,6 +3877,7 @@
         syncThinkingQuotaTimer();
         resetStage4State(true);
         updatePetPoseDom();
+        scheduleIdleBubbleAutoPop(5000);
         return;
       }
       if (isThinkingNow() || isWaitingNow()) {
@@ -3445,6 +3895,7 @@
         syncThinkingQuotaTimer();
         resetStage4State(true);
         updatePetPoseDom();
+        scheduleIdleBubbleAutoPop(5000);
         return;
       }
 
@@ -3507,6 +3958,15 @@
 
       if (showBubble) {
         showTurnCompletionBubble(report, !document.hidden && wasStage4);
+      } else {
+        clearDoneSilentTimer();
+        const silentSeq = hud.doneSeq;
+        hud.doneSilentClearTimer = setTimeout(() => {
+          hud.doneSilentClearTimer = null;
+          if (hud.doneSeq === silentSeq && hud.doneState && hud.turnPhase === 'idle') {
+            exitDoneState();
+          }
+        }, 3000);
       }
     }
 
@@ -3691,6 +4151,10 @@
             hud.lastMainUserStepNode = sig.lastNode;
           }
         } else if (hud.turnPhase === 'idle') {
+          hud.idleBubbleDismissed = false;
+          clearIdleAutoPopTimer();
+          clearStage2FallbackTimer();
+          clearDoneSilentTimer();
           const sig = getMainUserTurnSignal();
           const hasNewDomTail = Boolean(
             !document.hidden &&
@@ -4475,7 +4939,7 @@
       const topBranches = [];
       const bgCfg = idleCfg.bgPreempt || {};
       let bgShare = 0;
-      if (bgSummary.enabled && bgSummary.visualState && bgSummary.visualState !== 'hidden') {
+      if (bgSummary.enabled && bgSummary.baseState && bgSummary.visualState && bgSummary.visualState !== 'hidden') {
         const bgPoolKey = `bg_${bgSummary.visualState}`;
         if (hasViablePool(bgPoolKey, 'pair', patCount, renderFilter)) {
           const urgentStates = Array.isArray(bgCfg.urgentStates) ? bgCfg.urgentStates : ['error', 'interrupt'];
@@ -4613,6 +5077,7 @@
       syncLocalCountdownTimer();
       if (hud.bubbleStage !== 2) {
         hud.stage2IdleTicks = 0;
+        clearStage2FallbackTimer();
       }
       if (hud.bubbleStage !== 1 && hud.bubbleStage !== 2) {
         hud.stage1Pair = null;
@@ -4762,22 +5227,29 @@
 
           const totalStr = fmtTokLower(ts.totalTokens);
           const deltaTokStr = fmtTokLower(ts.deltaTokens);
+          const workDurStr = fmtHistWorkDuration(ts.workMs);
+          const termState = (ts && ts.terminalState) || (hud.stage3DoneSpec && hud.stage3DoneSpec.terminalState) || 'ok';
+          const repTitleMeta = termState === 'error'
+            ? { cls: ' is-error', txt: '本轮任务异常中断' }
+            : (termState === 'canceled'
+                ? { cls: ' is-canceled', txt: '本轮任务已停止' }
+                : { cls: '', txt: '本轮任务完成' });
 
           if (isNoQuotaReport) {
             return `
-              <div class="agt-th-title">本轮任务完成</div>
+              <div class="agt-th-title${repTitleMeta.cls}">${esc(repTitleMeta.txt)}</div>
               <div class="agt-th-row agt-th-rep-meta">
                 <span><span class="agt-th-rep-label">命中</span> <span class="agt-fw-bold agt-${cacheHitTier(hitInt)}">${esc(hitValStr)}</span>${hitDeltaHtml}</span>
                 <span><span class="agt-th-rep-label">上下文</span> <span class="agt-fw-bold agt-${ctxTier(ctxInt)}">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
               </div>
               <div class="agt-th-row agt-th-rep-total">
-                <span><span class="agt-th-rep-label">总计</span> ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
+                <span><span class="agt-th-rep-label">总吞吐</span> ${esc(totalStr)}(+${esc(deltaTokStr)}) <span class="agt-th-rep-label">耗时</span> ${esc(workDurStr)}</span>
               </div>
             `;
           }
 
           return `
-            <div class="agt-th-title">本轮任务完成</div>
+            <div class="agt-th-title${repTitleMeta.cls}">${esc(repTitleMeta.txt)}</div>
             <div class="agt-th-row">
               <span class="agt-th-label is-cost">消耗</span>
               <span class="agt-th-rep-cost-val">
@@ -4795,7 +5267,7 @@
               <span><span class="agt-th-rep-label">上下文</span> <span class="agt-fw-bold agt-${ctxTier(ctxInt)}">${esc(ctxValStr)}</span>${ctxDeltaHtml}</span>
             </div>
             <div class="agt-th-row agt-th-rep-total">
-              <span><span class="agt-th-rep-label">总计</span> ${esc(totalStr)}(+${esc(deltaTokStr)})</span>
+              <span><span class="agt-th-rep-label">总吞吐</span> ${esc(totalStr)}(+${esc(deltaTokStr)}) <span class="agt-th-rep-label">耗时</span> ${esc(workDurStr)}</span>
             </div>
           `;
         }
@@ -4915,6 +5387,9 @@
       const nextPat = (hud.prefs.patCount || 0) + 1;
       hud.prefs.patCount = nextPat;
       schedulePatSave();
+      if (hud.prefs.cloudQuotaPokeClear === true) {
+        clearCloudStarNow();
+      }
 
       const root = document.getElementById(IDS.petRoot);
       const rect = root ? root.getBoundingClientRect() : null;
@@ -4947,6 +5422,9 @@
       }
 
       // Left-click character opens Stage 1 Bubble (Quota + Front Line)
+      hud.idleBubbleDismissed = false;
+      clearIdleAutoPopTimer();
+      clearStage2FallbackTimer();
       const wasOpen = hud.bubbleStage > 0 && !wasPanelOpen;
       hud.bubbleStage = 1;
       hud.stage1Pair = rollIdleDialoguePair(isCombo);
@@ -4983,7 +5461,11 @@
         hud.bubbleStage = 2;
         hud.stage2IdleTicks = 2;
         renderThoughtBubbleContent(true);
+        armStage2FallbackIfNeeded();
       } else {
+        hud.idleBubbleDismissed = true;
+        clearIdleAutoPopTimer();
+        clearStage2FallbackTimer();
         hud.bubbleStage = 0;
         hud.stage2IdleTicks = 0;
         renderThoughtBubbleContent(false);
@@ -5088,6 +5570,15 @@
       if (hud.panelMode !== 'card') {
         clearRefreshHoldState();
       }
+      if (!hud.panelMode && hud.scheduleDirtyForStage1) {
+        hud.scheduleDirtyForStage1 = false;
+        if (hud.bubbleStage === 1 || hud.bubbleStage === 2) {
+          hud.stage1Pair = rollIdleDialoguePair(false);
+          hud.bubbleStage = 1;
+          hud.stage2IdleTicks = 0;
+          clearStage2FallbackTimer();
+        }
+      }
       const panel = root.querySelector('.agt-panel');
       if (panel && hud.panelMode) {
         panel.classList.toggle('is-light', isHostLightTheme(panel));
@@ -5096,9 +5587,10 @@
       if (hud.panelMode === 'card') {
         renderTelemetryCard();
       } else if (hud.panelMode === 'history') {
+        clearCloudStarNow();
         renderHistoryPanel();
       } else if (hud.panelMode === 'settings') {
-        renderSettingsPanel();
+        renderSettingsPanel(true);
       }
       renderThoughtBubbleContent(false);
       syncLocalCountdownTimer();
@@ -5107,6 +5599,7 @@
     const CARD_MODEL_TOKEN_GROUPS = [
       ['agt-mt-gemini', '(?:Gemini\\s+4(?:\\.\\d+)?|Neon(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
       ['agt-mt-hydrogen', 'Hydrogen(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
+      ['agt-mt-helium', 'Helium(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
       ['agt-mt-carbon', 'Carbon(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
       ['agt-mt-orch', 'Orchestrator\\b'],
       ['agt-mt-claude', '(?:Claude|Sonnet(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
@@ -5396,6 +5889,18 @@
           ${quotaHtml}
         </div>
 
+        <div class="agt-sched-bar">
+          <span class="agt-sched-lbl">📅 日程</span>
+          <div class="agt-sched-track">
+            <div class="agt-sched-ind" style="transform:translateX(${({ workday: 0, work: 1, chill: 2 }[hud.prefs.scheduleMode] ?? 0) * 100}%);"></div>
+            ${[
+              ['workday', '工作日'],
+              ['work', '搬砖'],
+              ['chill', '休闲']
+            ].map(([k, lbl]) => `<button type="button" class="agt-sched-btn${(hud.prefs.scheduleMode || 'workday') === k ? ' is-active' : ''}" data-agt-sched="${k}">${lbl}</button>`).join('')}
+          </div>
+        </div>
+
         <div class="agt-card-actions">
           <button type="button" class="agt-btn agt-btn-refresh${hud.refreshFlashText ? ' is-force-flash' : ''}" data-agt-pet="refresh" title="点按：读取缓存刷新 ｜ 按住1秒：全量强制刷新"><span class="agt-btn-refresh-fill"></span><span class="agt-btn-refresh-txt">${hud.refreshFlashText ? esc(hud.refreshFlashText) : '🔄 刷新'}</span></button>
           <button type="button" class="agt-btn" data-agt-pet="open-history">📋 记录${hud.reportCount > 0 ? ` (${hud.reportCount})` : ''}</button>
@@ -5565,6 +6070,25 @@
       return reportsFetchPromise;
     }
 
+    function fmtHistCloudCellHtml(val, kind) {
+      if (val === null || val === undefined || val === '' || typeof val === 'boolean' || !Number.isFinite(Number(val))) {
+        return '<span class="agt-t-na">—</span>';
+      }
+      const num = Number(val);
+      if (num === 0) {
+        return '<span class="agt-t-na">—</span>';
+      }
+      if (num > 0) {
+        const txt = num < 0.1 ? '<0.1' : fmtPctNum(num);
+        return `<span class="agt-fw-semi agt-t2">+${esc(txt)}%</span>`;
+      }
+      const absVal = Math.abs(num);
+      const tier = turnCostTier(kind, absVal);
+      const safeTier = tier === 't-na' ? 't1' : tier;
+      const txt = absVal < 0.1 ? '<0.1' : fmtPctNum(absVal);
+      return `<span class="agt-fw-semi agt-${safeTier}">-${esc(txt)}%</span>`;
+    }
+
     function renderHistoryPanel() {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'history') return;
@@ -5588,6 +6112,12 @@
       } else {
         rowsHtml = reports.map((r) => {
           if (!r || typeof r !== 'object') return '';
+          if (r.kind === 'cloud') {
+            const arrowHtml = r.cloudDir === 'up'
+              ? '<span class="agt-t2 agt-fw-bold">▲</span>'
+              : '<span class="agt-t5 agt-fw-bold">▼</span>';
+            return `<div class="agt-hist-row" title="侦测到云端额度变化"><span class="agt-hist-round is-cloud">云端</span><span class="agt-hist-time">${esc(fmtHistClockHM(r.finishedAtMs))}</span><span>${fmtHistCloudCellHtml(r.cloudDelta5h, '5h')}</span><span>${fmtHistCloudCellHtml(r.cloudDeltaWeek, 'weekly')}</span><span><span class="agt-t-na">—</span></span><span><span class="agt-t-na">—</span></span><span class="agt-hist-tail">${arrowHtml}</span></div>`;
+          }
           const rowCid = String(r.convId || '').trim().toLowerCase();
           const parentCid = String(r.parentConvId || '').trim().toLowerCase();
           const isSide = Boolean(r.isSide);
@@ -5606,13 +6136,6 @@
       }
 
       const html = `
-        <div class="agt-card-head">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="agt-chip" data-agt-pet="back-card" title="返回信息卡片">← 返回</button>
-            <span class="agt-card-title">✦ 任务记录</span>
-          </div>
-          <button type="button" class="agt-chip" data-agt-pet="close-panel" title="关闭">×</button>
-        </div>
         <div class="agt-hist-thead">
           <span>轮次</span>
           <span>时间</span>
@@ -5623,6 +6146,10 @@
           <span></span>
         </div>
         <div class="agt-hist-tbody">${rowsHtml}</div>
+        <div class="agt-panel-foot" style="justify-content:space-between;">
+          <button type="button" class="agt-foot-back" data-agt-pet="back-card" title="返回信息卡片">← 返回</button>
+          <span style="font-size:10px;color:var(--muted-foreground, #94a3b8);">共 ${reports.length} 条 · 重启清空</span>
+        </div>
       `;
 
       if (panel.__agtHistHtml !== html || panel.getAttribute('data-mode') !== 'history') {
@@ -5640,263 +6167,434 @@
       }
     }
 
-    function renderSettingsPanel() {
+    const USER_NAME_EMOJI_RE = /\p{Extended_Pictographic}/u;
+    const BDAY_MONTH_DAYS = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+    function measureAndClipUserName(raw, maxUnits = 3.0) {
+      const clean = String(raw || '').replace(/[\r\n\t]+/g, ' ');
+      let total = 0;
+      let clipped = '';
+      for (const ch of Array.from(clean.trim())) {
+        const cp = ch.codePointAt(0) || 0;
+        if (cp < 0x20 || cp === 0x7F) continue;
+        const w = (cp <= 0x7E || (cp >= 0xFF61 && cp <= 0xFF9F)) ? 0.5 : (USER_NAME_EMOJI_RE.test(ch) ? 1.2 : 1.0);
+        if (total + w <= maxUnits + 1e-9) {
+          clipped += ch;
+        }
+        total += w;
+      }
+      return {
+        totalUnits: Math.round(total * 10) / 10,
+        isOver: total > maxUnits + 1e-9,
+        clipped: clipped.trim()
+      };
+    }
+
+    function fmtIdleSecLabel(sec) {
+      const n = Number(sec);
+      if (!Number.isFinite(n) || n <= 0) return '已关闭';
+      if (n % 60 === 0 && n >= 180) return `${n / 60}分钟`;
+      return `${Math.round(n)}s`;
+    }
+
+    function renderSwitchHtml(attrName, attrVal, isOn, title = '') {
+      const on = Boolean(isOn);
+      return `<button type="button" role="switch" aria-checked="${on}" class="agt-switch${on ? ' is-on' : ''}" ${attrName}="${esc(attrVal)}"${title ? ` title="${esc(title)}"` : ''}></button>`;
+    }
+
+    function renderSettingsPanel(resetScroll = false) {
       const root = document.getElementById(IDS.petRoot);
       if (!root || hud.panelMode !== 'settings') return;
       const panel = root.querySelector('.agt-panel');
       if (!panel) return;
       panel.classList.toggle('is-light', isHostLightTheme(panel));
 
-      const pluginVer = hud.pluginVersion || '0.9.8+1216';
-      const curSize = hud.prefs.size || 112;
-      const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
-      const curBubblePct = Math.round(curBubbleScale * 100);
-      const curStarEnabled = hud.prefs.bgStarEnabled !== false;
-      const curStarSize = Object.prototype.hasOwnProperty.call(STAR_SIZE_RATIOS, hud.prefs.bgStarSize) ? hud.prefs.bgStarSize : 'lg';
-      const curStarPx = computeBgStarPx(curSize, curStarSize);
-      const curOpacity = Math.round((hud.prefs.opacity ?? 1) * 100);
-      const curIdleSec = Math.max(3, Math.min(60, Number(hud.prefs.idleRotateSec) || 30));
-      const curThinkSec = Math.max(1, Math.min(30, Number(hud.prefs.thinkRotateSec) || 5));
-      const curPollMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
-      const curTurnQuota = ['off', 'cache', 'standard'].includes(hud.prefs.turnQuotaMode) ? hud.prefs.turnQuotaMode : 'standard';
-      const curThinkQuota = ['off', 'cache', 'force'].includes(hud.prefs.thinkingQuotaMode) ? hud.prefs.thinkingQuotaMode : 'off';
-      const curCostColor = hud.prefs.turnCostColor !== false;
-      const curFullRange = hud.prefs.turnCostFullRange === true;
-      const pair5h = getTurnCostPair('5h');
-      const pairWeek = getTurnCostPair('weekly');
-      const isDefaultTiers =
-        !curFullRange &&
-        pair5h[0] === DEFAULT_TURN_COST_5H[0] &&
-        pair5h[1] === DEFAULT_TURN_COST_5H[1] &&
-        pairWeek[0] === DEFAULT_TURN_COST_WEEK[0] &&
-        pairWeek[1] === DEFAULT_TURN_COST_WEEK[1];
-      const curVol = Math.round(getMasterVolume() * 100);
-      const a = hud.prefs.anchor || { hAnchor: 'right', vAnchor: 'bottom' };
-      const curCorner = `${a.vAnchor}-${a.hAnchor}`;
+      const wasSettings = panel.getAttribute('data-mode') === 'settings';
+      const oldBody = wasSettings ? panel.querySelector('.agt-scroll-body') : null;
+      const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
-      const prevTop = panel.getAttribute('data-mode') === 'settings' ? (panel.scrollTop || 0) : 0;
+      const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
+      const pluginVer = hud.pluginVersion || '0.10.0+1220';
+      const p = hud.prefs;
+
+      let tabHtml = '';
+      if (curTab === 'basic') {
+        const curSize = p.size || 112;
+        const curOpacity = Math.round((p.opacity ?? 1) * 100);
+        const nameCheck = measureAndClipUserName(hud.rawUserNameInput, 3.0);
+        const curBday = typeof p.userBirthday === 'string' ? p.userBirthday.trim() : '';
+        const bParts = curBday ? curBday.split('-') : ['', ''];
+        const curMonth = bParts[0] ? Number(bParts[0]) : 0;
+        const curDay = bParts[1] ? Number(bParts[1]) : 1;
+        const maxD = curMonth > 0 && BDAY_MONTH_DAYS[curMonth] ? BDAY_MONTH_DAYS[curMonth] : 31;
+
+        const rawIdle = Number(p.idleRotateSec);
+        const curIdleSec = Number.isFinite(rawIdle) ? Math.round(rawIdle) : 30;
+        const idleOn = curIdleSec > 0;
+        const isLongIdle = curIdleSec > 60;
+
+        const rawThink = Number(p.thinkRotateSec);
+        const curThinkSec = Number.isFinite(rawThink) ? Math.round(rawThink) : 5;
+        const thinkOn = curThinkSec > 0;
+
+        const curStarEnabled = p.bgStarEnabled !== false;
+        const curStarSize = Object.prototype.hasOwnProperty.call(STAR_SIZE_RATIOS, p.bgStarSize) ? p.bgStarSize : 'lg';
+        const curStarPx = computeBgStarPx(curSize, curStarSize);
+
+        tabHtml = `
+          <div class="agt-set-row is-first">
+            <div class="agt-set-label is-tight">
+              <span>🏷️ 当前版本</span>
+              <span class="agt-mono" data-agt-val="version" style="opacity:.88;">${esc(pluginVer)}</span>
+            </div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label"><span>📏 挂件大小</span><span class="agt-mono" data-agt-val="size">${curSize}px</span></div>
+            <input type="range" class="agt-range" min="64" max="200" step="2" value="${curSize}" data-agt-range="size" />
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label"><span>👁 透明度</span><span class="agt-mono" data-agt-val="opacity">${curOpacity}%</span></div>
+            <input type="range" class="agt-range" min="35" max="100" step="5" value="${curOpacity}" data-agt-range="opacity" />
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label">
+              <span>👤 用户称呼</span>
+              <span data-agt-val="userNameBadge">${nameCheck.isOver
+                ? '<span class="agt-name-warn">称呼太长喵！</span>'
+                : `<span class="agt-mono" style="font-size:10px;opacity:.72;">${p.userName ? esc(p.userName) : '默认: 搭档'}</span>`}</span>
+            </div>
+            <input type="text" class="agt-input-text${nameCheck.isOver ? ' is-over' : ''}" data-agt-input="userName" placeholder="搭档" value="${esc(hud.rawUserNameInput)}" />
+            <div class="agt-set-hint" data-agt-val="userNameHint" style="${nameCheck.isOver ? '' : 'display:none;'}">超出 3 个全角字宽，实际生效取前 3 字：<strong>${esc(nameCheck.clipped)}</strong></div>
+            <div class="agt-set-hint">* 受台词设计影响，仅部分台词生效。</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label">
+              <span>🎂 生日设置</span>
+              ${curMonth === 0 ? '<span class="agt-mono" style="font-size:10.5px;opacity:.82;">未设置(无生日台词)</span>' : ''}
+            </div>
+            <div class="agt-select-row">
+              <select class="agt-select" data-agt-bday="month">
+                <option value="0"${curMonth === 0 ? ' selected' : ''}>未设置</option>
+                ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<option value="${m}"${curMonth === m ? ' selected' : ''}>${m}月</option>`).join('')}
+              </select>
+              <select class="agt-select" data-agt-bday="day"${curMonth === 0 ? ' disabled' : ''}>
+                ${Array.from({ length: maxD }, (_, i) => i + 1).map((d) => `<option value="${d}"${curDay === d ? ' selected' : ''}>${d}日</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!idleOn ? ' is-tight' : ''}">
+              <span>🔄 待机轮换周期</span>
+              <span style="display:inline-flex;align-items:center;gap:7px;">
+                <span class="agt-mono" data-agt-val="idleRotateSec">${fmtIdleSecLabel(curIdleSec)}</span>
+                ${renderSwitchHtml('data-agt-toggle', 'idleRotateOn', idleOn)}
+              </span>
+            </div>
+            ${idleOn ? `
+              <input type="range" class="agt-range${isLongIdle ? ' is-dimmed' : ''}" min="5" max="60" step="1" value="${Math.min(60, Math.max(5, curIdleSec))}" data-agt-range="idleRotateSec" />
+              <div class="agt-chip-row" style="margin-top:4px;">
+                ${[
+                  [180, '3分钟'],
+                  [300, '5分钟'],
+                  [600, '10分钟']
+                ].map(([sec, lbl]) => `<button type="button" class="agt-chip${curIdleSec === sec ? ' is-active' : ''}" data-agt-idle-preset="${sec}">${lbl}</button>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!thinkOn ? ' is-tight' : ''}">
+              <span>⚡ 思考轮换周期</span>
+              <span style="display:inline-flex;align-items:center;gap:7px;">
+                <span class="agt-mono" data-agt-val="thinkRotateSec">${thinkOn ? `${curThinkSec}s` : '已关闭'}</span>
+                ${renderSwitchHtml('data-agt-toggle', 'thinkRotateOn', thinkOn)}
+              </span>
+            </div>
+            ${thinkOn ? `
+              <input type="range" class="agt-range" min="5" max="30" step="1" value="${Math.min(30, Math.max(5, curThinkSec))}" data-agt-range="thinkRotateSec" />
+            ` : ''}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curStarEnabled ? ' is-tight' : ''}">
+              <span>✨ 后台会话星标</span>
+              ${renderSwitchHtml('data-agt-toggle', 'bgStarEnabled', curStarEnabled)}
+            </div>
+            ${curStarEnabled ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label" style="font-size:11px;margin-bottom:4px;">
+                  <span>↳ 星标大小</span>
+                  <span class="agt-mono" data-agt-val="bgStarSize">${curStarPx}px</span>
+                </div>
+                <div class="agt-chip-row">
+                  ${[
+                    ['sm', '小'],
+                    ['md', '中'],
+                    ['lg', '大'],
+                    ['xl', '超大']
+                  ].map(([k, lbl]) => `<button type="button" class="agt-chip${curStarSize === k ? ' is-active' : ''}" data-agt-star-size="${k}">${lbl}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label is-tight">
+              <span>📊 输入框下方统计栏</span>
+              ${renderSwitchHtml('data-agt-toggle', 'showStatsBar', p.showStatsBar !== false)}
+            </div>
+          </div>
+        `;
+      } else if (curTab === 'session') {
+        const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(p.bubbleScale) || 1));
+        const curBubblePct = Math.round(curBubbleScale * 100);
+        const curIdleAutoPop = p.idleBubbleAutoPop === true;
+        const curThinkBubble = p.thinkingBubble !== false;
+        const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
+        const curTurnBubble = p.turnCostBubble !== false;
+        const curTurnQuota = ['off', 'cache', 'standard'].includes(p.turnQuotaMode) ? p.turnQuotaMode : 'standard';
+        const curCostColor = p.turnCostColor !== false;
+        const curFullRange = p.turnCostFullRange === true;
+        const pair5h = getTurnCostPair('5h');
+        const pairWeek = getTurnCostPair('weekly');
+        const isDefaultTiers =
+          !curFullRange &&
+          pair5h[0] === DEFAULT_TURN_COST_5H[0] &&
+          pair5h[1] === DEFAULT_TURN_COST_5H[1] &&
+          pairWeek[0] === DEFAULT_TURN_COST_WEEK[0] &&
+          pairWeek[1] === DEFAULT_TURN_COST_WEEK[1];
+
+        tabHtml = `
+          <div class="agt-set-row is-first">
+            <div class="agt-set-label">
+              <span>💭 气泡大小</span>
+              <span class="agt-mono" data-agt-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span>
+            </div>
+            <div class="agt-chip-row">
+              ${[
+                [0.8, '小'],
+                [1.0, '中'],
+                [1.2, '大'],
+                [1.45, '超大']
+              ].map(([sc, lbl]) => `<button type="button" class="agt-chip${Math.abs(curBubbleScale - sc) < 0.03 ? ' is-active' : ''}" data-agt-bubble-size="${sc}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label is-tight">
+              <span>💬 额度气泡自动弹出</span>
+              ${renderSwitchHtml('data-agt-toggle', 'idleBubbleAutoPop', curIdleAutoPop)}
+            </div>
+            <div class="agt-set-hint">开启后，待机结束报告解除满 5s 自动展开额度气泡；若在待机时手动关掉气泡，将保持收起直至下次思考后恢复</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curThinkBubble ? ' is-tight' : ''}">
+              <span>⚡ 思考中忙碌气泡</span>
+              ${renderSwitchHtml('data-agt-toggle', 'thinkingBubble', curThinkBubble)}
+            </div>
+            ${curThinkBubble ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label is-tight" style="font-size:11px;">
+                  <span>↳ 总是自动弹出</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'thinkingBubbleAutoPop', curThinkAutoPop)}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curTurnBubble ? ' is-tight' : ''}">
+              <span>📋 任务完成报告</span>
+              ${renderSwitchHtml('data-agt-toggle', 'turnCostBubble', curTurnBubble)}
+            </div>
+            ${curTurnBubble ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label" style="font-size:11px;margin-bottom:4px;"><span>↳ 报告额度获取</span></div>
+                <div class="agt-chip-row">
+                  ${[
+                    ['off', '关闭'],
+                    ['cache', '仅缓存'],
+                    ['standard', '标准']
+                  ].map(([k, lbl]) => `<button type="button" class="agt-chip${curTurnQuota === k ? ' is-active' : ''}" data-agt-turn-quota="${k}">${lbl}</button>`).join('')}
+                </div>
+                <div class="agt-set-hint">${
+                  curTurnQuota === 'off'
+                    ? '仅展示命中与上下文，不查额度'
+                    : (curTurnQuota === 'cache'
+                        ? '仅读本地缓存，零穿透风险但可能滞后'
+                        : '结算时比对并获取准确额度消耗（默认）')
+                }</div>
+              </div>
+            ` : '<div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度</div>'}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curCostColor ? ' is-tight' : ''}">
+              <span>🎨 消耗预警着色</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;">
+                ${curCostColor ? `
+                  <button type="button" class="agt-chip" data-agt-pet="reset-cost-tiers"${isDefaultTiers ? ' style="opacity:.45;"' : ''} title="恢复默认阈值 (5h: 10%/20%, 周: 3%/8%)">重置</button>
+                  <button type="button" class="agt-chip${curFullRange ? ' is-active' : ''}" data-agt-pet="toggle-cost-range" title="切换 0~30% 高精度区间 / 0~100% 全区间">全区间</button>
+                ` : ''}
+                ${renderSwitchHtml('data-agt-toggle', 'turnCostColor', curCostColor)}
+              </span>
+            </div>
+            ${curCostColor ? `
+              <div class="agt-set-sub">
+                ${renderDualThresholdBlockHtml('5h', '5h 窗口', pair5h, curFullRange)}
+                ${renderDualThresholdBlockHtml('weekly', '周窗口', pairWeek, curFullRange, 'margin-top:7px;')}
+              </div>
+            ` : '<div class="agt-set-hint">关闭后，完成报告与任务记录中的额度消耗统一显示为蓝色</div>'}
+          </div>
+        `;
+      } else if (curTab === 'sound') {
+        const soundMasterOn = p.soundMaster !== false;
+        const rawVol = p.volume !== undefined && p.volume !== null && p.volume !== '' && typeof p.volume !== 'boolean' ? Number(p.volume) : 0.8;
+        const safeVol = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 0.8;
+        const volPct = Math.round(safeVol * 100);
+
+        tabHtml = `
+          <div class="agt-set-row is-first">
+            <div class="agt-set-label${!soundMasterOn ? ' is-tight' : ''}">
+              <span>🔊 音效总开关</span>
+              <span style="display:inline-flex;align-items:center;gap:7px;">
+                <span class="agt-mono" data-agt-val="volume">${!soundMasterOn ? '已静音' : (volPct === 0 ? '0% (静音)' : `${volPct}%`)}</span>
+                ${renderSwitchHtml('data-agt-toggle', 'soundMaster', soundMasterOn)}
+              </span>
+            </div>
+            ${soundMasterOn ? `
+              <input type="range" class="agt-range" min="0" max="100" step="1" value="${volPct}" data-agt-range="volume" />
+            ` : `<div class="agt-set-hint">全局静音中（已保留原音量设定 ${volPct}%）</div>`}
+          </div>
+
+          <div style="${soundMasterOn ? '' : 'opacity:.42;pointer-events:none;'}">
+            <div class="agt-set-row">
+              <div class="agt-set-label is-tight">
+                <span>👆 点击互动音效</span>
+                ${renderSwitchHtml('data-agt-toggle', 'soundInteract', p.soundInteract !== false)}
+              </div>
+            </div>
+
+            <div class="agt-set-row">
+              <div class="agt-set-group-hd" style="margin-top:0;">前台提示音</div>
+              <div class="agt-set-label"><span>开始思考 / 异步恢复</span>${renderSwitchHtml('data-agt-toggle', 'soundStart', p.soundStart !== false)}</div>
+              <div class="agt-set-label"><span>任务完成</span>${renderSwitchHtml('data-agt-toggle', 'soundFgDone', p.soundFgDone !== false)}</div>
+              <div class="agt-set-label"><span>等待确认（权限 / 提问）</span>${renderSwitchHtml('data-agt-toggle', 'soundFgAsk', p.soundFgAsk !== false)}</div>
+              <div class="agt-set-label is-tight"><span>异常中断</span>${renderSwitchHtml('data-agt-toggle', 'soundFgError', p.soundFgError !== false)}</div>
+            </div>
+
+            <div class="agt-set-row">
+              <div class="agt-set-group-hd" style="margin-top:0;">后台提示音</div>
+              <div class="agt-set-label"><span>任务完成</span>${renderSwitchHtml('data-agt-toggle', 'soundBgDone', p.soundBgDone !== false)}</div>
+              <div class="agt-set-label"><span>等待确认（权限 / 提问）</span>${renderSwitchHtml('data-agt-toggle', 'soundBgInterrupt', p.soundBgInterrupt !== false)}</div>
+              <div class="agt-set-label"><span>异常中断</span>${renderSwitchHtml('data-agt-toggle', 'soundBgError', p.soundBgError !== false)}</div>
+              <div class="agt-set-label is-tight" style="margin-top:6px;">
+                <span>窗口隐藏时保持推送与播音</span>
+                ${renderSwitchHtml('data-agt-toggle', 'bgPushEnabled', p.bgPushEnabled !== false)}
+              </div>
+              <div class="agt-set-hint">关闭后，窗口最小化或被全屏遮挡期间暂停后台推送与提示音</div>
+            </div>
+          </div>
+        `;
+      } else if (curTab === 'advanced') {
+        const curPollMs = Number(p.contextPollMs) === 1000 ? 1000 : 400;
+        const curThinkQuota = ['off', 'cache', 'force'].includes(p.thinkingQuotaMode) ? p.thinkingQuotaMode : 'off';
+        const curCloudDetect = p.cloudQuotaDetect !== false;
+        const curCloudStar = p.cloudQuotaStar !== false;
+        const curCloudReset = p.cloudQuotaReset !== false;
+        const curCloudPoke = p.cloudQuotaPokeClear === true;
+        const curRpcAudit = p.debugRpcAudit !== false;
+
+        tabHtml = `
+          <div class="agt-set-row is-first">
+            <div class="agt-set-label">
+              <span>⏱️ 本地状态轮询</span>
+            </div>
+            <div class="agt-chip-row">
+              <button type="button" class="agt-chip${curPollMs === 400 ? ' is-active' : ''}" data-agt-poll-ms="400">快速 0.4s</button>
+              <button type="button" class="agt-chip${curPollMs === 1000 ? ' is-active' : ''}" data-agt-poll-ms="1000">低速 1.0s</button>
+            </div>
+            <div class="agt-set-hint">${curPollMs === 1000
+              ? '轻微减少磁盘读写，报告与姿态切换可能略微迟滞'
+              : '高频读取纯本地状态（零网络请求），动画与报告响应最快'}</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label"><span>⚡ 思考中实时额度</span></div>
+            <div class="agt-chip-row">
+              <button type="button" class="agt-chip${curThinkQuota === 'off' ? ' is-active' : ''}" data-agt-think-quota="off">关闭</button>
+              <button type="button" class="agt-chip${curThinkQuota === 'cache' ? ' is-active' : ''}" data-agt-think-quota="cache">仅缓存</button>
+              <button type="button" class="agt-chip agt-chip-danger${curThinkQuota === 'force' ? ' is-active' : ''}" data-agt-think-quota="force">!! 实时 !!</button>
+            </div>
+            <div class="agt-set-hint${curThinkQuota === 'force' ? ' is-danger' : ''}">${
+              curThinkQuota === 'off'
+                ? '思考期间不查额度，回合结束后统一结算（默认）'
+                : (curThinkQuota === 'cache'
+                    ? '思考中按冷却读取本地缓存，数值可能滞后'
+                    : '!! 思考中每 5s 强制穿透查询最新额度，存在云端探测风险 !!')
+            }</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curCloudDetect ? ' is-tight' : ''}">
+              <span>☁️ 云端额度变动侦测</span>
+              ${renderSwitchHtml('data-agt-toggle', 'cloudQuotaDetect', curCloudDetect)}
+            </div>
+            ${curCloudDetect ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label" style="font-size:11px;">
+                  <span>↳ 待机星标提醒</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'cloudQuotaStar', curCloudStar)}
+                </div>
+                <div class="agt-set-label" style="font-size:11px;">
+                  <span>↳ 记录满额重置 (100%)</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'cloudQuotaReset', curCloudReset)}
+                </div>
+                <div class="agt-set-label is-tight" style="font-size:11px;">
+                  <span>↳ 戳挂件消除星标</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'cloudQuotaPokeClear', curCloudPoke)}
+                </div>
+              </div>
+              <div class="agt-set-hint">基于自然缓存读取（不新增后台轮询）侦测 Gemini 池账外消耗、Google 后记账或回血变动并记入任务记录；星标上升常亮青绿、下降常亮暗红</div>
+            ` : '<div class="agt-set-hint">关闭后不记录空闲期侦测到的云端额度变化</div>'}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label is-tight">
+              <span>🛠️ RPC 请求审计日志</span>
+              ${renderSwitchHtml('data-agt-toggle', 'debugRpcAudit', curRpcAudit)}
+            </div>
+            <div class="agt-set-hint">将账号与额度 RPC 调用摘要写入插件目录 debug_logs/（v1.0 发布前默认开启）</div>
+          </div>
+        `;
+      }
+
       panel.setAttribute('data-mode', 'settings');
       panel.__agtCardHtml = '';
       panel.__agtHistHtml = '';
       panel.innerHTML = `
-        <div class="agt-card-head">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="agt-chip" data-agt-pet="back-card" title="返回信息卡片">← 返回</button>
-            <span class="agt-card-title">✦ 挂件设置</span>
-          </div>
-          <button type="button" class="agt-chip" data-agt-pet="close-panel" title="关闭">×</button>
-        </div>
-
-        <div class="agt-set-row" style="border-top:0;padding-top:4px;">
-          <div class="agt-set-label" style="margin-bottom:0;">
-            <span>🏷️ 当前版本</span>
-            <span class="agt-mono" data-agt-val="version" style="opacity:.88;">${esc(pluginVer)}</span>
-          </div>
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"><span>📏 挂件大小</span><span class="agt-mono" data-agt-val="size">${curSize}px</span></div>
-          <input type="range" class="agt-range" min="64" max="200" step="2" value="${curSize}" data-agt-range="size" />
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"><span>💭 气泡大小</span><span class="agt-mono" data-agt-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span></div>
-          <div class="agt-chip-row">
-            <button type="button" class="agt-chip" data-agt-bubble-step="-0.1" title="缩小气泡">－</button>
+        <div class="agt-scroll-body">${tabHtml}</div>
+        <div class="agt-panel-foot">
+          <button type="button" class="agt-foot-back" data-agt-pet="back-card" title="返回信息卡片">←</button>
+          <div class="agt-tab-bar">
             ${[
-              [0.8, '小'],
-              [1, '默认'],
-              [1.2, '大'],
-              [1.45, '超大']
-            ].map(([sc, lbl]) => `<button type="button" class="agt-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-agt-bubble-size="${sc}">${lbl}</button>`).join('')}
-            <button type="button" class="agt-chip" data-agt-bubble-step="0.1" title="放大气泡">＋</button>
-          </div>
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"${!curStarEnabled ? ' style="margin-bottom:0;"' : ''}>
-            <span>✨ 后台会话星标提醒</span>
-            <button type="button" class="agt-chip ${curStarEnabled ? 'is-active' : ''}" data-agt-pet="toggle-bg-star">${curStarEnabled ? '已开启' : '已关闭'}</button>
-          </div>
-          ${curStarEnabled ? `
-            <div class="agt-set-sub">
-              <div class="agt-set-label" style="font-size:11px;margin-bottom:4px;">
-                <span>↳ 星星大小</span>
-                <span class="agt-mono" data-agt-val="bgStarSize">${curStarPx}px</span>
-              </div>
-              <div class="agt-chip-row">
-                ${[
-                  ['sm', '小'],
-                  ['md', '中'],
-                  ['lg', '大'],
-                  ['xl', '超大']
-                ].map(([k, lbl]) => `<button type="button" class="agt-chip ${curStarSize === k ? 'is-active' : ''}" data-agt-star-size="${k}">${lbl}</button>`).join('')}
-              </div>
-            </div>
-          ` : ''}
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"><span>👁 透明度</span><span class="agt-mono" data-agt-val="opacity">${curOpacity}%</span></div>
-          <input type="range" class="agt-range" min="35" max="100" step="5" value="${curOpacity}" data-agt-range="opacity" />
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"><span>🔄 待机轮换周期</span><span class="agt-mono" data-agt-val="idleRotateSec">${curIdleSec}s</span></div>
-          <input type="range" class="agt-range" min="3" max="60" step="1" value="${curIdleSec}" data-agt-range="idleRotateSec" />
-          <div class="agt-set-label" style="margin-top:6px;"><span>⚡ 思考轮换周期</span><span class="agt-mono" data-agt-val="thinkRotateSec">${curThinkSec}s</span></div>
-          <input type="range" class="agt-range" min="1" max="30" step="1" value="${curThinkSec}" data-agt-range="thinkRotateSec" />
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label">
-            <span>⏱️ 本地状态轮询</span>
-            <span class="agt-mono">${curPollMs === 1000 ? '1.0s 低速' : '0.4s 快速'}</span>
-          </div>
-          <div class="agt-chip-row">
-            <button type="button" class="agt-chip ${curPollMs === 400 ? 'is-active' : ''}" data-agt-poll-ms="400">快速 0.4s</button>
-            <button type="button" class="agt-chip ${curPollMs === 1000 ? 'is-active' : ''}" data-agt-poll-ms="1000">低速 1.0s</button>
-          </div>
-          <div class="agt-set-hint">${curPollMs === 1000
-            ? '轻微减少电量消耗与磁盘读写，对话报告与动画切换可能略微迟滞'
-            : '高频读取本地状态（不触发云端请求），姿态切换与完成报告响应最快'}</div>
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label">
-            <span>🔊 声音与提示音</span>
-            <span class="agt-mono" data-agt-val="volume">${curVol === 0 ? '0% (静音)' : `${curVol}%`}</span>
-          </div>
-          <input type="range" class="agt-range" min="0" max="100" step="1" value="${curVol}" data-agt-range="volume" />
-          <div class="agt-set-label" style="margin-top:6px;">
-            <span>互动音效</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundInteract !== false ? 'is-active' : ''}" data-agt-sound-pref="soundInteract">${hud.prefs.soundInteract !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>开始思考 / 异步恢复</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundStart !== false ? 'is-active' : ''}" data-agt-sound-pref="soundStart">${hud.prefs.soundStart !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>前台 · 任务完成</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundFgDone !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgDone">${hud.prefs.soundFgDone !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>前台 · 权限 / 提问卡住</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundFgAsk !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgAsk">${hud.prefs.soundFgAsk !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>前台 · 异常结束</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundFgError !== false ? 'is-active' : ''}" data-agt-sound-pref="soundFgError">${hud.prefs.soundFgError !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>后台 · 任务完成</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundBgDone !== false ? 'is-active' : ''}" data-agt-sound-pref="soundBgDone">${hud.prefs.soundBgDone !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>后台 · 权限 / 提问卡住</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundBgInterrupt !== false ? 'is-active' : ''}" data-agt-sound-pref="soundBgInterrupt">${hud.prefs.soundBgInterrupt !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>后台 · 异常结束</span>
-            <button type="button" class="agt-chip ${hud.prefs.soundBgError !== false ? 'is-active' : ''}" data-agt-sound-pref="soundBgError">${hud.prefs.soundBgError !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;margin-bottom:0;">
-            <span>窗口隐藏时保持推送与播音</span>
-            <button type="button" class="agt-chip ${hud.prefs.bgPushEnabled !== false ? 'is-active' : ''}" data-agt-sound-pref="bgPushEnabled">${hud.prefs.bgPushEnabled !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          <div class="agt-set-hint">关闭后，窗口最小化或被全屏遮挡期间暂停所有后台推送与提示音</div>
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label">
-            <span>📊 输入框下方统计栏</span>
-            <button type="button" class="agt-chip ${hud.prefs.showStatsBar !== false ? 'is-active' : ''}" data-agt-pet="toggle-statsbar">${hud.prefs.showStatsBar !== false ? '显示中' : '已隐藏'}</button>
-          </div>
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>💭 启用思考中忙碌气泡</span>
-            <button type="button" class="agt-chip ${hud.prefs.thinkingBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-think-bubble">${hud.prefs.thinkingBubble !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          ${hud.prefs.thinkingBubble !== false ? `
-            <div class="agt-set-label" style="margin-top:3px;padding-left:16px;font-size:11px;opacity:.9;">
-              <span>↳ 总是弹出</span>
-              <button type="button" class="agt-chip ${hud.prefs.thinkingBubbleAutoPop !== false ? 'is-active' : ''}" data-agt-pet="toggle-think-autopop">${hud.prefs.thinkingBubbleAutoPop !== false ? '已开启' : '已关闭'}</button>
-            </div>
-          ` : ''}
-          <div class="agt-set-label" style="margin-top:4px;">
-            <span>💬 对话完成报告</span>
-            <button type="button" class="agt-chip ${hud.prefs.turnCostBubble !== false ? 'is-active' : ''}" data-agt-pet="toggle-turn-bubble">${hud.prefs.turnCostBubble !== false ? '已开启' : '已关闭'}</button>
-          </div>
-          ${hud.prefs.turnCostBubble !== false ? `
-            <div class="agt-set-sub">
-              <div class="agt-set-label" style="font-size:11px;margin-bottom:4px;">
-                <span>报告额度获取</span>
-              </div>
-              <div class="agt-chip-row">
-                ${[
-                  ['off', '关闭'],
-                  ['cache', '仅缓存'],
-                  ['standard', '标准']
-                ].map(([k, lbl]) => `<button type="button" class="agt-chip ${curTurnQuota === k ? 'is-active' : ''}" data-agt-turn-quota="${k}">${lbl}</button>`).join('')}
-              </div>
-              <div class="agt-set-hint">${
-                curTurnQuota === 'off'
-                  ? '关闭报告内额度显示（仅展示命中与上下文），完全安全；若在思考中途开启，当前轮次的额度报告可能不准确'
-                  : (curTurnQuota === 'cache'
-                      ? '仅读取本地缓存，零穿透风险但消耗显示可能不准确'
-                      : '结算时对比并获取准确额度消耗（默认）')
-              }</div>
-            </div>
-          ` : `
-            <div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度；若在思考中途开启，当前轮次的额度报告可能不准确</div>
-          `}
-          <div class="agt-set-label" style="margin-top:8px;${!curCostColor ? 'margin-bottom:0;' : ''}">
-            <span>🎨 消耗预警着色</span>
-            <span style="display:inline-flex;align-items:center;gap:4px;">
-              ${curCostColor ? `
-                <button type="button" class="agt-chip" data-agt-pet="reset-cost-tiers"${isDefaultTiers ? ' style="opacity:.45;"' : ''} title="恢复默认阈值 (5h: 10%/20%, 周: 3%/8%)">重置</button>
-                <button type="button" class="agt-chip ${curFullRange ? 'is-active' : ''}" data-agt-pet="toggle-cost-range" title="切换 0~30% 高精度区间 / 0~100% 全区间">全区间</button>
-              ` : ''}
-              <button type="button" class="agt-chip ${curCostColor ? 'is-active' : ''}" data-agt-pet="toggle-cost-color">${curCostColor ? '已开启' : '已关闭'}</button>
-            </span>
-          </div>
-          ${curCostColor ? `
-            <div class="agt-set-sub">
-              ${renderDualThresholdBlockHtml('5h', '5h 窗口', pair5h, curFullRange)}
-              ${renderDualThresholdBlockHtml('weekly', '周窗口', pairWeek, curFullRange, 'margin-top:7px;')}
-            </div>
-          ` : `
-            <div class="agt-set-hint">关闭后，完成报告与任务记录中的额度消耗统一显示为蓝色</div>
-          `}
-          <div class="agt-set-label" style="margin-top:8px;margin-bottom:4px;">
-            <span>⚡ 思考中实时额度</span>
-          </div>
-          <div class="agt-chip-row">
-            <button type="button" class="agt-chip ${curThinkQuota === 'off' ? 'is-active' : ''}" data-agt-think-quota="off">关闭</button>
-            <button type="button" class="agt-chip ${curThinkQuota === 'cache' ? 'is-active' : ''}" data-agt-think-quota="cache">仅缓存</button>
-            <button type="button" class="agt-chip agt-chip-danger ${curThinkQuota === 'force' ? 'is-active' : ''}" data-agt-think-quota="force">!! 实时 !!</button>
-          </div>
-          <div class="agt-set-hint ${curThinkQuota === 'force' ? 'is-danger' : ''}">${
-            curThinkQuota === 'off'
-              ? '思考期间不查询额度，待回合结束后统一结算（默认）'
-              : (curThinkQuota === 'cache'
-                  ? '平衡安全与效果，思考中按锁读取本地缓存，数值可能滞后'
-                  : '!! 思考中每 5s 强制穿透查询最新额度，数值准确但存在云端探测风险 !!')
-          }</div>
-        </div>
-
-        <div class="agt-set-row">
-          <div class="agt-set-label"><span>📍 贴边停靠角落 (支持直接拖拽)</span></div>
-          <div class="agt-chip-row">
-            ${[
-              ['bottom-right', '右下角'],
-              ['bottom-left', '左下角'],
-              ['top-right', '右上角'],
-              ['top-left', '左上角']
-            ].map(([k, lbl]) => `<button type="button" class="agt-chip ${curCorner === k ? 'is-active' : ''}" data-agt-corner="${k}">${lbl}</button>`).join('')}
+              ['basic', '基础'],
+              ['session', '会话'],
+              ['sound', '音效'],
+              ['advanced', '高级']
+            ].map(([k, lbl]) => `<button type="button" class="agt-tab-btn${curTab === k ? ' is-active' : ''}" data-agt-tab="${k}">${lbl}</button>`).join('')}
           </div>
         </div>
       `;
-      panel.scrollTop = prevTop;
+      panel.scrollTop = 0;
+      const newBody = panel.querySelector('.agt-scroll-body');
+      if (newBody) newBody.scrollTop = prevScroll;
     }
 
     function updatePetWidget() {
@@ -5918,6 +6616,9 @@
     function mountPetWidget() {
       if (hud.prefs.enabled === false) {
         clearPoseRotationTimer();
+        clearIdleAutoPopTimer();
+        clearStage2FallbackTimer();
+        clearDoneSilentTimer();
         clearStage4PokeHold();
         clearRefreshHoldState();
         const old = document.getElementById(IDS.petRoot);
@@ -6341,7 +7042,19 @@
       root.addEventListener('pointerup', finishDualDrag);
       root.addEventListener('pointercancel', finishDualDrag);
 
+      root.addEventListener('keyup', (e) => {
+        const formEl = e.target && e.target.closest ? e.target.closest('input, select, textarea') : null;
+        if (formEl) {
+          e.stopPropagation();
+        }
+      });
+
       root.addEventListener('keydown', (e) => {
+        const formEl = e.target && e.target.closest ? e.target.closest('input, select, textarea') : null;
+        if (formEl) {
+          e.stopPropagation();
+          return;
+        }
         const thumbEl = e.target && e.target.closest ? e.target.closest('[data-agt-thumb]') : null;
         if (!thumbEl) return;
         const trackEl = thumbEl.closest('[data-agt-dual-track]');
@@ -6374,6 +7087,152 @@
 
       // Click handlers inside right-click card & settings panel
       root.addEventListener('click', (e) => {
+        const tabEl = e.target && e.target.closest ? e.target.closest('[data-agt-tab]') : null;
+        if (tabEl) {
+          e.stopPropagation();
+          const nextTab = tabEl.getAttribute('data-agt-tab');
+          if (['basic', 'session', 'sound', 'advanced'].includes(nextTab) && hud.settingsTab !== nextTab) {
+            hud.settingsTab = nextTab;
+            renderSettingsPanel(true);
+          }
+          return;
+        }
+
+        const schedEl = e.target && e.target.closest ? e.target.closest('[data-agt-sched]') : null;
+        if (schedEl) {
+          e.stopPropagation();
+          const nextMode = schedEl.getAttribute('data-agt-sched');
+          if (['workday', 'work', 'chill'].includes(nextMode) && hud.prefs.scheduleMode !== nextMode) {
+            if (hud.bubbleStage === 1 || hud.bubbleStage === 2) {
+              hud.scheduleDirtyForStage1 = true;
+            }
+            savePrefsPatch({ scheduleMode: nextMode });
+            renderTelemetryCard();
+          }
+          return;
+        }
+
+        const togEl = e.target && e.target.closest ? e.target.closest('[data-agt-toggle]') : null;
+        if (togEl) {
+          e.stopPropagation();
+          const key = togEl.getAttribute('data-agt-toggle');
+          if (key === 'idleRotateOn') {
+            const cur = Number(hud.prefs.idleRotateSec) || 0;
+            if (cur > 0) {
+              hud.lastNonZeroIdleSec = cur;
+              savePrefsPatch({ idleRotateSec: 0 });
+            } else {
+              savePrefsPatch({ idleRotateSec: hud.lastNonZeroIdleSec > 0 ? hud.lastNonZeroIdleSec : 30 });
+            }
+            schedulePoseRotation();
+            renderSettingsPanel(false);
+          } else if (key === 'thinkRotateOn') {
+            const cur = Number(hud.prefs.thinkRotateSec) || 0;
+            if (cur > 0) {
+              hud.lastNonZeroThinkSec = cur;
+              savePrefsPatch({ thinkRotateSec: 0 });
+            } else {
+              savePrefsPatch({ thinkRotateSec: hud.lastNonZeroThinkSec > 0 ? hud.lastNonZeroThinkSec : 5 });
+            }
+            schedulePoseRotation();
+            renderSettingsPanel(false);
+          } else if (key === 'bgStarEnabled') {
+            savePrefsPatch({ bgStarEnabled: hud.prefs.bgStarEnabled === false });
+            renderSettingsPanel(false);
+          } else if (key === 'showStatsBar') {
+            savePrefsPatch({ showStatsBar: hud.prefs.showStatsBar === false });
+            mountStatsBarOnly();
+            updateStatsBar();
+            renderSettingsPanel(false);
+          } else if (key === 'idleBubbleAutoPop') {
+            const next = hud.prefs.idleBubbleAutoPop !== true;
+            savePrefsPatch({ idleBubbleAutoPop: next });
+            if (next) {
+              hud.idleBubbleDismissed = false;
+              scheduleIdleBubbleAutoPop(5000);
+            } else {
+              clearIdleAutoPopTimer();
+            }
+            renderSettingsPanel(false);
+          } else if (key === 'thinkingBubble') {
+            const next = hud.prefs.thinkingBubble === false;
+            if (next) hud.stage4TurnEvaluated = false;
+            savePrefsPatch({ thinkingBubble: next });
+            renderSettingsPanel(false);
+          } else if (key === 'thinkingBubbleAutoPop') {
+            const next = hud.prefs.thinkingBubbleAutoPop === false;
+            if (next) hud.stage4TurnEvaluated = false;
+            savePrefsPatch({ thinkingBubbleAutoPop: next });
+            renderSettingsPanel(false);
+          } else if (key === 'turnCostBubble') {
+            savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
+            renderSettingsPanel(false);
+          } else if (key === 'turnCostColor') {
+            const next = hud.prefs.turnCostColor === false;
+            savePrefsPatch({ turnCostColor: next });
+            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
+            renderSettingsPanel(false);
+          } else if (key === 'soundMaster') {
+            const next = hud.prefs.soundMaster === false;
+            savePrefsPatch({ soundMaster: next });
+            if (!next) {
+              suspendAudioNow();
+            }
+            renderSettingsPanel(false);
+          } else if ([
+            'soundInteract',
+            'soundStart',
+            'soundFgDone',
+            'soundFgAsk',
+            'soundFgError',
+            'soundBgDone',
+            'soundBgInterrupt',
+            'soundBgError',
+            'bgPushEnabled'
+          ].includes(key)) {
+            const next = hud.prefs[key] === false;
+            savePrefsPatch({ [key]: next });
+            if (key === 'bgPushEnabled') {
+              syncVisibilityToMain();
+              if (!next && document.hidden) suspendAudioNow();
+            }
+            renderSettingsPanel(false);
+          } else if (key === 'cloudQuotaDetect') {
+            const next = hud.prefs.cloudQuotaDetect === false;
+            savePrefsPatch({ cloudQuotaDetect: next });
+            if (!next) clearCloudStarNow();
+            renderSettingsPanel(false);
+          } else if (key === 'cloudQuotaStar') {
+            const next = hud.prefs.cloudQuotaStar === false;
+            savePrefsPatch({ cloudQuotaStar: next });
+            if (!next) clearCloudStarNow();
+            renderSettingsPanel(false);
+          } else if (key === 'cloudQuotaReset') {
+            savePrefsPatch({ cloudQuotaReset: hud.prefs.cloudQuotaReset === false });
+            renderSettingsPanel(false);
+          } else if (key === 'cloudQuotaPokeClear') {
+            savePrefsPatch({ cloudQuotaPokeClear: hud.prefs.cloudQuotaPokeClear !== true });
+            renderSettingsPanel(false);
+          } else if (key === 'debugRpcAudit') {
+            savePrefsPatch({ debugRpcAudit: hud.prefs.debugRpcAudit === false });
+            renderSettingsPanel(false);
+          }
+          return;
+        }
+
+        const idlePresetEl = e.target && e.target.closest ? e.target.closest('[data-agt-idle-preset]') : null;
+        if (idlePresetEl) {
+          e.stopPropagation();
+          const sec = Number(idlePresetEl.getAttribute('data-agt-idle-preset'));
+          if ([180, 300, 600].includes(sec)) {
+            hud.lastNonZeroIdleSec = sec;
+            savePrefsPatch({ idleRotateSec: sec });
+            schedulePoseRotation();
+            renderSettingsPanel(false);
+          }
+          return;
+        }
+
         const actEl = e.target && e.target.closest ? e.target.closest('[data-agt-pet]') : null;
         if (actEl) {
           e.stopPropagation();
@@ -6386,6 +7245,7 @@
             syncPanelVisibility();
             void fetchAndRefreshReports();
           } else if (act === 'open-settings') {
+            hud.rawUserNameInput = typeof hud.prefs.userName === 'string' ? hud.prefs.userName : '';
             hud.panelMode = 'settings';
             syncPanelVisibility();
           } else if (act === 'back-card') {
@@ -6400,29 +7260,6 @@
             }
             void refreshContextOnly();
             void requestQuotaUpdate('natural');
-          } else if (act === 'toggle-statsbar') {
-            savePrefsPatch({ showStatsBar: hud.prefs.showStatsBar === false });
-            mountStatsBarOnly();
-            updateStatsBar();
-            renderSettingsPanel();
-          } else if (act === 'toggle-think-bubble') {
-            const next = hud.prefs.thinkingBubble === false;
-            if (next) hud.stage4TurnEvaluated = false;
-            savePrefsPatch({ thinkingBubble: next });
-            renderSettingsPanel();
-          } else if (act === 'toggle-think-autopop') {
-            const next = hud.prefs.thinkingBubbleAutoPop === false;
-            if (next) hud.stage4TurnEvaluated = false;
-            savePrefsPatch({ thinkingBubbleAutoPop: next });
-            renderSettingsPanel();
-          } else if (act === 'toggle-turn-bubble') {
-            savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
-            renderSettingsPanel();
-          } else if (act === 'toggle-cost-color') {
-            const next = hud.prefs.turnCostColor === false;
-            savePrefsPatch({ turnCostColor: next });
-            if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
-            renderSettingsPanel();
           } else if (act === 'toggle-cost-range') {
             const nextFull = hud.prefs.turnCostFullRange !== true;
             const patch = {
@@ -6432,7 +7269,7 @@
             };
             savePrefsPatch(patch);
             if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
-            renderSettingsPanel();
+            renderSettingsPanel(false);
           } else if (act === 'reset-cost-tiers') {
             savePrefsPatch({
               turnCostFullRange: false,
@@ -6440,10 +7277,7 @@
               turnCostWeek: [...DEFAULT_TURN_COST_WEEK]
             });
             if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
-            renderSettingsPanel();
-          } else if (act === 'toggle-bg-star') {
-            savePrefsPatch({ bgStarEnabled: hud.prefs.bgStarEnabled === false });
-            renderSettingsPanel();
+            renderSettingsPanel(false);
           }
           return;
         }
@@ -6454,33 +7288,7 @@
           const nextStarSize = starSizeEl.getAttribute('data-agt-star-size');
           if (Object.prototype.hasOwnProperty.call(STAR_SIZE_RATIOS, nextStarSize)) {
             savePrefsPatch({ bgStarSize: nextStarSize });
-            renderSettingsPanel();
-          }
-          return;
-        }
-
-        const soundPrefEl = e.target && e.target.closest ? e.target.closest('[data-agt-sound-pref]') : null;
-        if (soundPrefEl) {
-          e.stopPropagation();
-          const prefKey = soundPrefEl.getAttribute('data-agt-sound-pref');
-          if ([
-            'soundInteract',
-            'soundStart',
-            'soundFgDone',
-            'soundFgAsk',
-            'soundFgError',
-            'soundBgDone',
-            'soundBgInterrupt',
-            'soundBgError',
-            'bgPushEnabled'
-          ].includes(prefKey)) {
-            const next = hud.prefs[prefKey] === false;
-            savePrefsPatch({ [prefKey]: next });
-            if (prefKey === 'bgPushEnabled') {
-              syncVisibilityToMain();
-              if (!next && document.hidden) suspendAudioNow();
-            }
-            renderSettingsPanel();
+            renderSettingsPanel(false);
           }
           return;
         }
@@ -6490,18 +7298,7 @@
           e.stopPropagation();
           const nextScale = Math.max(0.65, Math.min(1.6, Math.round(Number(bubbleSizeEl.getAttribute('data-agt-bubble-size')) * 100) / 100));
           savePrefsPatch({ bubbleScale: nextScale });
-          renderSettingsPanel();
-          return;
-        }
-
-        const bubbleStepEl = e.target && e.target.closest ? e.target.closest('[data-agt-bubble-step]') : null;
-        if (bubbleStepEl) {
-          e.stopPropagation();
-          const cur = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
-          const delta = Number(bubbleStepEl.getAttribute('data-agt-bubble-step')) || 0;
-          const nextScale = Math.max(0.65, Math.min(1.6, Math.round((cur + delta) * 100) / 100));
-          savePrefsPatch({ bubbleScale: nextScale });
-          renderSettingsPanel();
+          renderSettingsPanel(false);
           return;
         }
 
@@ -6510,7 +7307,7 @@
           e.stopPropagation();
           const nextMs = Number(pollEl.getAttribute('data-agt-poll-ms')) === 1000 ? 1000 : 400;
           savePrefsPatch({ contextPollMs: nextMs });
-          renderSettingsPanel();
+          renderSettingsPanel(false);
           return;
         }
 
@@ -6521,7 +7318,7 @@
           if (['off', 'cache', 'standard'].includes(mode)) {
             savePrefsPatch({ turnQuotaMode: mode });
             if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
-            renderSettingsPanel();
+            renderSettingsPanel(false);
           }
           return;
         }
@@ -6533,30 +7330,36 @@
           if (['off', 'cache', 'force'].includes(mode)) {
             savePrefsPatch({ thinkingQuotaMode: mode });
             syncThinkingQuotaTimer();
-            renderSettingsPanel();
+            renderSettingsPanel(false);
+          }
+          return;
+        }
+      });
+
+      // Live slider & text input without CSS transition jitter or IME interruption
+      root.addEventListener('input', (e) => {
+        const nameInput = e.target && e.target.closest ? e.target.closest('[data-agt-input="userName"]') : null;
+        if (nameInput) {
+          hud.rawUserNameInput = nameInput.value;
+          const res = measureAndClipUserName(nameInput.value, 3.0);
+          nameInput.classList.toggle('is-over', res.isOver);
+          const badge = root.querySelector('[data-agt-val="userNameBadge"]');
+          if (badge) {
+            badge.innerHTML = res.isOver
+              ? '<span class="agt-name-warn">称呼太长喵！</span>'
+              : `<span class="agt-mono" style="font-size:10px;opacity:.72;">${res.clipped ? esc(res.clipped) : '默认: 搭档'}</span>`;
+          }
+          const hint = root.querySelector('[data-agt-val="userNameHint"]');
+          if (hint) {
+            hint.style.display = res.isOver ? '' : 'none';
+            hint.innerHTML = `超出 3 个全角字宽，实际生效取前 3 字：<strong>${esc(res.clipped)}</strong>`;
+          }
+          if (hud.prefs.userName !== res.clipped) {
+            savePrefsPatch({ userName: res.clipped });
           }
           return;
         }
 
-        const cornerEl = e.target && e.target.closest ? e.target.closest('[data-agt-corner]') : null;
-        if (cornerEl) {
-          e.stopPropagation();
-          const key = cornerEl.getAttribute('data-agt-corner');
-          const [vAnchor, hAnchor] = key.split('-');
-          const anchor = {
-            v: 2,
-            hAnchor: hAnchor === 'left' ? 'left' : 'right',
-            hDist: 0,
-            vAnchor: vAnchor === 'top' ? 'top' : 'bottom',
-            vDist: vAnchor === 'top' ? 36 : 0
-          };
-          savePrefsPatch({ anchor });
-          renderSettingsPanel();
-        }
-      });
-
-      // Live slider input without CSS transition jitter
-      root.addEventListener('input', (e) => {
         const range = e.target && e.target.closest ? e.target.closest('[data-agt-range]') : null;
         if (!range) return;
         const kind = range.getAttribute('data-agt-range');
@@ -6575,13 +7378,20 @@
           if (lbl) lbl.textContent = `${val}%`;
           applyPetPositionFromAnchor();
         } else if (kind === 'idleRotateSec') {
-          hud.prefs.idleRotateSec = Math.round(val);
+          const sec = Math.max(5, Math.min(60, Math.round(val)));
+          hud.prefs.idleRotateSec = sec;
+          hud.lastNonZeroIdleSec = sec;
+          range.classList.remove('is-dimmed');
+          const presetBtns = root.querySelectorAll('[data-agt-idle-preset]');
+          for (let i = 0; i < presetBtns.length; i++) presetBtns[i].classList.remove('is-active');
           const lbl = root.querySelector('[data-agt-val="idleRotateSec"]');
-          if (lbl) lbl.textContent = `${Math.round(val)}s`;
+          if (lbl) lbl.textContent = fmtIdleSecLabel(sec);
         } else if (kind === 'thinkRotateSec') {
-          hud.prefs.thinkRotateSec = Math.round(val);
+          const sec = Math.max(5, Math.min(30, Math.round(val)));
+          hud.prefs.thinkRotateSec = sec;
+          hud.lastNonZeroThinkSec = sec;
           const lbl = root.querySelector('[data-agt-val="thinkRotateSec"]');
-          if (lbl) lbl.textContent = `${Math.round(val)}s`;
+          if (lbl) lbl.textContent = `${sec}s`;
         } else if (kind === 'volume') {
           const pct = Math.max(0, Math.min(100, Math.round(val)));
           hud.prefs.volume = pct / 100;
@@ -6592,6 +7402,22 @@
       });
 
       root.addEventListener('change', (e) => {
+        const bdayEl = e.target && e.target.closest ? e.target.closest('[data-agt-bday]') : null;
+        if (bdayEl) {
+          const mSel = root.querySelector('[data-agt-bday="month"]');
+          const dSel = root.querySelector('[data-agt-bday="day"]');
+          const m = Number(mSel ? mSel.value : 0);
+          let nextBirthday = '';
+          if (m >= 1 && m <= 12) {
+            const maxD = BDAY_MONTH_DAYS[m] || 31;
+            const d = Math.min(maxD, Math.max(1, Number(dSel ? dSel.value : 1) || 1));
+            nextBirthday = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          }
+          savePrefsPatch({ userBirthday: nextBirthday });
+          renderSettingsPanel(false);
+          return;
+        }
+
         const range = e.target && e.target.closest ? e.target.closest('[data-agt-range]') : null;
         if (!range) return;
         root.classList.remove('is-resizing');
@@ -6602,10 +7428,14 @@
         } else if (kind === 'opacity') {
           savePrefsPatch({ opacity: Math.round(val) / 100 });
         } else if (kind === 'idleRotateSec') {
-          savePrefsPatch({ idleRotateSec: Math.round(val) });
+          const sec = Math.max(5, Math.min(60, Math.round(val)));
+          hud.lastNonZeroIdleSec = sec;
+          savePrefsPatch({ idleRotateSec: sec });
           schedulePoseRotation();
         } else if (kind === 'thinkRotateSec') {
-          savePrefsPatch({ thinkRotateSec: Math.round(val) });
+          const sec = Math.max(5, Math.min(30, Math.round(val)));
+          hud.lastNonZeroThinkSec = sec;
+          savePrefsPatch({ thinkRotateSec: sec });
           schedulePoseRotation();
         } else if (kind === 'volume') {
           const pct = Math.max(0, Math.min(100, Math.round(val)));
@@ -6646,6 +7476,9 @@
       }
       if (data.quota) hud.quotaFetchSettled = true;
       if (Array.isArray(data.bgItems)) hud.bgItems = data.bgItems;
+      if (typeof data.cloudStarState === 'string') {
+        hud.cloudStarState = hud.panelMode === 'history' ? '' : data.cloudStarState;
+      }
       if (typeof data.reportCount === 'number') hud.reportCount = data.reportCount;
       if (typeof data.reportsRev === 'number') hud.reportsRev = data.reportsRev;
       const curActiveCid = String(
@@ -6766,11 +7599,19 @@
           }
           if (res.quota) hud.state.quota = res.quota;
           if (res.plan) hud.state.plan = res.plan;
+          if (typeof res.reportCount === 'number') hud.reportCount = res.reportCount;
+          if (typeof res.reportsRev === 'number') hud.reportsRev = res.reportsRev;
+          if (typeof res.cloudStarState === 'string') {
+            hud.cloudStarState = hud.panelMode === 'history' ? '' : res.cloudStarState;
+            updateBgStarDom();
+          }
           if (hud.bubbleStage > 0) {
             renderThoughtBubbleContent(false);
           }
           if (hud.panelMode === 'card') {
             renderTelemetryCard();
+          } else if (hud.panelMode === 'history' && hud.reportsRev !== hud.loadedReportsRev) {
+            void fetchAndRefreshReports();
           }
         } else if (mode !== 'boot-init' && hud.panelMode === 'card') {
           renderTelemetryCard();
@@ -6905,7 +7746,12 @@
         if (boot && typeof boot.pluginVersion === 'string' && boot.pluginVersion.trim()) {
           hud.pluginVersion = boot.pluginVersion.trim();
         }
-        if (boot && boot.prefs) hud.prefs = { ...hud.prefs, ...boot.prefs };
+        if (boot && boot.prefs) {
+          hud.prefs = { ...hud.prefs, ...boot.prefs };
+          hud.rawUserNameInput = typeof hud.prefs.userName === 'string' ? hud.prefs.userName : '';
+          if (Number(hud.prefs.idleRotateSec) > 0) hud.lastNonZeroIdleSec = Math.round(Number(hud.prefs.idleRotateSec));
+          if (Number(hud.prefs.thinkRotateSec) > 0) hud.lastNonZeroThinkSec = Math.round(Number(hud.prefs.thinkRotateSec));
+        }
         if (boot && boot.frames) {
           hud.frames = boot.frames;
           preloadFrameImages(hud.frames);
@@ -6933,6 +7779,7 @@
         mountPetWidget();
         void refreshContextOnly();
         void requestQuotaUpdate('boot-init');
+        scheduleIdleBubbleAutoPop(5000);
 
         // IME composition tracking + lazy audio unlock
         document.addEventListener('compositionstart', () => {
@@ -6995,6 +7842,7 @@
             abortRefreshChargeIfAny();
             flushPendingPatSave();
             clearPoseRotationTimer();
+            clearIdleAutoPopTimer();
             syncThinkingQuotaTimer();
             syncLocalCountdownTimer();
             if (hud.prefs.bgPushEnabled === false || getMasterVolume() <= 0.001) {
@@ -7014,6 +7862,7 @@
             updateStatsBar();
             updatePetWidget();
             void refreshContextOnly();
+            scheduleIdleBubbleAutoPop(5000);
           }
         });
         window.addEventListener('beforeunload', flushPendingPatSave);
@@ -7097,6 +7946,7 @@
 
         document.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
+            if (hud.composing || e.isComposing || e.keyCode === 229) return;
             if (hud.panelMode) {
               hud.panelMode = '';
               syncPanelVisibility();
@@ -7107,6 +7957,9 @@
               return;
             }
             if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
+              hud.idleBubbleDismissed = true;
+              clearIdleAutoPopTimer();
+              clearStage2FallbackTimer();
               hud.bubbleStage = 0;
               renderThoughtBubbleContent(false);
               return;
