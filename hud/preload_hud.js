@@ -1046,6 +1046,10 @@
   font-weight: 700;
   color: #94a3b8;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  padding-right: 2px;
 }
 .agt-plan-free { color: #94A3B8; }
 .agt-plan-plus { color: #FFFFFF; }
@@ -2373,7 +2377,7 @@
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.10.3+1221',
+      pluginVersion: '0.10.4+1221',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -4033,11 +4037,11 @@
           ts: Date.now(),
           conv: null,
           quota: res.quota || null,
-          plan: res.plan || { planName: '', email: '', userName: '' }
+          plan: res.plan || { planName: '', rawPlanName: '' }
         };
       } else {
         if (res.quota) hud.state.quota = res.quota;
-        if (res.plan && res.plan.planName) hud.state.plan = res.plan;
+        if (res.plan) hud.state.plan = res.plan;
         if (typeof res.reportCount === 'number') hud.state.reportCount = res.reportCount;
         if (typeof res.reportsRev === 'number') hud.state.reportsRev = res.reportsRev;
       }
@@ -5844,7 +5848,7 @@
     }
 
     function getPlanTierCls(name) {
-      const s = String(name || '');
+      const s = String(name || '').replace(/[_-]+/g, ' ');
       if (/\bultra\b/i.test(s)) return 'agt-plan-ultra';
       if (/\bpro\b/i.test(s)) return 'agt-plan-pro';
       if (/\bplus\b/i.test(s)) return 'agt-plan-plus';
@@ -5905,7 +5909,9 @@
 
       const { conv, groups, activeGrp, targetFamily, matchError } = getQuotaMetrics();
       const quota = hud.state && hud.state.quota;
-      const planName = (hud.state && hud.state.plan && hud.state.plan.planName) || '';
+      const planObj = (hud.state && hud.state.plan) || null;
+      const planName = (planObj && planObj.planName) || '';
+      const planTitle = (planObj && planObj.rawPlanName) || planName;
 
       const ctxTok = conv ? (conv.contextTokens || 0) : 0;
       const ctxMax = conv ? (conv.contextMaxTokens || 0) : 0;
@@ -6049,7 +6055,7 @@
         <div>
           <div class="agt-card-sec-title is-quota-head">
             <span class="agt-card-sec-heading">剩余额度</span>
-            ${planName ? `<span class="agt-card-plan-val ${getPlanTierCls(planName)}">${esc(planName)}</span>` : ''}
+            ${planName ? `<span class="agt-card-plan-val ${getPlanTierCls(planName)}" title="${esc(planTitle)}">${esc(planName)}</span>` : ''}
           </div>
           ${quotaHtml}
         </div>
@@ -6379,7 +6385,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.3+1221';
+      const pluginVer = hud.pluginVersion || '0.10.4+1221';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -6603,8 +6609,8 @@
                   curTurnQuota === 'off'
                     ? '仅展示命中与上下文，不查额度'
                     : (curTurnQuota === 'cache'
-                        ? '仅读本地缓存，零穿透风险但可能滞后'
-                        : '结算时比对并获取准确额度消耗（默认）')
+                        ? '任务结束时仅读系统缓存额度，不查云端（可能滞后或不准）'
+                        : '任务结束时必定查询云端最新额度，消耗统计最准（默认）')
                 }</div>
               </div>
             ` : '<div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度</div>'}
@@ -7769,7 +7775,7 @@
         ...(hud.state || {}),
         ...data,
         quota: data.quota || (hud.state && hud.state.quota) || null,
-        plan: (data.plan && data.plan.planName) ? data.plan : ((hud.state && hud.state.plan) || data.plan)
+        plan: data.plan || (hud.state && hud.state.plan) || { planName: '', rawPlanName: '' }
       };
       if (!hud.waitEdgeSeeded) {
         hud.wasWaiting = isWaitingNow();
@@ -7859,7 +7865,7 @@
               ts: res.ts,
               conv: null,
               quota: null,
-              plan: { planName: '', email: '', userName: '' }
+              plan: { planName: '', rawPlanName: '' }
             };
           }
           if (res.quota) hud.state.quota = res.quota;

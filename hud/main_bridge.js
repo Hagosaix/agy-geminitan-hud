@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.3+1221';
+    const FALLBACK_PLUGIN_VERSION = '0.10.4+1221';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -553,6 +553,46 @@
       return null;
     }
 
+    function cleanUserTierField(val) {
+      if (typeof val !== 'string') return '';
+      const trimmed = val.trim();
+      if (!trimmed || /^(?:null|undefined)$/i.test(trimmed)) return '';
+      return trimmed;
+    }
+
+    function simplifyUserTierKeyword(text) {
+      if (!text) return '';
+      const norm = text.replace(/[_-]+/g, ' ');
+      if (/\bultra\b/i.test(norm)) return 'Ultra';
+      if (/\bpro\b/i.test(norm)) return 'Pro';
+      if (/\bplus\b/i.test(norm)) return 'Plus';
+      if (/\bfree\b/i.test(norm)) return 'Free';
+      return '';
+    }
+
+    function resolveUserPlan(userStatus) {
+      const us = userStatus && typeof userStatus === 'object' ? userStatus : null;
+      const ut = us ? us.userTier : null;
+      let tierName = '';
+      let tierId = '';
+      if (typeof ut === 'string') {
+        tierName = cleanUserTierField(ut);
+      } else if (ut && typeof ut === 'object') {
+        tierName = cleanUserTierField(ut.name);
+        tierId = cleanUserTierField(ut.id);
+      }
+      if (!tierName && !tierId) {
+        return { planName: '', rawPlanName: '', tierId: '' };
+      }
+      const simplified = simplifyUserTierKeyword(tierName) || simplifyUserTierKeyword(tierId);
+      const rawPlanName = tierName || tierId;
+      return {
+        planName: simplified || rawPlanName,
+        rawPlanName,
+        tierId
+      };
+    }
+
     // ===== [DEBUG BEGIN] RPC 请求审计日志模块 (可配置热开关 prefs.debugRpcAudit) =====
     const debugRpcAudit = (() => {
       const DEBUG_DIR = path.join(PLUGIN_DIR, 'debug_logs');
@@ -672,8 +712,12 @@
             return summarizeQuotaData(data);
           }
           if (method === 'GetUserStatus') {
-            const planName = data?.userStatus?.planStatus?.planInfo?.planName || 'unknown';
-            return `plan=${planName}`;
+            const resolved = resolveUserPlan(data && data.userStatus);
+            const legacyPlan = cleanUserTierField(data?.userStatus?.planStatus?.planInfo?.planName) || '-';
+            const rawTier = resolved.rawPlanName
+              ? `${resolved.rawPlanName}${resolved.tierId && resolved.tierId !== resolved.rawPlanName ? `[${resolved.tierId}]` : ''}`
+              : (resolved.tierId || '-');
+            return `plan=${resolved.planName || 'none'} (tier=${rawTier}, legacy=${legacyPlan})`;
           }
           if (method === 'GetCascadeModelConfigData') {
             const parsed = parseCascadeModelConfigs(data);
@@ -2035,7 +2079,7 @@
     const lsBridgeManager = (() => {
       const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
       const THINK_FORCE_LOCK_MS = 5000;       // 5s lock for thinking real-time force mode
-      const TURN_FORCE_GUARD_MS = 3000;       // 3s anti-spam guard for Stage 2 cloud force at turn-end
+      const TURN_FORCE_GUARD_MS = 3000;       // 3s anti-spam guard for cloud force at turn-end
       const FULL_FORCE_LOCK_MS = 15000;       // 15s anti-spam lock for 1s hold full refresh
       const FAIL_RETRY_BACKOFF_MS = 5000;     // 5s backoff when LS is unreachable/cold
       const UNKNOWN_MODEL_PROBE_MS = 60000;   // 60s cooldown when probing catalog for an unseen modelEnum
@@ -2056,7 +2100,6 @@
 
       // Quota Gatekeeper Layer
       let _cachedQuota = null;
-      let _rawQuotaFingerprint = '';
       let _lastQuotaAtMs = 0;
       let _lastQuotaFailAtMs = 0;
       let _lastThinkForceAtMs = 0;
@@ -2130,11 +2173,10 @@
               { origin: debugOrigin || (force ? 'force-status' : 'boot-init'), force: Boolean(force) } // [DEBUG]
             );
             if (res && res.userStatus) {
-              const us = res.userStatus;
+              const resolved = resolveUserPlan(res.userStatus);
               _cachedPlan = {
-                planName: (us.planStatus && us.planStatus.planInfo && us.planStatus.planInfo.planName) || '',
-                email: us.email || '',
-                userName: us.name || ''
+                planName: resolved.planName,
+                rawPlanName: resolved.rawPlanName
               };
               _lastPlanFailAtMs = 0;
             } else {
@@ -2206,7 +2248,7 @@
         const isForce = Boolean(forceRemote);
         if (_quotaInFlight) {
           if (_quotaInFlight.isForce) {
-            if (isForce && (forceOrigin === 'turn-end' || forceOrigin === 'turn-end-s2')) _quotaInFlight.markTurnForce = true;
+            if (isForce && forceOrigin === 'turn-end') _quotaInFlight.markTurnForce = true;
             if (isForce && forceOrigin === 'thinking') _quotaInFlight.markThinkForce = true;
             debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
             return _quotaInFlight.promise;
@@ -2221,7 +2263,7 @@
           promise: null,
           isForce,
           markThinkForce: isForce && forceOrigin === 'thinking',
-          markTurnForce: isForce && (forceOrigin === 'turn-end' || forceOrigin === 'turn-end-s2' || forceOrigin === 'full')
+          markTurnForce: isForce && (forceOrigin === 'turn-end' || forceOrigin === 'full')
         };
         flight.promise = (async () => {
           try {
@@ -2238,9 +2280,7 @@
               const summary = parseUserQuotaSummary(res);
               if (summary) {
                 const doneAt = Date.now();
-                const nextFp = computeRawQuotaFingerprint(res);
                 _cachedQuota = { ...summary, fetchedAtMs: doneAt };
-                _rawQuotaFingerprint = nextFp;
                 _lastQuotaAtMs = doneAt;
                 _lastQuotaFailAtMs = 0;
                 if (flight.markThinkForce) _lastThinkForceAtMs = doneAt;
@@ -2272,7 +2312,7 @@
       }
 
       function getPlanSnapshot() {
-        return _cachedPlan || { planName: '', email: '', userName: '' };
+        return _cachedPlan;
       }
 
       function getQuotaInfoNatural() {
@@ -2293,31 +2333,28 @@
       }
 
       async function getQuotaForceTurnEnd() {
-        const prevFp = _rawQuotaFingerprint;
-        if (_quotaInFlight) {
-          if (_quotaInFlight.isForce) {
-            _quotaInFlight.markTurnForce = true;
-            debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
-            return _quotaInFlight.promise;
-          }
-          await _quotaInFlight.promise;
-          if (prevFp && _rawQuotaFingerprint && _rawQuotaFingerprint !== prevFp) {
-            return _cachedQuota;
-          }
+        if (_quotaInFlight && _quotaInFlight.isForce) {
+          _quotaInFlight.markTurnForce = true;
+          debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+          return _quotaInFlight.promise;
         }
-        // Stage 1: Always inspect local 127.0.0.1 LS memory cache first (0 cloud penetration)
-        if (_cachedQuota && prevFp) {
-          await _runQuotaFetch(false, 'turn-end-s1'); // [DEBUG] origin='turn-end-s1'
-          if (_rawQuotaFingerprint && _rawQuotaFingerprint !== prevFp) {
-            return _cachedQuota;
-          }
-        }
-        // Stage 2: Gate cloud-penetrating remote force behind dedicated 3s turn-force cooldown
         if (_cachedQuota && _lastTurnForceAtMs > 0 && Date.now() - _lastTurnForceAtMs < TURN_FORCE_GUARD_MS) {
           debugRpcAudit.recordSkip('turnGuard'); // [DEBUG]
           return _cachedQuota;
         }
-        return _runQuotaFetch(true, 'turn-end-s2'); // [DEBUG] origin='turn-end-s2'
+        if (_quotaInFlight && !_quotaInFlight.isForce) {
+          await _quotaInFlight.promise;
+          if (_quotaInFlight && _quotaInFlight.isForce) {
+            _quotaInFlight.markTurnForce = true;
+            debugRpcAudit.recordSkip('inFlight'); // [DEBUG]
+            return _quotaInFlight.promise;
+          }
+          if (_cachedQuota && _lastTurnForceAtMs > 0 && Date.now() - _lastTurnForceAtMs < TURN_FORCE_GUARD_MS) {
+            debugRpcAudit.recordSkip('turnGuard'); // [DEBUG]
+            return _cachedQuota;
+          }
+        }
+        return _runQuotaFetch(true, 'turn-end'); // [DEBUG] origin='turn-end'
       }
 
       async function getQuotaForceAtThinking() {
@@ -2772,7 +2809,7 @@
 
       function onQuotaUpdated(quotaSummary, origin = '') {
         if (!quotaSummary || !Array.isArray(quotaSummary.groups)) return;
-        const isTurnEndOrigin = origin === 'turn-end' || origin === 'turn-end-s1' || origin === 'turn-end-s2';
+        const isTurnEndOrigin = origin === 'turn-end';
         const isThinkingOrigin = origin === 'thinking';
         const isClusterIdle =
           _activeTurns.size === 0 &&

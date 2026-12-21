@@ -1,3 +1,30 @@
+# v0.10.4+1221 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.3+1221` 的回合结算额度准确度优化、订阅等级 `userTier` 字段解析适配与全量云端交互透明告知更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 改动与调整
+
+### 完成报告「标准」额度结算改为直接查询云端与全量云端触发点明文告知
+- **简述**：将任务完成报告默认的「标准」额度结算调整为任务结束时直接向云端查询最新额度（带并发合并与 `3 秒` 防连发保护），解决本地语言服务缓存滞后导致本轮消耗漏算及后续空闲期误报 `云端 ▼` 的问题；同时润色设置面板「报告额度获取」提示，并在 `docs/RISK_NOTICE.md` 与 `docs/MANUAL.md` 中明文列出所有涉及云端的触发时机与关闭方式。
+- **开发详述**：
+  - `hud/main_bridge.js`（`lsBridgeManager.getQuotaForceTurnEnd` & `bgTracker.onQuotaUpdated`）：移除 `_rawQuotaFingerprint` 与旧版 `Stage 1 (turn-end-s1)` 本地缓存指纹比对短路（官方 Language Server 在回合结束时不会自动刷新配额，其独立后台轮询会导致 `turn-end-s1` 误采待机期或长回合半途快照），统一收口为 `_runQuotaFetch(true, 'turn-end')` 直接调用 `RetrieveUserQuotaSummary({ forceRefresh: true })`，保留 `inFlight` 全局并发合并与 `TURN_FORCE_GUARD_MS = 3000`（`turnGuard`）冷却保护；`isTurnEndOrigin` 同步简化为 `origin === 'turn-end'`。
+  - `hud/preload_hud.js` & `docs/RISK_NOTICE.md` & `docs/MANUAL.md`：更新设置面板 `会话 → 报告额度获取` 的 `标准` / `仅缓存` 动态提示文案；重构 `RISK_NOTICE.md` 第 2 节为分级明文告知清单（逐项说明全部 3 处显式云端强刷点、客户端启动单次初始化与零主动穿透的日常操作边界），并同步对齐 `MANUAL.md` 第 5.1、6.1、6.2 节与审计日志 `origin` 枚举说明。
+
+---
+
+## 问题修复
+
+### 订阅方案（`userTier`）字段解析适配与信息卡长方案名溢出防护
+- **简述**：修复新版接口下右键信息卡订阅方案等级可能无法识别或显示过长挤压布局的问题，自动提炼 `Ultra / Pro / Plus / Free` 等级着色展示，并支持鼠标悬停查看完整原始方案名称。
+- **开发详述**：
+  - `hud/main_bridge.js`：新增 `cleanUserTierField()`、`simplifyUserTierKeyword()` 与 `resolveUserPlan()`，将 `GetUserStatus` 的订阅等级读取源由旧字段 `userStatus.planStatus.planInfo.planName` 迁移至 `userStatus.userTier`（兼容字符串与 `{ name, id }` 对象），主进程缓存结构精简为 `{ planName, rawPlanName }`（移除未使用的 `email / userName`）；`debugRpcAudit` 审计摘要同步记录 `plan=<简写> (tier=<原始值>, legacy=<旧字段>)`。
+  - `hud/preload_hud.js`：`getPlanTierCls()` 支持下划线/连字符分隔匹配；右键信息卡 `.agt-card-plan-val` 补齐 `overflow: hidden; text-overflow: ellipsis; min-width: 0` 防溢出样式与 `title="${esc(planTitle)}"` 完整方案名悬停提示，并修正 `plan` 空态同步覆盖条件。
+
+---
+
 # v0.10.3+1221 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（自 `v0.10.1+1221` 累计集成内部 `0.10.2` 上下文 Token 计算修复与本轮 `0.10.3` 挂件完成态 / 姿态轮换状态机健壮性修复）。
