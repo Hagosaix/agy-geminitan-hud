@@ -1,3 +1,27 @@
+# v0.10.3+1221 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（自 `v0.10.1+1221` 累计集成内部 `0.10.2` 上下文 Token 计算修复与本轮 `0.10.3` 挂件完成态 / 姿态轮换状态机健壮性修复）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 问题修复
+
+### 上下文 Token 口径修正与多模态估算误覆盖修复
+- **简述**：修正单步上下文 Token 统计口径，将当前步输出 Token 纳入上下文占用，同时修复发送图片等多模态内容时，服务端粗估 Token 反而覆写掉真实上下文数值导致占比虚高的问题。
+- **开发详述**：
+  - `hud/main_bridge.js`（planner step Token 解析）：先合并同 `stepIdx` 已有记录 `prevTok` 得到有效 `effInTok / effCacheTok / effOutTok`；`baseContextTokens` 仍基于 `promptTok = effInTok + effCacheTok` 推算，而 `lastPlannerTokens` 与 `contextTokens` 更新为 `promptTok + effOutTok`，避免漏算本步输出或被分段回调覆盖归零。
+  - `hud/main_bridge.js`（实时上下文与回合结算 `afterCtxTok`）：将 `Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0)` 调整为 `(parsed.postCompactPending || parsed.contextTokens > 0) ? parsed.contextTokens : (gm.estimatedTokensUsed || 0)`，只要已解析出真实上下文即优先采用，仅在尚无真实值时回退 `estimatedTokensUsed`。
+
+### 挂件完成态残留、姿态轮换漏挂与瞬时动画切态修复
+- **简述**：修复挂件在回合结束、切窗回焦、戳一戳/三连戳彩蛋结束后偶发的立绘停止轮换、完成态姿态卡死或思考态同步滞后问题；在设置中关闭「任务完成报告」时也会立即收起当前残留的完成态。
+- **开发详述**：
+  - `hud/preload_hud.js`（姿态轮换统一与防漏挂）：抽离 `resolvePoseRotateSec(pose)` 与 `canRotatePoseNow(pose)` 收拢 `armStage2FallbackIfNeeded()` 与 `schedulePoseRotation()` 的重复逻辑；在 `updatePetPoseDom()` 中新增补挂分支（姿态未变但 `!hud.rotateTimer && canRotatePoseNow(nextPose)` 时自动重挂），并移除 `mountPetWidget`、`focus`、`visibilitychange` 处的冗余直接调用。
+  - `hud/preload_hud.js`（完成态 `doneState` 生命周期收口）：抽离 `resetDoneFieldsOnly()` 与 `clearTransientPoseTimers()`；调整 `finalizeTurnEnd()` 顺序，先 `clearDoneSilentTimer()` 并先调用 `showTurnCompletionBubble()` 或挂载 `doneSilentClearTimer`，再执行 `updatePetPoseDom(true)` 与面板刷新，消除渲染竞态；在 `updatePetPoseDom()` 入口增加孤儿完成态自愈兜底（`doneState && bubbleStage !== 3 && !doneSilentClearTimer` 时自动清理并重排 `scheduleIdleBubbleAutoPop(5000)`）；同步补全 `syncStage4State()` 切入思考前、关闭 `turnCostBubble` 开关及禁用卸载挂件（`enabled === false`）三处的状态清理。
+  - `hud/preload_hud.js`（瞬时动画与窗口回焦同步）：在 `easterTimer` 结束、`pokeTimer` 结束以及 `window.focus` 回调中，统一先执行 `syncThinkingTransition()` 再调用 `updatePetPoseDom()`。
+
+---
+
 # v0.10.1+1221 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.0+1220` 的体验打磨与安装兼容性维护更新，涵盖待机自动弹窗子开关与戳戳清零交互、四角星淡入淡出动画、全词库称呼动态泛化、安装器去特化共存与解包环境拦截，以及外围文档同步）。

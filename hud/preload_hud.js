@@ -2373,7 +2373,7 @@
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.10.1+1221',
+      pluginVersion: '0.10.3+1221',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -3790,11 +3790,30 @@
       }
     }
 
+    function resolvePoseRotateSec(pose) {
+      if (pose === 'idle') {
+        const rawIdle = Number(hud.prefs.idleRotateSec);
+        if (Number.isFinite(rawIdle) && rawIdle <= 0) return 0;
+        return [180, 300, 600].includes(Math.round(rawIdle))
+          ? Math.round(rawIdle)
+          : (Number.isFinite(rawIdle) ? Math.max(5, Math.min(60, Math.round(rawIdle))) : 30);
+      }
+      if (pose === 'think_light' || pose === 'think_deep') {
+        const rawThink = Number(hud.prefs.thinkRotateSec);
+        if (Number.isFinite(rawThink) && rawThink <= 0) return 0;
+        return Number.isFinite(rawThink) ? Math.max(5, Math.min(30, Math.round(rawThink))) : 5;
+      }
+      return 0;
+    }
+
+    function canRotatePoseNow(pose) {
+      return !document.hidden && resolvePoseRotateSec(pose) > 0 && getPoolForPose(pose).length > 1;
+    }
+
     function armStage2FallbackIfNeeded() {
       clearStage2FallbackTimer();
       if (hud.bubbleStage !== 2) return;
-      const rawIdle = Number(hud.prefs.idleRotateSec);
-      const noIdleRotation = (Number.isFinite(rawIdle) && rawIdle <= 0) || getPoolForPose('idle').length <= 1;
+      const noIdleRotation = resolvePoseRotateSec('idle') <= 0 || getPoolForPose('idle').length <= 1;
       if (!noIdleRotation) return;
       hud.stage2FallbackTimer = setTimeout(() => {
         hud.stage2FallbackTimer = null;
@@ -3836,24 +3855,8 @@
       clearPoseRotationTimer();
       if (document.hidden) return;
       const pose = hud.curPose;
-      let sec = 0;
-      if (pose === 'idle') {
-        const rawIdle = Number(hud.prefs.idleRotateSec);
-        if (Number.isFinite(rawIdle) && rawIdle <= 0) {
-          armStage2FallbackIfNeeded();
-          return;
-        }
-        sec = [180, 300, 600].includes(Math.round(rawIdle))
-          ? Math.round(rawIdle)
-          : (Number.isFinite(rawIdle) ? Math.max(5, Math.min(60, Math.round(rawIdle))) : 30);
-      } else if (pose === 'think_light' || pose === 'think_deep') {
-        const rawThink = Number(hud.prefs.thinkRotateSec);
-        if (Number.isFinite(rawThink) && rawThink <= 0) return;
-        sec = Number.isFinite(rawThink) ? Math.max(5, Math.min(30, Math.round(rawThink))) : 5;
-      } else {
-        return;
-      }
-      if (getPoolForPose(pose).length <= 1) {
+      const sec = resolvePoseRotateSec(pose);
+      if (sec <= 0 || getPoolForPose(pose).length <= 1) {
         if (pose === 'idle') armStage2FallbackIfNeeded();
         return;
       }
@@ -3897,24 +3900,41 @@
       }
     }
 
-    function exitDoneState(suppressCloseRender = false) {
+    function clearTransientPoseTimers() {
+      if (hud.pokeTimer) {
+        clearTimeout(hud.pokeTimer);
+        hud.pokeTimer = null;
+      }
+      hud.pokeUntil = 0;
+      if (hud.easterTimer) {
+        clearTimeout(hud.easterTimer);
+        hud.easterTimer = null;
+      }
+      hud.easterUntil = 0;
+    }
+
+    function resetDoneFieldsOnly() {
       clearDoneSilentTimer();
+      hud.doneSeq += 1;
+      hud.doneState = '';
+      hud.doneEnteredAt = 0;
+      hud.turnSummary = null;
+      hud.stage3DoneSpec = null;
+      hud.stage3Flipped = false;
+      hud.stage3DoneLine = '';
+    }
+
+    function exitDoneState(suppressCloseRender = false) {
       const hadDone =
         Boolean(hud.doneState) ||
         hud.bubbleStage === 3 ||
         Boolean(hud.turnSummary) ||
         Boolean(hud.stage3DoneSpec) ||
         hud.stage3Flipped;
-      hud.doneSeq += 1;
-      hud.doneState = '';
-      hud.doneEnteredAt = 0;
+      resetDoneFieldsOnly();
       if (hud.bubbleStage === 3) {
         hud.bubbleStage = 0;
       }
-      hud.turnSummary = null;
-      hud.stage3DoneSpec = null;
-      hud.stage3Flipped = false;
-      hud.stage3DoneLine = '';
       if (hadDone) {
         updatePetPoseDom();
         if (!suppressCloseRender) {
@@ -4043,6 +4063,7 @@
       });
 
       const showBubble = hud.prefs.turnCostBubble !== false;
+      clearDoneSilentTimer();
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
       hud.doneEnteredAt = Date.now();
@@ -4053,17 +4074,10 @@
       hud.stage3Flipped = false;
       hud.stage3DoneLine = '';
       resetStage4State(!showBubble);
-      updatePetPoseDom(true);
-      if (hud.panelMode === 'card') {
-        renderTelemetryCard();
-      } else if (hud.panelMode === 'history' && hud.reportsRev !== hud.loadedReportsRev) {
-        void fetchAndRefreshReports();
-      }
 
       if (showBubble) {
         showTurnCompletionBubble(report, !document.hidden && wasStage4);
       } else {
-        clearDoneSilentTimer();
         const silentSeq = hud.doneSeq;
         hud.doneSilentClearTimer = setTimeout(() => {
           hud.doneSilentClearTimer = null;
@@ -4071,6 +4085,13 @@
             exitDoneState();
           }
         }, 3000);
+      }
+
+      updatePetPoseDom(true);
+      if (hud.panelMode === 'card') {
+        renderTelemetryCard();
+      } else if (hud.panelMode === 'history' && hud.reportsRev !== hud.loadedReportsRev) {
+        void fetchAndRefreshReports();
       }
     }
 
@@ -4146,6 +4167,9 @@
         const shouldOpen = hud.prefs.thinkingBubbleAutoPop !== false || hud.bubbleStage > 0 || hadPreBubble;
         if (shouldOpen) {
           const wasOpen = (hud.bubbleStage > 0 && hud.bubbleStage !== 4) || hadPreBubble;
+          if (hud.doneState || hud.bubbleStage === 3) {
+            resetDoneFieldsOnly();
+          }
           hud.bubbleStage = 4;
           hud.stage4BaseMode = baseMode;
           clearStage4PokeHold();
@@ -4338,6 +4362,7 @@
       if (hud.easterTimer) clearTimeout(hud.easterTimer);
       hud.easterTimer = setTimeout(() => {
         hud.easterTimer = null;
+        syncThinkingTransition();
         updatePetPoseDom();
       }, ms + 30);
       updatePetPoseDom(true);
@@ -4347,6 +4372,12 @@
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
       syncStage4State();
+      if (hud.doneState && hud.bubbleStage !== 3 && !hud.doneSilentClearTimer) {
+        resetDoneFieldsOnly();
+        if (hud.bubbleStage === 0) {
+          scheduleIdleBubbleAutoPop(5000);
+        }
+      }
       const nextPose = computePetPose();
       const poseChanged = hud.curPose !== nextPose || root.getAttribute('data-pose') !== nextPose;
       if (poseChanged || forceReRoll || !hud.curFrameSrc) {
@@ -4358,6 +4389,8 @@
            (prevPose === 'think_deep' && nextPose === 'think_light'));
         const nextSrc = pickFrameForPose(nextPose, avoidCurrent);
         if (nextSrc) applyFrameSrc(nextSrc);
+        schedulePoseRotation();
+      } else if (!hud.rotateTimer && canRotatePoseNow(nextPose)) {
         schedulePoseRotation();
       }
     }
@@ -5481,6 +5514,7 @@
         if (hud.pokeTimer) clearTimeout(hud.pokeTimer);
         hud.pokeTimer = setTimeout(() => {
           hud.pokeTimer = null;
+          syncThinkingTransition();
           updatePetPoseDom();
         }, 1520);
         updatePetPoseDom(true);
@@ -6345,7 +6379,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.1+1221';
+      const pluginVer = hud.pluginVersion || '0.10.3+1221';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -6776,7 +6810,9 @@
         clearPoseRotationTimer();
         clearIdleAutoPopTimer();
         clearStage2FallbackTimer();
-        clearDoneSilentTimer();
+        clearTransientPoseTimers();
+        resetDoneFieldsOnly();
+        if (hud.bubbleStage === 3) hud.bubbleStage = 0;
         clearStage4PokeHold();
         clearRefreshHoldState();
         clearPatResetHoldState();
@@ -7391,7 +7427,11 @@
             savePrefsPatch({ thinkingBubbleAutoPop: next });
             renderSettingsPanel(false);
           } else if (key === 'turnCostBubble') {
-            savePrefsPatch({ turnCostBubble: hud.prefs.turnCostBubble === false });
+            const next = hud.prefs.turnCostBubble === false;
+            savePrefsPatch({ turnCostBubble: next });
+            if (!next && (hud.doneState || hud.bubbleStage === 3)) {
+              exitDoneState();
+            }
             renderSettingsPanel(false);
           } else if (key === 'turnCostColor') {
             const next = hud.prefs.turnCostColor === false;
@@ -7676,7 +7716,6 @@
       });
 
       updatePetWidget();
-      schedulePoseRotation();
     }
 
     // ---- Telemetry Loop (Two-Plane Split: Local Context vs Account Quota) ----
@@ -8045,7 +8084,7 @@
           } else {
             hud.lastWindowBlurAt = 0;
           }
-          schedulePoseRotation();
+          syncThinkingTransition();
           updatePetPoseDom();
           void refreshContextOnly();
         });
@@ -8083,7 +8122,6 @@
               void finalizeTurnEnd();
             }
           } else {
-            schedulePoseRotation();
             startOrSyncContextPollTimer();
             syncThinkingQuotaTimer();
             syncLocalCountdownTimer();
