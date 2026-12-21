@@ -1336,22 +1336,23 @@
         const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
         const cacheTok = typeof obj.cache_read_tokens === 'number' && obj.cache_read_tokens > 0 ? obj.cache_read_tokens : 0;
         const outTok = typeof obj.output_tokens === 'number' && obj.output_tokens > 0 ? obj.output_tokens : 0;
-        const totalTok = inTok + cacheTok;
-        if (totalTok > 0) {
-          if (!acc.baseContextTokens) {
-            acc.baseContextTokens = Math.max(4000, totalTok - acc.firstPromptEstTok);
-          }
-          if (stepIdx < 0 || stepIdx >= acc.maxPlannerStepIndex) {
-            acc.lastPlannerTokens = totalTok;
-            acc.contextTokens = totalTok;
-            acc.postCompactPending = false;
-            if (stepIdx >= 0) acc.maxPlannerStepIndex = stepIdx;
-          }
-        }
         const prevTok = (stepIdx >= 0 && acc.plannerStepTokens.get(stepIdx)) || { inTok: 0, cacheTok: 0, outTok: 0 };
         const effInTok = inTok > 0 ? inTok : prevTok.inTok;
         const effCacheTok = cacheTok > 0 ? cacheTok : prevTok.cacheTok;
         const effOutTok = outTok > 0 ? outTok : prevTok.outTok;
+        const promptTok = effInTok + effCacheTok;
+        if (promptTok > 0) {
+          if (!acc.baseContextTokens) {
+            acc.baseContextTokens = Math.max(4000, promptTok - acc.firstPromptEstTok);
+          }
+          if (stepIdx < 0 || stepIdx >= acc.maxPlannerStepIndex) {
+            const stepCtxTok = promptTok + effOutTok;
+            acc.lastPlannerTokens = stepCtxTok;
+            acc.contextTokens = stepCtxTok;
+            acc.postCompactPending = false;
+            if (stepIdx >= 0) acc.maxPlannerStepIndex = stepIdx;
+          }
+        }
         const deltaIn = effInTok - prevTok.inTok;
         const deltaCache = effCacheTok - prevTok.cacheTok;
         const deltaOut = effOutTok - prevTok.outTok;
@@ -2634,9 +2635,9 @@
 
         const gm = await ensureConvGenMetadata(convId, parsed.steps, parsed.isThinking, false);
 
-        const ctxTok = parsed.postCompactPending
+        const ctxTok = (parsed.postCompactPending || parsed.contextTokens > 0)
           ? parsed.contextTokens
-          : Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
+          : (gm.estimatedTokensUsed || 0);
         const modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
         const rawSrvMax = gm.maxContextTokens || 0;
         const ctxMax = (modelHint && CLAUDE_FAMILY_RE.test(modelHint))
@@ -3194,9 +3195,9 @@
                 (_settledSeqByGroup[matchedGrp.key] || 0) - 1 > (turnEntry.startSettledSeqByGroup[matchedGrp.key] || 0))
             );
 
-            const afterCtxTok = parsed.postCompactPending
+            const afterCtxTok = (parsed.postCompactPending || parsed.contextTokens > 0)
               ? parsed.contextTokens
-              : Math.max(parsed.contextTokens, gm.estimatedTokensUsed || 0);
+              : (gm.estimatedTokensUsed || 0);
             const rawSrvMax = gm.maxContextTokens || 0;
             const effCtxMax = resolveEffectiveContextMax(
               `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim() || modelHint,
