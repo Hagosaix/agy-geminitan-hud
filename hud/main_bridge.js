@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.4+1221';
+    const FALLBACK_PLUGIN_VERSION = '0.10.5+1222';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -1961,7 +1961,7 @@
 
     // --- Single-Window State Registry (shared by lsBridgeManager, bgTracker, hiddenPushManager) ---
     const windowRegistry = (() => {
-      const _winMap = new Map(); // wcId -> { wc, hidden: boolean, convId: string, lastPushedBgEventSeq: number, lastPushedConvSig: string }
+      const _winMap = new Map(); // wcId -> { wc, hidden: boolean, convId: string, visibleConvIds: Set<string>, lastPushedBgEventSeq: number, lastPushedConvSig: string }
 
       function prune() {
         for (const [wcId, entry] of _winMap.entries()) {
@@ -1996,11 +1996,22 @@
         return true;
       }
 
-      function isConvVisibleForeground(cid) {
+      function isPrimaryConvVisibleForeground(cid) {
         if (!cid) return false;
         prune();
         for (const entry of _winMap.values()) {
           if (!entry.hidden && entry.convId === cid) return true;
+        }
+        return false;
+      }
+
+      function isConvVisibleInAnyPane(cid) {
+        if (!cid) return false;
+        prune();
+        for (const entry of _winMap.values()) {
+          if (!entry.hidden && (entry.convId === cid || (entry.visibleConvIds && entry.visibleConvIds.has(cid)))) {
+            return true;
+          }
         }
         return false;
       }
@@ -2014,13 +2025,27 @@
         return false;
       }
 
+      function isConvOpenInAnyWindow(cid) {
+        if (!cid) return false;
+        prune();
+        for (const entry of _winMap.values()) {
+          if (entry.convId === cid || (entry.visibleConvIds && entry.visibleConvIds.has(cid))) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       return {
         entries,
         getEntry,
         isWindowVisible,
         areAllWindowsHidden,
-        isConvVisibleForeground,
-        isConvActiveInAnyWindow
+        isPrimaryConvVisibleForeground,
+        isConvVisibleForeground: isPrimaryConvVisibleForeground,
+        isConvVisibleInAnyPane,
+        isConvActiveInAnyWindow,
+        isConvOpenInAnyWindow
       };
     })();
 
@@ -2855,18 +2880,18 @@
                 const allowReset = prefs.cloudQuotaReset !== false;
                 const eff5h = (isReset5h && !allowReset) ? 0 : rawDelta5h;
                 const effWeek = (isResetWeek && !allowReset) ? 0 : rawDeltaWeek;
-                if (Math.abs(eff5h) >= 0.1 || Math.abs(effWeek) >= 0.1) {
-                  const cloudDir = Math.abs(eff5h) >= 0.1
-                    ? (eff5h > 0 ? 'up' : 'down')
-                    : (effWeek > 0 ? 'up' : 'down');
+                const has5h = Math.abs(eff5h) >= 0.1;
+                const hasWeek = Math.abs(effWeek) >= 0.1;
+                if (has5h || hasWeek) {
+                  const cloudDir = ((has5h && eff5h < 0) || (hasWeek && effWeek < 0)) ? 'down' : 'up';
                   const nowMs = Date.now();
                   _reportsRev += 1;
                   _recentReports.unshift({
                     id: `cloud:${nowMs}:${_reportsRev}`,
                     kind: 'cloud',
                     finishedAtMs: nowMs,
-                    cloudDelta5h: Math.abs(eff5h) >= 0.1 ? eff5h : null,
-                    cloudDeltaWeek: Math.abs(effWeek) >= 0.1 ? effWeek : null,
+                    cloudDelta5h: has5h ? eff5h : null,
+                    cloudDeltaWeek: hasWeek ? effWeek : null,
                     cloudDir
                   });
                   if (_recentReports.length > MAX_RECENT_REPORTS) {
@@ -3161,12 +3186,15 @@
             const remWeek = mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null;
             let delta5h = null;
             let deltaWeek = null;
+            let settledReset5h = null;
+            let settledResetWeek = null;
 
             if (effectiveQuotaMode !== 'off' && !isFastFail && matchedGrp) {
               const curUsed5h = extractBucketUsedPct(mFiveH);
               const curReset5h = (mFiveH && Number(mFiveH.resetMs)) || 0;
               const curUsedWeek = extractBucketUsedPct(mWeekly);
               const curResetWeek = (mWeekly && Number(mWeekly.resetMs)) || 0;
+              const isGeminiGroup = doesQuotaGroupMatchFamily(matchedGrp, 'gemini');
 
               let wm = _quotaWatermark.get(matchedGrp.key);
               if (!wm) {
@@ -3179,31 +3207,39 @@
                 _quotaWatermark.set(matchedGrp.key, wm);
               } else {
                 if (curUsed5h !== null) {
+                  const prevUsed5h = wm.used5h;
                   const hasResetTs5h = wm.reset5h > 0 && curReset5h > 0;
                   const reset5hDetected = hasResetTs5h
                     ? curReset5h > wm.reset5h + 60000
-                    : (wm.used5h !== null && curUsed5h <= 5 && wm.used5h - curUsed5h >= 20);
+                    : (prevUsed5h !== null && curUsed5h <= 5 && prevUsed5h - curUsed5h >= 20);
                   if (reset5hDetected) {
+                    if (isGeminiGroup && prevUsed5h !== null && round1(prevUsed5h) >= 0.1) {
+                      settledReset5h = round1(prevUsed5h);
+                    }
                     delta5h = Math.max(0, round1(curUsed5h));
                     wm.used5h = curUsed5h;
                     if (curReset5h > 0) wm.reset5h = curReset5h;
                   } else {
-                    delta5h = wm.used5h !== null ? Math.max(0, round1(curUsed5h - wm.used5h)) : null;
+                    delta5h = prevUsed5h !== null ? Math.max(0, round1(curUsed5h - prevUsed5h)) : null;
                     wm.used5h = curUsed5h;
                     if (curReset5h > 0) wm.reset5h = curReset5h;
                   }
                 }
                 if (curUsedWeek !== null) {
+                  const prevUsedWeek = wm.usedWeek;
                   const hasResetTsWeek = wm.resetWeek > 0 && curResetWeek > 0;
                   const resetWeekDetected = hasResetTsWeek
                     ? curResetWeek > wm.resetWeek + 60000
-                    : (wm.usedWeek !== null && curUsedWeek <= 5 && wm.usedWeek - curUsedWeek >= 20);
+                    : (prevUsedWeek !== null && curUsedWeek <= 5 && prevUsedWeek - curUsedWeek >= 20);
                   if (resetWeekDetected) {
+                    if (isGeminiGroup && prevUsedWeek !== null && round1(prevUsedWeek) >= 0.1) {
+                      settledResetWeek = round1(prevUsedWeek);
+                    }
                     deltaWeek = Math.max(0, round1(curUsedWeek));
                     wm.usedWeek = curUsedWeek;
                     if (curResetWeek > 0) wm.resetWeek = curResetWeek;
                   } else {
-                    deltaWeek = wm.usedWeek !== null ? Math.max(0, round1(curUsedWeek - wm.usedWeek)) : null;
+                    deltaWeek = prevUsedWeek !== null ? Math.max(0, round1(curUsedWeek - prevUsedWeek)) : null;
                     wm.usedWeek = curUsedWeek;
                     if (curResetWeek > 0) wm.resetWeek = curResetWeek;
                   }
@@ -3326,6 +3362,23 @@
               deltaTokens
             };
 
+            if (
+              (settledReset5h !== null || settledResetWeek !== null) &&
+              prefs.cloudQuotaDetect !== false &&
+              prefs.cloudQuotaReset !== false
+            ) {
+              const resetAtMs = Math.max(0, doneAtMs - 1);
+              _reportsRev += 1;
+              _recentReports.unshift({
+                id: `cloud:${resetAtMs}:${_reportsRev}`,
+                kind: 'cloud',
+                finishedAtMs: resetAtMs,
+                cloudDelta5h: settledReset5h,
+                cloudDeltaWeek: settledResetWeek,
+                cloudDir: 'up'
+              });
+            }
+
             _recentReports.unshift(reportItem);
             if (_recentReports.length > MAX_RECENT_REPORTS) {
               _recentReports.length = MAX_RECENT_REPORTS;
@@ -3397,8 +3450,18 @@
           _bgMap.delete(cid);
           return;
         }
-        if (windowRegistry.isConvVisibleForeground(cid)) {
+        if (windowRegistry.isPrimaryConvVisibleForeground(cid)) {
           _bgMap.delete(cid);
+          return;
+        }
+        if (windowRegistry.isConvVisibleInAnyPane(cid)) {
+          _bgMap.delete(cid);
+          const now = Date.now();
+          if (term === 'error') {
+            pushBgEvent('bg_error', cid, now);
+          } else {
+            pushBgEvent('bg_done', cid, now);
+          }
           return;
         }
         const meta = resolveConvMeta(cid, traj);
@@ -3409,6 +3472,7 @@
             isSide: false,
             state: 'error',
             projectName: meta.projectName,
+            title: meta.title || '',
             stepIndex: report.steps,
             updatedAtMs: now
           });
@@ -3419,6 +3483,7 @@
             isSide: false,
             state: 'done',
             projectName: meta.projectName,
+            title: meta.title || '',
             stepIndex: report.steps,
             updatedAtMs: now
           });
@@ -3446,7 +3511,7 @@
           if (parsed.lastActMs > 0 && now < parsed.lastActMs + 600) {
             return false;
           }
-          const isFgVisible = windowRegistry.isConvVisibleForeground(cid);
+          const isFgVisible = windowRegistry.isPrimaryConvVisibleForeground(cid);
           const needBgFlushGrace = !isFgVisible && Number(traj && traj.stepCount) > (parsed.steps || 0);
           if (isFgVisible || needBgFlushGrace) {
             let idleSince = _idleGraceSinceMap.get(cid) || 0;
@@ -3496,6 +3561,7 @@
                 isSide,
                 state: bgState,
                 projectName: meta.projectName,
+                title: meta.title || '',
                 stepIndex: stepCount,
                 updatedAtMs: now
               });
@@ -3571,7 +3637,7 @@
                   te.sideIsBrandNew = false;
                   _knownSideUserRoundsMap.set(cid, Math.max(1, curSideRounds));
                   const parentCid = te.parentConvId || extractForkParentConvId(traj);
-                  if (parentCid && windowRegistry.isConvActiveInAnyWindow(parentCid)) {
+                  if (parentCid && windowRegistry.isConvOpenInAnyWindow(parentCid)) {
                     pushBgEvent('bg_start', cid, now);
                   }
                 }
@@ -3590,11 +3656,12 @@
               isSide,
               state: bgState,
               projectName: meta.projectName,
+              title: meta.title || '',
               stepIndex: stepCount,
               updatedAtMs: changed ? now : prevBg.updatedAtMs
             });
 
-            if (bgState === 'interrupt' && !wasInterrupt && !windowRegistry.isConvVisibleForeground(cid)) {
+            if (bgState === 'interrupt' && !wasInterrupt && !windowRegistry.isPrimaryConvVisibleForeground(cid)) {
               const lastIntAt = _lastInterruptEventAtMap.get(cid) || 0;
               if (now - lastIntAt >= BG_INTERRUPT_COOLDOWN_MS) {
                 _lastInterruptEventAtMap.set(cid, now);
@@ -3605,6 +3672,11 @@
           }
 
           // cls.state === 'idle'
+          const existingBg = _bgMap.get(cid);
+          if (existingBg && !existingBg.title) {
+            const meta = resolveConvMeta(cid, traj, summaries);
+            if (meta.title) existingBg.title = meta.title;
+          }
           if (_settleInFlightMap.has(cid)) continue;
 
           if (_activeTurns.has(cid)) {
@@ -3849,6 +3921,7 @@
             wc,
             hidden: false,
             convId: '',
+            visibleConvIds: new Set(),
             lastPushedBgEventSeq: bgTracker.getEventSeq(),
             lastPushedConvSig: ''
           };
@@ -3877,20 +3950,50 @@
             entry.lastPushedConvSig = '';
           }
         }
+        if (patch && Array.isArray(patch.visibleConvIds)) {
+          const nextSet = new Set();
+          if (entry.convId) nextSet.add(entry.convId);
+          for (let i = 0; i < patch.visibleConvIds.length && nextSet.size < 16; i++) {
+            const rawId = patch.visibleConvIds[i];
+            if (typeof rawId !== 'string') continue;
+            const cleanId = rawId.trim().toLowerCase();
+            if (UUID_RE.test(cleanId)) nextSet.add(cleanId);
+          }
+          entry.visibleConvIds = nextSet;
+        } else if (entry.convId && entry.visibleConvIds) {
+          entry.visibleConvIds.add(entry.convId);
+        }
         syncTimer();
       }
 
       return { registerOrUpdate, syncTimer };
     })();
 
+    function markWindowVisibleConvsRead(wc) {
+      if (!wc || !windowRegistry.isWindowVisible(wc)) return;
+      const entry = windowRegistry.getEntry(wc);
+      if (!entry) return;
+      if (entry.convId) bgTracker.markReadIfDoneOrError(entry.convId);
+      if (entry.visibleConvIds && entry.visibleConvIds.size > 0) {
+        for (const vid of entry.visibleConvIds) {
+          bgTracker.markReadIfDoneOrError(vid);
+        }
+      }
+    }
+
     ipcMain.on('geminitan-hud:sync-visibility', (event, payload) => {
       const wc = event && event.sender;
       if (!wc) return;
       const p = payload && typeof payload === 'object' ? payload : {};
+      const isHidden = Boolean(p.hidden);
       hiddenPushManager.registerOrUpdate(wc, {
-        hidden: Boolean(p.hidden),
-        ...(typeof p.convId === 'string' ? { convId: p.convId } : {})
+        hidden: isHidden,
+        ...(typeof p.convId === 'string' ? { convId: p.convId } : {}),
+        ...(Array.isArray(p.visibleConvIds) ? { visibleConvIds: p.visibleConvIds } : {})
       });
+      if (!isHidden) {
+        markWindowVisibleConvsRead(wc);
+      }
     });
 
     ipcMain.handle('geminitan-hud:get-boot', async () => {
@@ -3919,16 +4022,25 @@
       return next;
     });
 
-    ipcMain.handle('geminitan-hud:get-state', async (event, convId) => {
-      const normalizedConvId = (typeof convId === 'string' && UUID_RE.test(convId.trim())) ? convId.trim().toLowerCase() : '';
+    ipcMain.handle('geminitan-hud:get-state', async (event, rawArg) => {
+      const rawConvId = typeof rawArg === 'string'
+        ? rawArg
+        : (rawArg && typeof rawArg === 'object' && typeof rawArg.convId === 'string' ? rawArg.convId : '');
+      const normalizedConvId = (rawConvId && UUID_RE.test(rawConvId.trim())) ? rawConvId.trim().toLowerCase() : '';
+      const rawVisibleIds = (rawArg && typeof rawArg === 'object' && Array.isArray(rawArg.visibleConvIds))
+        ? rawArg.visibleConvIds
+        : null;
       const senderWc = event && event.sender ? event.sender : null;
       if (senderWc) {
-        hiddenPushManager.registerOrUpdate(senderWc, { convId: normalizedConvId });
+        hiddenPushManager.registerOrUpdate(senderWc, {
+          convId: normalizedConvId,
+          ...(rawVisibleIds ? { visibleConvIds: rawVisibleIds } : {})
+        });
       }
       const summariesRes = await lsBridgeManager.fetchTrajectorySummaries();
       bgTracker.tick(summariesRes);
-      if (normalizedConvId && senderWc && windowRegistry.isWindowVisible(senderWc)) {
-        bgTracker.markReadIfDoneOrError(normalizedConvId);
+      if (senderWc) {
+        markWindowVisibleConvsRead(senderWc);
       }
       const conv = normalizedConvId
         ? await lsBridgeManager.getContextInfo(normalizedConvId, summariesRes)

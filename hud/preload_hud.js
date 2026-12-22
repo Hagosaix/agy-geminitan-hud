@@ -421,6 +421,10 @@
 #${IDS.petRoot} .agt-bg-star.is-visible {
   opacity: 1;
 }
+#${IDS.petRoot} .agt-bg-star.has-tip {
+  pointer-events: auto !important;
+  cursor: default;
+}
 #${IDS.petRoot}.is-left .agt-bg-star {
   left: auto;
   right: calc(var(--agt-size, 112px) * 0.05);
@@ -430,6 +434,7 @@
   height: 100%;
   display: block;
   overflow: visible;
+  pointer-events: none;
   transform-box: border-box;
   transform-origin: center center;
 }
@@ -2176,6 +2181,55 @@
       return String(raw || '').trim().toLowerCase();
     }
 
+    const MIN_VISIBLE_PANE_PX = 40;
+    const MAX_VISIBLE_CONV_IDS = 16;
+
+    function extractCascadeIdFromViewNode(viewEl) {
+      const selfId = normalizeCascadeIdAttr(viewEl);
+      if (selfId) return selfId;
+      if (typeof viewEl.closest === 'function') {
+        const ancCas = viewEl.closest('[data-cascade-id]');
+        const ancId = ancCas ? normalizeCascadeIdAttr(ancCas) : '';
+        if (ancId) return ancId;
+      }
+      if (typeof viewEl.querySelectorAll === 'function') {
+        const innerList = viewEl.querySelectorAll('[data-cascade-id]');
+        for (let i = 0; i < innerList.length; i++) {
+          const node = innerList[i];
+          if (typeof node.closest === 'function') {
+            const ownerView = node.closest('[data-testid="conversation-view"]');
+            if (ownerView && ownerView !== viewEl) continue;
+          }
+          const innerId = normalizeCascadeIdAttr(node);
+          if (innerId) return innerId;
+        }
+      }
+      return '';
+    }
+
+    function collectVisibleConvIds(explicitMainCid) {
+      if (document.hidden) return [];
+      const out = new Set();
+      const mainCid = String(
+        explicitMainCid !== undefined ? explicitMainCid : getEffectiveMainConvId()
+      ).trim().toLowerCase();
+      if (mainCid && /^[0-9a-f-]{8,}$/i.test(mainCid)) {
+        out.add(mainCid);
+      }
+      const views = queryVisibleAll('[data-testid="conversation-view"]');
+      for (let i = 0; i < views.length; i++) {
+        if (out.size >= MAX_VISIBLE_CONV_IDS) break;
+        const v = views[i];
+        if (typeof v.getBoundingClientRect === 'function') {
+          const rect = v.getBoundingClientRect();
+          if (rect.width < MIN_VISIBLE_PANE_PX || rect.height < MIN_VISIBLE_PANE_PX) continue;
+        }
+        const cid = extractCascadeIdFromViewNode(v);
+        if (cid) out.add(cid);
+      }
+      return Array.from(out);
+    }
+
     function isKnownBgOrSideConvId(cid, mainCid) {
       const normCid = String(cid || '').trim().toLowerCase();
       const normMain = String(mainCid || '').trim().toLowerCase();
@@ -2377,7 +2431,7 @@
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
 
     const hud = {
-      pluginVersion: '0.10.4+1221',
+      pluginVersion: '0.10.5+1222',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -3091,11 +3145,16 @@
 
     function syncVisibilityToMain() {
       try {
+        const hidden = Boolean(document.hidden);
         const cid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
-        ipcRenderer.send('geminitan-hud:sync-visibility', {
-          hidden: Boolean(document.hidden),
+        const payload = {
+          hidden,
           convId: cid || ''
-        });
+        };
+        if (!hidden) {
+          payload.visibleConvIds = collectVisibleConvIds(cid || '');
+        }
+        ipcRenderer.send('geminitan-hud:sync-visibility', payload);
       } catch {}
     }
 
@@ -3501,6 +3560,54 @@
 </svg>`;
     }
 
+    const USER_NAME_EMOJI_RE = /\p{Extended_Pictographic}/u;
+
+    function clipBgStarConvTitle(rawTitle, maxUnits = 10.0) {
+      const clean = typeof rawTitle === 'string'
+        ? rawTitle.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
+        : '';
+      if (!clean) return '<unknown>';
+      const chars = Array.from(clean);
+      let used = 0;
+      let out = '';
+      let clipped = false;
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const cp = ch.codePointAt(0) || 0;
+        if (cp < 0x20 || cp === 0x7F) continue;
+        const w = (cp <= 0x7E || (cp >= 0xFF61 && cp <= 0xFF9F))
+          ? 0.5
+          : (USER_NAME_EMOJI_RE.test(ch) ? 1.2 : 1.0);
+        if (used + w > maxUnits + 1e-9) {
+          clipped = true;
+          break;
+        }
+        used += w;
+        out += ch;
+      }
+      const base = out.trim() || '<unknown>';
+      return clipped ? `${base}...` : base;
+    }
+
+    function formatBgStarTooltipLine(item) {
+      const rawCid = String((item && item.convId) || '').trim().toLowerCase();
+      const shortId = rawCid.split('-')[0] || rawCid || 'unknown';
+      const ttl = clipBgStarConvTitle(item && item.title, 10.0);
+      const prefix = item && item.state === 'error' ? '⚠ ' : '';
+      return `${prefix}[${shortId}] ${ttl}`;
+    }
+
+    function buildBgStarTooltipText(summary) {
+      if (!summary || summary.visualState === 'hidden') return '';
+      const all = Array.isArray(summary.allItems) ? summary.allItems : [];
+      const byRecent = (a, b) => (Number(b && b.updatedAtMs) || 0) - (Number(a && a.updatedAtMs) || 0);
+      const paused = all.filter((x) => x && x.state === 'interrupt').sort(byRecent);
+      const ended = all.filter((x) => x && (x.state === 'done' || x.state === 'error')).sort(byRecent);
+      const pausedBody = paused.length > 0 ? paused.map(formatBgStarTooltipLine).join('\n') : '无';
+      const endedBody = ended.length > 0 ? ended.map(formatBgStarTooltipLine).join('\n') : '无';
+      return `被暂停：\n${pausedBody}\n\n已结束：\n${endedBody}`;
+    }
+
     function getBgStarSummary() {
       const enabled = hud.prefs.bgStarEnabled !== false;
       if (!enabled) {
@@ -3511,7 +3618,8 @@
           isHeavy: false,
           count: 0,
           latestProjectName: '',
-          items: []
+          items: [],
+          allItems: []
         };
       }
       const makeCloudSummary = () => {
@@ -3527,14 +3635,22 @@
           isHeavy: false,
           count: 0,
           latestProjectName: '',
-          items: []
+          items: [],
+          allItems: []
         };
       };
       const rawActive = (hud.activeConvId && hud.activeConvId !== '__init__') ? hud.activeConvId : detectActiveConvId();
       const activeCid = String(rawActive || '').trim().toLowerCase();
-      const items = (Array.isArray(hud.bgItems) ? hud.bgItems : []).filter(
-        (x) => x && x.convId && String(x.convId).trim().toLowerCase() !== activeCid
-      );
+      const visiblePaneSet = document.hidden ? null : new Set(collectVisibleConvIds(activeCid));
+      const items = (Array.isArray(hud.bgItems) ? hud.bgItems : []).filter((x) => {
+        if (!x || !x.convId) return false;
+        const xCid = String(x.convId).trim().toLowerCase();
+        if (!xCid || xCid === activeCid) return false;
+        if (visiblePaneSet && visiblePaneSet.has(xCid) && (x.state === 'done' || x.state === 'error')) {
+          return false;
+        }
+        return true;
+      });
       if (items.length === 0) {
         return makeCloudSummary();
       }
@@ -3568,7 +3684,8 @@
         isHeavy,
         count,
         latestProjectName: latestRaw || '后台项目',
-        items: matched
+        items: matched,
+        allItems: items
       };
     }
 
@@ -3577,9 +3694,13 @@
       if (!root) return;
       const starEl = root.querySelector('.agt-bg-star');
       if (!starEl) return;
-      const { visualState } = getBgStarSummary();
+      const summary = getBgStarSummary();
+      const { visualState } = summary;
       if (visualState === 'hidden') {
-        starEl.classList.remove('is-visible');
+        starEl.classList.remove('is-visible', 'has-tip');
+        if (starEl.hasAttribute('title')) {
+          starEl.removeAttribute('title');
+        }
         if (
           starEl.dataset.state !== 'hidden' &&
           (document.hidden || hud.prefs.bgStarEnabled === false || !(parseFloat(window.getComputedStyle(starEl).opacity) > 0))
@@ -3587,6 +3708,14 @@
           starEl.dataset.state = 'hidden';
         }
         return;
+      }
+      const nextTip = buildBgStarTooltipText(summary);
+      starEl.classList.toggle('has-tip', Boolean(nextTip));
+      const curTip = starEl.getAttribute('title') || '';
+      if (nextTip) {
+        if (curTip !== nextTip) starEl.setAttribute('title', nextTip);
+      } else if (starEl.hasAttribute('title')) {
+        starEl.removeAttribute('title');
       }
       starEl.classList.toggle('is-host-light', isHostLightTheme(starEl));
       if (starEl.dataset.state !== visualState) {
@@ -6338,7 +6467,6 @@
       }
     }
 
-    const USER_NAME_EMOJI_RE = /\p{Extended_Pictographic}/u;
     const BDAY_MONTH_DAYS = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
     function measureAndClipUserName(raw, maxUnits = 3.0) {
@@ -6385,7 +6513,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.4+1221';
+      const pluginVer = hud.pluginVersion || '0.10.5+1222';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -6878,8 +7006,8 @@
       const avatarBtn = root.querySelector('.agt-avatar-btn');
       const thoughtHit = root.querySelector('.agt-thought-hit');
 
-      // Right-click on character toggles Image 4 telemetry card (with standalone Settings button)
-      avatarBtn.addEventListener('contextmenu', (e) => {
+      // Right-click on character or bg-star toggles Image 4 telemetry card (with standalone Settings button)
+      function handleStageContextMenu(e) {
         e.preventDefault();
         e.stopPropagation();
         if (hud.panelMode) {
@@ -6890,7 +7018,11 @@
           void requestQuotaUpdate('natural');
         }
         syncPanelVisibility();
-      });
+      }
+      avatarBtn.addEventListener('contextmenu', handleStageContextMenu);
+      if (bgStar) {
+        bgStar.addEventListener('contextmenu', handleStageContextMenu);
+      }
 
       // Bubble left-click: Stage 1 -> Stage 2 (dialogue) -> Close
       if (thoughtHit) {
@@ -6906,7 +7038,7 @@
         try { avatarBtn.blur(); } catch {}
       });
 
-      avatarBtn.addEventListener('pointerdown', (e) => {
+      function startPetPointerDrag(e, captureEl, fromStar) {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
@@ -6918,14 +7050,18 @@
           ox: r.left,
           oy: r.top,
           moved: false,
-          t: Date.now()
+          t: Date.now(),
+          captureEl,
+          fromStar: Boolean(fromStar)
         };
-        avatarBtn.classList.add('is-pressed');
-        try { avatarBtn.setPointerCapture(e.pointerId); } catch {}
-        playPressSound();
-      });
+        try { captureEl.setPointerCapture(e.pointerId); } catch {}
+        if (!fromStar) {
+          avatarBtn.classList.add('is-pressed');
+          playPressSound();
+        }
+      }
 
-      avatarBtn.addEventListener('pointermove', (e) => {
+      function handlePetPointerMove(e) {
         if (!drag || e.pointerId !== drag.id) return;
         const dx = e.clientX - drag.sx;
         const dy = e.clientY - drag.sy;
@@ -6936,7 +7072,7 @@
         }
         if (!drag.moved) return;
         setPetLeftTop(drag.ox + dx, drag.oy + dy);
-      });
+      }
 
       function finishDragOrPoke(e, canceled) {
         if (!drag || e.pointerId !== drag.id) return;
@@ -6944,13 +7080,17 @@
         drag = null;
         avatarBtn.classList.remove('is-pressed');
         root.classList.remove('is-dragging');
-        try { avatarBtn.releasePointerCapture(e.pointerId); } catch {}
+        try {
+          if (curDrag.captureEl) curDrag.captureEl.releasePointerCapture(e.pointerId);
+        } catch {}
         if (canceled) return;
 
         if (!curDrag.moved && Date.now() - curDrag.t < 750) {
+          if (curDrag.fromStar) return;
           handleCharacterLeftClick(e);
           return;
         }
+        if (curDrag.fromStar && !curDrag.moved) return;
 
         // Quarter-region edge snap flush to viewport border (0px on left/right/bottom)
         const vw = Math.max(200, window.innerWidth || 1280);
@@ -6973,8 +7113,17 @@
         savePrefsPatch({ anchor: newAnchor });
       }
 
+      avatarBtn.addEventListener('pointerdown', (e) => startPetPointerDrag(e, avatarBtn, false));
+      avatarBtn.addEventListener('pointermove', handlePetPointerMove);
       avatarBtn.addEventListener('pointerup', (e) => finishDragOrPoke(e, false));
       avatarBtn.addEventListener('pointercancel', (e) => finishDragOrPoke(e, true));
+
+      if (bgStar) {
+        bgStar.addEventListener('pointerdown', (e) => startPetPointerDrag(e, bgStar, true));
+        bgStar.addEventListener('pointermove', handlePetPointerMove);
+        bgStar.addEventListener('pointerup', (e) => finishDragOrPoke(e, false));
+        bgStar.addEventListener('pointercancel', (e) => finishDragOrPoke(e, true));
+      }
 
       // Dual-tier refresh hold mechanics (<1.0s natural refresh | >=1.0s full-force refresh)
       function cancelOrFinishRefreshHold(shouldShortRefresh) {
@@ -7832,11 +7981,14 @@
       const reqConvId = document.hidden && hud.activeConvId && hud.activeConvId !== '__init__'
         ? hud.activeConvId
         : detectActiveConvId();
+      const reqPayload = document.hidden
+        ? { convId: reqConvId }
+        : { convId: reqConvId, visibleConvIds: collectVisibleConvIds(reqConvId) };
       const reqSeq = hud.refreshSeq;
       contextRefreshSeq = reqSeq;
       contextRefreshPromise = (async () => {
         try {
-          const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqConvId);
+          const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqPayload);
           const curActive = document.hidden && hud.activeConvId && hud.activeConvId !== '__init__'
             ? hud.activeConvId
             : detectActiveConvId();

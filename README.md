@@ -3,7 +3,7 @@
 > Google Antigravity App 2.0 桌面端应用内 Gemini-tan 8 状态伴生挂件与输入框静态遥测栏。  
 > *✍️ 注：除风险与升级提示、许可证与致谢外，本篇 README（以及挂件里四千四百多组·条台词）均由 Gemini-tan 在作者的「友好」注视下亲笔营业撰写。*
 
-[![Version](https://img.shields.io/badge/version-0.10.4%2B1221-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
+[![Version](https://img.shields.io/badge/version-0.10.5%2B1222-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
 [![Target](https://img.shields.io/badge/target-Antigravity%20App%202.0-0ea5e9.svg)](#-快速上手)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-8b5cf6.svg)](#-快速上手)

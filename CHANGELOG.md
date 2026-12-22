@@ -1,3 +1,36 @@
+# v0.10.5+1222 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.4+1221` 的分屏多窗格后台感知修复、四角星悬停明细提示与交互补全、回合结算跨重置窗口补记及文档勘误更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 改动与调整
+
+### 四角星指示灯支持悬停查看后台会话清单及右键/拖拽操作
+- **简述**：鼠标悬停在亮起的四角星指示灯上时，可查看当前「被暂停」与「已结束」后台会话的短 ID 与标题清单（报错项带 `⚠` 标记）；同时支持在四角星区域直接右键呼出信息卡或左键拖拽移动挂件（单击四角星不会误触戳一戳反应）。
+- **开发详述**：
+  - `hud/main_bridge.js`（`bgTracker`）：在 `_bgMap` 的运行、暂停、完成、报错及空闲回填路径中补充写入会话标题 `title` 字段。
+  - `hud/preload_hud.js` & `docs/MANUAL.md`：新增 `clipBgStarConvTitle()`（按全角 `1.0` / 半角 `0.5` / Emoji `1.2` 字宽上限 `10.0` 截断）、`formatBgStarTooltipLine()` 与 `buildBgStarTooltipText()`，在 `syncBgStarDom()` 中按活跃时间倒序生成原生 `title` 提示；为 `.agt-bg-star.has-tip` 启用 `pointer-events: auto`（内部 `svg` 置 `pointer-events: none`），并复用 `handleStageContextMenu()` 与 `startPetPointerDrag()` / `handlePetPointerMove()` / `finishDragOrPoke()`（标记 `fromStar: true` 跳过单击戳挂件与按压音效）；同步更新 `docs/MANUAL.md` 第 2 节四角星交互说明。
+
+---
+
+## 问题修复
+
+### 分屏多窗格下的后台未读残留与旁支启动提醒修复
+- **简述**：修复同一窗口分屏打开多个对话时，副窗格对话结束后仍残留后台未读绿/红星、回焦窗口无法自动消星，以及从副窗格发起旁支提问（Side Question）时未能触发后台启动提醒的问题。
+- **开发详述**：
+  - `hud/preload_hud.js`：新增 `extractCascadeIdFromViewNode()` 与 `collectVisibleConvIds()`，采集当前可见窗口内尺寸 `>= 40px` 的所有 `[data-testid="conversation-view"]` 会话 ID（上限 `16` 个），随 `geminitan-hud:sync-visibility` 与 `geminitan-hud:get-state` 上报至主进程；`getBgStarSummary()` 同步过滤当前窗口可见分屏内的 `done / error` 条目。
+  - `hud/main_bridge.js`：`windowRegistry` 扩展 `visibleConvIds: Set<string>`，拆分 `isPrimaryConvVisibleForeground`（保留 `isConvVisibleForeground` 兼容别名）、`isConvVisibleInAnyPane` 与 `isConvOpenInAnyWindow`；新增 `markWindowVisibleConvsRead()` 在窗口可见同步与状态轮询时批量标记所有可见窗格的已完成/报错会话为已读；副窗格可见会话结束时清除 `_bgMap` 残留并照常推送 `bg_done / bg_error` 音效事件；旁支 `bg_start` 归属判断由 `isConvActiveInAnyWindow` 放宽为 `isConvOpenInAnyWindow`。
+
+### 回合结算跨重置窗口补记云端回血、双向变动方向判定及文档笔误修复
+- **简述**：修复本机对话结算时恰好跨过 `5h` 或 `周` 额度重置点导致「云端回血重置」记录漏记的问题，修复 `5h` 与 `周` 额度同时反向变动时可能漏判下降标红的问题，并修正风险说明与使用手册中「刷新」按钮按键描述的笔误。
+- **开发详述**：
+  - `hud/main_bridge.js`（`bgTracker` 回合结算与 `onQuotaUpdated`）：结算检测到 `Gemini` 池 `5h / 周` 重置且旧水位 `>= 0.1%` 时，在 `cloudQuotaDetect` 与 `cloudQuotaReset` 开启条件下，于本轮会话记录前以 `doneAtMs - 1` 补插一条 `kind: 'cloud'`（`cloudDir: 'up'`）重置记录；空闲期云端侦测中，`5h` 与 `周` 同时变动时的方向判定改为任一有效窗口 `< 0` 即判 `cloudDir = 'down'`，避免扣减被另一侧回血掩盖。
+  - `docs/RISK_NOTICE.md` & `docs/MANUAL.md`：修正「刷新」按钮短按/长按的鼠标按键描述笔误（`右键` → `左键`）。
+
+---
+
 # v0.10.4+1221 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.3+1221` 的回合结算额度准确度优化、订阅等级 `userTier` 字段解析适配与全量云端交互透明告知更新）。
