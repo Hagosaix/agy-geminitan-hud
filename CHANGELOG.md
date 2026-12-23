@@ -1,3 +1,35 @@
+# v0.10.6+1223 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.5+1222` 的多级静默与停用模式实装、轨迹生命周期单一权威源重构与跨轮次假取消/漏结算修复更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新增特性
+
+### 多级静默与停用模式（`✦ 待机` 四棱星静默、本次运行完全静默与全局硬停用）
+- **简述**：针对会议演示、不便于展示挂件时的临时隐藏、远程桌面（Remote）操作等场景，提供完整的三级静默与停用能力：
+  - **四棱星静默待机（`✦ 待机`）**：右键信息卡顶栏正中央新增 `✦ 待机` 胶囊，点击后将立绘、气泡、面板、副星标及输入框下方遥测栏一并收起，仅保留一颗 `28px` 静音虹彩四棱星（跨重启记忆、真实缩小碰撞盒、屏蔽右键且拖拽/单双戳全静音）；待机本质为真正休眠，期间零轮询、零云端结算穿透、零后台提醒，左键快戳星标 3 下即时唤醒。
+  - **本次运行完全静默**：在「挂件设置 → 高级」底部新增 `🔕 本次运行完全静默`（内联二次确认），不修改配置文件，当前会话内彻底卸载全部 DOM、样式、遥测栏与监听（多窗同步生效），重启或 `Reload Window` 自动无损恢复。
+  - **配置文件全局硬停用**：收口 `hud_prefs.json` 中 `"enabled": false` 的语义，由原先仅隐藏挂件升级为全局底层硬短路（挂件与底部遥测栏一并停用，零资产加载、零日志生成、零驻留）。
+- **开发详述**：
+  - `hud/main_bridge.js`：`DEFAULT_PREFS` 与 `normalizePrefs()` 新增 `minimized: false`；`debugRpcAudit` 改为按需 `ensureBooted()` 并叠加 `enabled !== false` 门控，避免硬停用与待机冷启动生成空日志文件；新增 `windowRegistry.unregister() / clearAll()`、`broadcastToAllWindows()` 与 `_mutedWcIds` / `isSilentForWc()` 对全量业务 IPC（`sync-visibility / get-state / settle-turn / get-reports / fetch-quota`）实施静默期短路守卫；新增 `lsBridgeManager._cacheEpoch / resetRuntimeCachesForSleep()` 与 `bgTracker._sleepEpoch / resetForSilentMode()` 在进出静默时归零水位线与运行缓存并丢弃在途异步结算/RPC；`get-boot` 支持 `enabled: false` 短路与 `minimized: true` 资产懒加载（`assetsDeferred`），`save-prefs` 广播 `geminitan-hud:prefs-sync`，新增 `geminitan-hud:enter-session-mute` 多窗卸载通道；唤醒后 `fetch-quota` 在缺静态订阅快照时自动并行补齐 `ensureStaticBundle(false)`。
+  - `hud/preload_hud.js`：重构 DOM 生命周期句柄为 `AbortController` + 显式可回收观察器/定时器，新增 `enterMinimizedMode()`、`exitMinimizedMode()`（按需补拉资产并走 `activeConvId = '__init__'` 复用冷启动 Boot-Seed 与 `'natural'` 重定锚）与 `unmountHudForSession()`（释放 DOM、样式、事件、粒子与 `AudioContext`）；复用 `buildStarSvg('agt-mins')` 渲染 `28px` 虹彩四棱星并按 `getEffectiveWidgetSize()` 缩放碰撞盒与贴边钳制；右键卡顶栏新增 `✦ 待机` 胶囊，设置面板 `高级` Tab 底部新增 `🔕 本次运行完全静默` 二次确认交互；响应 `prefs-sync` 与 `session-mute` 多窗广播。
+  - `README.md` & `docs/MANUAL.md` & `docs/RISK_NOTICE.md`：同步补充三级静默与停用使用说明、FAQ 对照表（含原生 Plugins 面板 Disable 隔离说明）、进出待机后首轮额度计算误差原因说明及审计日志冷启动边界说明。
+
+---
+
+## 问题修复
+
+### 轨迹生命周期单一权威源收口与跨轮次假取消/漏结算修复
+- **简述**：修复上一轮对话手动停止（`⛔`）后，下一轮正常发送运行却在开局瞬间连续记录多条 `0%` 增量假 `⛔` 条目、且本轮真正完成时反而被静默吞没（无记录、无完成气泡、无提示音）的问题，同时消除取消拆卸期间步数跳变引发的重复结算。
+- **开发详述**：
+  - `hud/main_bridge.js`（单一状态权威源 `evaluateTrajectoryState`）：移除此前分裂在 4 处的状态推导函数（`extractTrajectoryWaitKind`、`resolveConvTerminalState`、`applyTrajLiveStateToParsed`、`bgTracker.classifyTrajState`），统一收口为单一纯函数 `evaluateTrajectoryState(traj, parsed, opts)` 同时驱动 `lsBridgeManager.getContextInfo()` 与 `bgTracker`；严格按「Layer 1 现在时活跃态 → Layer 2 过去时静止态」两层求值，运行期（`RUNNING / BUSY / hasActiveChildren`）彻底忽略上轮遗留的 `killed` 与 `latestExecutorTerminationReason`；`CASCADE_RUN_STATUS_CANCELING` 落回 `IDLE` 前视为活跃拆卸态（冻结 `accumWorkMs`、禁止抢跑结算与误派后台事件）。
+  - `hud/main_bridge.js`（结构不变量去胶水与全终态平权）：新增 `isBareUnstartedUserInput(parsed)` 替代 `USER_INPUT < 2500ms` 硬超时与 `if (preTerm === 'ok')` 外层短路——未观测到活跃执行期的裸新输入一律拒结且禁止污染静态基线快照（停滞满 `UNSTARTED_INPUT_ABANDON_MS = 60000ms` 仅静默对齐 `_knownStepMap` 而不伪造记录）；`BG_TRANSCRIPT_FLUSH_GRACE_MS (350ms)` 刷盘宽限与 `FG_SETTLE_HEADSTART_MS (650ms)` 前台移交宽限对 `ok / canceled / error` 全终态平权生效，前台 `settle-turn` 显式透传 `fromForeground: true`。
+  - `hud/main_bridge.js`（清理本地启发式残留）：彻底删除 `parseTranscript()` 中遗留的 `180s` `out.isThinking` 盲猜逻辑及 `acc.lastToolCalls`，回归纯静态指标累加器。
+
+---
+
 # v0.10.5+1222 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.4+1221` 的分屏多窗格后台感知修复、四角星悬停明细提示与交互补全、回合结算跨重置窗口补记及文档勘误更新）。

@@ -400,6 +400,44 @@
 #${IDS.petRoot} .agt-frame.is-active {
   opacity: 1;
 }
+#${IDS.petRoot} .agt-frame:not([src]),
+#${IDS.petRoot} .agt-frame[src=""] {
+  opacity: 0 !important;
+}
+#${IDS.petRoot} .agt-min-star {
+  display: none;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  --gem-c0: #BAE6FD;
+  --gem-c1: #60A5FA;
+  --gem-c2: #8B5CF6;
+  --gem-c3: #EC4899;
+  --gem-center: #FAF5FF;
+  --gem-facet-d1: #6D28D9;
+  --gem-facet-d2: #4C1D95;
+}
+#${IDS.petRoot} .agt-min-star svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(139, 92, 246, 0.38));
+}
+#${IDS.petRoot}.is-minimized .agt-min-star {
+  display: block;
+}
+#${IDS.petRoot}.is-minimized .agt-frame,
+#${IDS.petRoot}.is-minimized .agt-bg-star,
+#${IDS.petRoot}.is-minimized .agt-thought-wrap,
+#${IDS.petRoot}.is-minimized .agt-panel {
+  display: none !important;
+  pointer-events: none !important;
+}
+#${IDS.petRoot}.is-minimized.is-left .agt-avatar-flip {
+  transform: none;
+}
 
 /* ---- Cross-Session Four-Pointed Star Indicator ---- */
 #${IDS.petRoot} .agt-bg-star {
@@ -957,9 +995,9 @@
 }
 
 .agt-card-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   padding-bottom: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, rgba(255,255,255,0.12)) 85%, transparent);
@@ -977,12 +1015,59 @@
   min-width: 0;
 }
 .agt-card-pat-count {
+  justify-self: end;
+  text-align: right;
   font-size: 10px;
   font-weight: 600;
   color: var(--muted-foreground, #94a3b8);
   opacity: 0.72;
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.agt-standby-trigger {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #DDD6FE;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.22), rgba(37, 99, 235, 0.18));
+  border: 1px solid rgba(167, 139, 250, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 6px rgba(124, 58, 237, 0.20);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+.agt-standby-trigger:hover {
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #7C3AED, #2563EB);
+  border-color: rgba(196, 181, 253, 0.78);
+  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.42);
+  transform: translateY(-0.5px);
+}
+.agt-standby-trigger:active {
+  transform: translateY(0) scale(0.96);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-standby-trigger {
+  color: #5B21B6;
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.11), rgba(37, 99, 235, 0.09));
+  border-color: rgba(124, 58, 237, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 4px rgba(124, 58, 237, 0.10);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-standby-trigger:hover {
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #7C3AED, #2563EB);
+  border-color: #6D28D9;
+  box-shadow: 0 2px 9px rgba(124, 58, 237, 0.30);
 }
 .agt-card-divider {
   margin: 8px 0;
@@ -1549,6 +1634,44 @@
 }
 #${IDS.petRoot} .agt-panel.is-light .agt-set-hint.is-danger {
   color: #DC2626;
+}
+.agt-mute-confirm-box {
+  margin-top: 5px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.10);
+  border: 1px solid rgba(248, 113, 113, 0.38);
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-mute-confirm-box {
+  background: rgba(220, 38, 38, 0.07);
+  border-color: rgba(220, 38, 38, 0.30);
+}
+.agt-mute-confirm-txt {
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--foreground, #f8fafc);
+  margin-bottom: 7px;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-mute-confirm-txt {
+  color: var(--foreground, #0f172a);
+}
+.agt-mute-confirm-actions {
+  display: flex;
+  gap: 6px;
+}
+.agt-btn.agt-btn-danger-fill {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+.agt-btn.agt-btn-danger-fill:hover {
+  background: #B91C1C;
+  border-color: #EF4444;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-btn.agt-btn-danger-fill:hover {
+  background: #B91C1C;
+  border-color: #B91C1C;
 }
 .agt-pat-reset-btn {
   min-width: 60px;
@@ -2429,12 +2552,15 @@
       xl: 0.32
     };
     const BG_STAR_PRIORITY = ['error', 'interrupt', 'working', 'side_working', 'done'];
+    const MINIMIZED_STAR_SIZE = 28;
+    const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.5+1222',
+      pluginVersion: '0.10.6+1223',
       prefs: {
         prefsVersion: 2,
         enabled: true,
+        minimized: false,
         showStatsBar: true,
         size: 112,
         bubbleScale: 1,
@@ -2565,8 +2691,31 @@
       curPose: 'idle',
       curFrameSrc: '',
       rotateTimer: null,
-      patSaveTimer: null
+      patSaveTimer: null,
+      assetsDeferred: false,
+      wakingUp: false,
+      unmounted: false,
+      confirmSessionMute: false
     };
+
+    let shellAbort = null;
+    let activeAbort = null;
+    let bodyMutationObs = null;
+    let themeMutationObs = null;
+    let resizeDebounceTimer = null;
+    let navSyncTimers = [];
+    let boundOnStatePush = null;
+    let boundOnPrefsSync = null;
+    let boundOnSessionMute = null;
+
+    function isMinimizedMode() {
+      return Boolean(hud.prefs && hud.prefs.minimized === true);
+    }
+
+    function getEffectiveWidgetSize() {
+      if (isMinimizedMode()) return MINIMIZED_STAR_SIZE;
+      return Math.max(64, Math.min(200, Number(hud.prefs.size) || 112));
+    }
 
     // ---- Web Audio Engine (Zero-Dependency Procedural Float32Array Synthesizer + IME guard + Idle Suspend) ----
     const AUDIO_IDLE_MS = 60000;
@@ -3107,7 +3256,7 @@
     }
 
     function consumeIncomingBgEvents(data, curActiveConvId) {
-      if (!data || typeof data !== 'object') return;
+      if (hud.unmounted || isMinimizedMode() || !data || typeof data !== 'object') return;
       if (hud.lastConsumedBgEventSeq < 0) {
         if (typeof data.bgEventSeq === 'number') {
           hud.lastConsumedBgEventSeq = data.bgEventSeq;
@@ -3124,7 +3273,6 @@
         for (const ev of sorted) {
           if (ev.seq <= hud.lastConsumedBgEventSeq) continue;
           hud.lastConsumedBgEventSeq = ev.seq;
-          if (hud.prefs.enabled === false) continue;
           const evCid = String(ev.convId || '').trim().toLowerCase();
           if (evCid && evCid !== normActive && now - (Number(ev.ts) || 0) <= 15000) {
             if (
@@ -3144,6 +3292,7 @@
     }
 
     function syncVisibilityToMain() {
+      if (hud.unmounted || isMinimizedMode()) return;
       try {
         const hidden = Boolean(document.hidden);
         const cid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
@@ -3200,6 +3349,7 @@
     }
 
     function savePrefsPatch(patch) {
+      if (hud.unmounted) return Promise.resolve(hud.prefs);
       const mergedPatch = (patch && typeof patch === 'object') ? { ...patch } : {};
       if (hud.patSaveTimer) {
         clearTimeout(hud.patSaveTimer);
@@ -3217,7 +3367,12 @@
       updateStatsBar();
       updatePetWidget();
       return ipcRenderer.invoke('geminitan-hud:save-prefs', mergedPatch).then((saved) => {
+        if (hud.unmounted) return hud.prefs;
         if (saved && typeof saved === 'object') {
+          if (saved.enabled === false) {
+            unmountHudForSession(true);
+            return hud.prefs;
+          }
           const safePats = mergedPatch.patCount === 0
             ? 0
             : Math.max(Number(hud.prefs.patCount) || 0, Number(saved.patCount) || 0);
@@ -3234,7 +3389,7 @@
 
     // ---- Component A: Input Stats Bar ----
     function mountStatsBarOnly() {
-      if (hud.prefs.showStatsBar === false) {
+      if (hud.unmounted || isMinimizedMode() || hud.prefs.showStatsBar === false) {
         const old = document.getElementById(IDS.stats);
         if (old) old.remove();
         return false;
@@ -3387,7 +3542,7 @@
     function setPetLeftTop(left, top) {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
-      const sz = hud.prefs.size || 112;
+      const sz = getEffectiveWidgetSize();
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
       const clampedL = Math.min(Math.max(0, Math.round(left)), Math.max(0, vw - sz));
@@ -3734,7 +3889,7 @@
     function applyPetPositionFromAnchor() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
-      const sz = Math.max(64, Math.min(200, Number(hud.prefs.size) || 112));
+      const sz = getEffectiveWidgetSize();
       const bs = Math.max(0.65, Math.min(1.6, Number(hud.prefs.bubbleScale) || 1));
       root.style.setProperty('--agt-size', `${sz}px`);
       root.style.setProperty('--agt-bubble-scale', String(bs));
@@ -3956,7 +4111,8 @@
 
     function canAutoPopIdleBubble() {
       return (
-        hud.prefs.enabled !== false &&
+        !hud.unmounted &&
+        !isMinimizedMode() &&
         hud.prefs.idleBubbleAutoPop === true &&
         (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true) &&
         hud.turnPhase === 'idle' &&
@@ -3986,7 +4142,7 @@
 
     function schedulePoseRotation() {
       clearPoseRotationTimer();
-      if (document.hidden) return;
+      if (hud.unmounted || isMinimizedMode() || document.hidden) return;
       const pose = hud.curPose;
       const sec = resolvePoseRotateSec(pose);
       if (sec <= 0 || getPoolForPose(pose).length <= 1) {
@@ -4097,7 +4253,7 @@
 
     async function finalizeTurnEnd() {
       hud.turnEndDebounceTimer = null;
-      if (hud.turnPhase !== 'ending') return;
+      if (hud.unmounted || isMinimizedMode() || hud.turnPhase !== 'ending') return;
       if (isThinkingNow() || isWaitingNow()) {
         hud.turnPhase = 'active';
         if (isThinkingNow()) hud.turnWorkLastTickMs = Date.now();
@@ -5618,6 +5774,40 @@
     }
 
     function handleCharacterLeftClick(e) {
+      if (hud.unmounted) return;
+      if (isMinimizedMode()) {
+        if (hud.wakingUp) return;
+        const now = Date.now();
+        if (now - hud.lastPokeAt <= 1600) {
+          hud.pokeCombo += 1;
+        } else {
+          hud.pokeCombo = 1;
+        }
+        hud.lastPokeAt = now;
+
+        if (hud.pokeCombo >= 3) {
+          hud.pokeCombo = 0;
+          void exitMinimizedMode(false);
+          return;
+        }
+
+        const root = document.getElementById(IDS.petRoot);
+        if (root) {
+          root.setAttribute('data-pose', 'idle');
+          void root.offsetWidth;
+          root.setAttribute('data-pose', 'poke');
+        }
+        hud.pokeUntil = now + 420;
+        if (hud.pokeTimer) clearTimeout(hud.pokeTimer);
+        hud.pokeTimer = setTimeout(() => {
+          hud.pokeTimer = null;
+          hud.pokeUntil = 0;
+          const r = document.getElementById(IDS.petRoot);
+          if (r && isMinimizedMode()) r.setAttribute('data-pose', 'idle');
+        }, 430);
+        return;
+      }
+
       const now = Date.now();
       syncThinkingTransition();
       const stage4Base = getStage4BaseMode(now);
@@ -5867,6 +6057,7 @@
       }
       if (hud.panelMode !== 'settings') {
         clearPatResetHoldState();
+        hud.confirmSessionMute = false;
       }
       if (!hud.panelMode && hud.scheduleDirtyForStage1) {
         hud.scheduleDirtyForStage1 = false;
@@ -6137,6 +6328,7 @@
           <div class="agt-card-title">
             <span>✦ Gemini-tan</span>
           </div>
+          <button type="button" class="agt-standby-trigger" data-agt-pet="enter-minimized" title="切换为四棱星静默待机（左键连戳 3 下星标唤醒）">✦ 待机</button>
           <span class="agt-card-pat-count">已被戳 ${hud.prefs.patCount || 0} 次</span>
         </div>
 
@@ -6513,7 +6705,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.5+1222';
+      const pluginVer = hud.pluginVersion || '0.10.6+1223';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -6895,6 +7087,24 @@
             </div>
             <div class="agt-set-hint">将账号与额度 RPC 调用摘要写入插件目录 debug_logs/（v1.0 发布前默认开启）</div>
           </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!hud.confirmSessionMute ? ' is-tight' : ''}">
+              <span>🔕 本次运行完全静默</span>
+              ${!hud.confirmSessionMute
+                ? '<button type="button" class="agt-chip agt-chip-danger" data-agt-pet="prompt-session-mute">暂时关闭</button>'
+                : ''}
+            </div>
+            ${hud.confirmSessionMute ? `
+              <div class="agt-mute-confirm-box">
+                <div class="agt-mute-confirm-txt">确认后将关闭桌宠与底部状态栏，本次运行期间不再显示。重启 Antigravity（或执行 Reload Window）后自动恢复。</div>
+                <div class="agt-mute-confirm-actions">
+                  <button type="button" class="agt-btn" data-agt-pet="cancel-session-mute">取消</button>
+                  <button type="button" class="agt-btn agt-btn-danger-fill" data-agt-pet="confirm-session-mute">确认关闭</button>
+                </div>
+              </div>
+            ` : '<div class="agt-set-hint">关闭挂件与底部统计栏且不修改配置，重启客户端或重载窗口后自动恢复</div>'}
+          </div>
         `;
       }
 
@@ -6923,9 +7133,34 @@
       if (newBody) newBody.scrollTop = prevScroll;
     }
 
-    function updatePetWidget() {
+    function syncMinimizedDomState() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
+      const min = isMinimizedMode();
+      root.classList.toggle('is-minimized', min);
+      if (min) {
+        root.classList.remove('is-panel-open');
+        if (root.getAttribute('data-pose') !== 'poke') {
+          root.setAttribute('data-pose', 'idle');
+        }
+      }
+      const avatarBtn = root.querySelector('.agt-avatar-btn');
+      if (avatarBtn) {
+        const wantTitle = min ? MINIMIZED_STAR_TITLE : '';
+        if ((avatarBtn.getAttribute('title') || '') !== wantTitle) {
+          avatarBtn.setAttribute('title', wantTitle);
+        }
+      }
+    }
+
+    function updatePetWidget() {
+      if (hud.unmounted) return;
+      const root = document.getElementById(IDS.petRoot);
+      if (!root) return;
+      if (isMinimizedMode()) {
+        syncMinimizedDomState();
+        return;
+      }
       syncThinkingTransition();
       updatePetPoseDom();
       updateBgStarDom();
@@ -6940,21 +7175,7 @@
     }
 
     function mountPetWidget() {
-      if (hud.prefs.enabled === false) {
-        clearPoseRotationTimer();
-        clearIdleAutoPopTimer();
-        clearStage2FallbackTimer();
-        clearTransientPoseTimers();
-        resetDoneFieldsOnly();
-        if (hud.bubbleStage === 3) hud.bubbleStage = 0;
-        clearStage4PokeHold();
-        clearRefreshHoldState();
-        clearPatResetHoldState();
-        const old = document.getElementById(IDS.petRoot);
-        if (old) old.remove();
-        return;
-      }
-      if (document.getElementById(IDS.petRoot) || !document.body) return;
+      if (hud.unmounted || document.getElementById(IDS.petRoot) || !document.body) return;
 
       const root = document.createElement('div');
       root.id = IDS.petRoot;
@@ -6983,6 +7204,7 @@
             <div class="agt-avatar-flip">
               <div class="agt-avatar-anim">
                 ${framesHtml}
+                <div class="agt-min-star" aria-hidden="true">${buildStarSvg('agt-mins')}</div>
               </div>
             </div>
           </div>
@@ -7001,6 +7223,7 @@
           }
         });
       }
+      syncMinimizedDomState();
       applyPetPositionFromAnchor();
 
       const avatarBtn = root.querySelector('.agt-avatar-btn');
@@ -7008,6 +7231,11 @@
 
       // Right-click on character or bg-star toggles Image 4 telemetry card (with standalone Settings button)
       function handleStageContextMenu(e) {
+        if (isMinimizedMode()) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         if (hud.panelMode) {
@@ -7057,7 +7285,9 @@
         try { captureEl.setPointerCapture(e.pointerId); } catch {}
         if (!fromStar) {
           avatarBtn.classList.add('is-pressed');
-          playPressSound();
+          if (!isMinimizedMode()) {
+            playPressSound();
+          }
         }
       }
 
@@ -7095,7 +7325,7 @@
         // Quarter-region edge snap flush to viewport border (0px on left/right/bottom)
         const vw = Math.max(200, window.innerWidth || 1280);
         const vh = Math.max(200, window.innerHeight || 800);
-        const sz = hud.prefs.size || 112;
+        const sz = getEffectiveWidgetSize();
         const r = root.getBoundingClientRect();
         const cx = r.left + sz / 2;
         const cy = r.top + sz / 2;
@@ -7502,6 +7732,7 @@
           const nextTab = tabEl.getAttribute('data-agt-tab');
           if (['basic', 'session', 'sound', 'advanced'].includes(nextTab) && hud.settingsTab !== nextTab) {
             hud.settingsTab = nextTab;
+            hud.confirmSessionMute = false;
             renderSettingsPanel(true);
           }
           return;
@@ -7699,6 +7930,20 @@
             });
             if (hud.bubbleStage === 3) renderThoughtBubbleContent(false);
             renderSettingsPanel(false);
+          } else if (act === 'enter-minimized') {
+            enterMinimizedMode(false);
+          } else if (act === 'prompt-session-mute') {
+            hud.confirmSessionMute = true;
+            renderSettingsPanel(false);
+            const bodyEl = root.querySelector('.agt-scroll-body');
+            if (bodyEl) {
+              bodyEl.scrollTop = bodyEl.scrollHeight;
+            }
+          } else if (act === 'cancel-session-mute') {
+            hud.confirmSessionMute = false;
+            renderSettingsPanel(false);
+          } else if (act === 'confirm-session-mute') {
+            unmountHudForSession(false);
           }
           return;
         }
@@ -7879,7 +8124,7 @@
     let contextRefreshSeq = -1;
 
     function applyIncomingStateData(data, reqConvId) {
-      if (!data || !data.ok) return;
+      if (hud.unmounted || isMinimizedMode() || !data || !data.ok) return;
       if (reqConvId) {
         if (data.conv && data.conv.id && String(data.conv.id).toLowerCase() !== reqConvId) {
           data.conv = null;
@@ -7967,6 +8212,7 @@
     }
 
     function refreshContextOnly() {
+      if (hud.unmounted || isMinimizedMode()) return Promise.resolve();
       if (!document.hidden) {
         syncActiveConversation(true);
       }
@@ -7989,6 +8235,7 @@
       contextRefreshPromise = (async () => {
         try {
           const data = await ipcRenderer.invoke('geminitan-hud:get-state', reqPayload);
+          if (hud.unmounted || isMinimizedMode()) return;
           const curActive = document.hidden && hud.activeConvId && hud.activeConvId !== '__init__'
             ? hud.activeConvId
             : detectActiveConvId();
@@ -8005,8 +8252,10 @@
     }
 
     async function requestQuotaUpdate(mode = 'natural') {
+      if (hud.unmounted || isMinimizedMode()) return null;
       try {
         const res = await ipcRenderer.invoke('geminitan-hud:fetch-quota', mode);
+        if (hud.unmounted || isMinimizedMode()) return null;
         if (mode !== 'boot-init') {
           hud.quotaFetchSettled = true;
         }
@@ -8050,6 +8299,13 @@
     }
 
     function startOrSyncContextPollTimer() {
+      if (hud.unmounted || isMinimizedMode()) {
+        if (hud.pollTimer) {
+          clearInterval(hud.pollTimer);
+          hud.pollTimer = null;
+        }
+        return;
+      }
       const targetMs = Number(hud.prefs.contextPollMs) === 1000 ? 1000 : 400;
       if (hud.pollTimer && hud.pollIntervalMs === targetMs) return;
       if (hud.pollTimer) {
@@ -8058,7 +8314,7 @@
       }
       hud.pollIntervalMs = targetMs;
       hud.pollTimer = setInterval(() => {
-        if (document.hidden) return;
+        if (hud.unmounted || isMinimizedMode() || document.hidden) return;
         const switched = syncActiveConversation();
         if (mountStatsBarOnly()) updateStatsBar();
         syncThinkingTransition();
@@ -8071,7 +8327,7 @@
 
     function syncThinkingQuotaTimer() {
       const mode = hud.prefs.thinkingQuotaMode || 'off';
-      const shouldRun = !document.hidden && mode !== 'off' && isThinkingNow();
+      const shouldRun = !hud.unmounted && !isMinimizedMode() && !document.hidden && mode !== 'off' && isThinkingNow();
       if (!shouldRun) {
         if (hud.thinkingQuotaTimer) {
           clearInterval(hud.thinkingQuotaTimer);
@@ -8082,7 +8338,7 @@
       if (!hud.thinkingQuotaTimer) {
         hud.thinkingQuotaTimer = setInterval(() => {
           const curMode = hud.prefs.thinkingQuotaMode || 'off';
-          if (document.hidden || curMode === 'off' || !isThinkingNow()) {
+          if (hud.unmounted || isMinimizedMode() || document.hidden || curMode === 'off' || !isThinkingNow()) {
             clearInterval(hud.thinkingQuotaTimer);
             hud.thinkingQuotaTimer = null;
             return;
@@ -8093,7 +8349,7 @@
     }
 
     function syncLocalCountdownTimer() {
-      const shouldRun = !document.hidden && (hud.bubbleStage === 1 || hud.panelMode === 'card');
+      const shouldRun = !hud.unmounted && !isMinimizedMode() && !document.hidden && (hud.bubbleStage === 1 || hud.panelMode === 'card');
       if (!shouldRun) {
         if (hud.localCountdownTimer) {
           clearInterval(hud.localCountdownTimer);
@@ -8103,7 +8359,7 @@
       }
       if (!hud.localCountdownTimer) {
         hud.localCountdownTimer = setInterval(() => {
-          if (document.hidden || (hud.bubbleStage !== 1 && hud.panelMode !== 'card')) {
+          if (hud.unmounted || isMinimizedMode() || document.hidden || (hud.bubbleStage !== 1 && hud.panelMode !== 'card')) {
             clearInterval(hud.localCountdownTimer);
             hud.localCountdownTimer = null;
             return;
@@ -8163,58 +8419,91 @@
       return true;
     }
 
-    async function bootHud() {
-      try {
-        const boot = await ipcRenderer.invoke('geminitan-hud:get-boot');
-        if (boot && typeof boot.pluginVersion === 'string' && boot.pluginVersion.trim()) {
-          hud.pluginVersion = boot.pluginVersion.trim();
+    function clearNavSyncTimers() {
+      if (navSyncTimers.length > 0) {
+        for (let i = 0; i < navSyncTimers.length; i++) {
+          clearTimeout(navSyncTimers[i]);
         }
-        if (boot && boot.prefs) {
-          hud.prefs = { ...hud.prefs, ...boot.prefs };
-          hud.rawUserNameInput = typeof hud.prefs.userName === 'string' ? hud.prefs.userName : '';
-          if (Number(hud.prefs.idleRotateSec) > 0) hud.lastNonZeroIdleSec = Math.round(Number(hud.prefs.idleRotateSec));
-          if (Number(hud.prefs.thinkRotateSec) > 0) hud.lastNonZeroThinkSec = Math.round(Number(hud.prefs.thinkRotateSec));
+        navSyncTimers = [];
+      }
+    }
+
+    function removeAllParticles() {
+      const nodes = document.querySelectorAll('.agt-particle');
+      for (let i = 0; i < nodes.length; i++) {
+        try { nodes[i].remove(); } catch {}
+      }
+    }
+
+    function clearAllHudTimers() {
+      clearPoseRotationTimer();
+      clearIdleAutoPopTimer();
+      clearStage2FallbackTimer();
+      clearDoneSilentTimer();
+      clearTurnEndDebounce();
+      clearTransientPoseTimers();
+      clearStage4PokeHold();
+      clearRefreshHoldState();
+      clearPatResetHoldState();
+      clearNavSyncTimers();
+      if (hud.pollTimer) {
+        clearInterval(hud.pollTimer);
+        hud.pollTimer = null;
+      }
+      if (hud.thinkingQuotaTimer) {
+        clearInterval(hud.thinkingQuotaTimer);
+        hud.thinkingQuotaTimer = null;
+      }
+      if (hud.localCountdownTimer) {
+        clearInterval(hud.localCountdownTimer);
+        hud.localCountdownTimer = null;
+      }
+      if (resizeDebounceTimer) {
+        clearTimeout(resizeDebounceTimer);
+        resizeDebounceTimer = null;
+      }
+    }
+
+    function syncBodyObserver() {
+      if (!bodyMutationObs || !document.body) return;
+      bodyMutationObs.disconnect();
+      if (!hud.unmounted && !isMinimizedMode()) {
+        bodyMutationObs.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-cascade-id', 'hidden', 'aria-hidden']
+        });
+      }
+    }
+
+    function unbindActiveDomLifecycle() {
+      if (activeAbort) {
+        try { activeAbort.abort(); } catch {}
+        activeAbort = null;
+      }
+      clearNavSyncTimers();
+      hud.composing = false;
+      syncBodyObserver();
+    }
+
+    function bindActiveDomLifecycle() {
+      if (hud.unmounted || isMinimizedMode()) return;
+      unbindActiveDomLifecycle();
+      activeAbort = new AbortController();
+      const sig = activeAbort.signal;
+
+      document.addEventListener('compositionstart', () => {
+        hud.composing = true;
+        if (hud.doneState || hud.bubbleStage === 3) {
+          exitDoneState();
         }
-        if (boot && boot.frames) {
-          hud.frames = boot.frames;
-          preloadFrameImages(hud.frames);
-        }
-        if (boot && boot.dialogues && typeof boot.dialogues === 'object') {
-          hud.dialogues = boot.dialogues;
-        }
-      } catch {}
+      }, { capture: true, signal: sig });
+      document.addEventListener('compositionend', () => {
+        hud.composing = false;
+      }, { capture: true, signal: sig });
 
-      ipcRenderer.on('geminitan-hud:state-push', (_event, data) => {
-        if (!document.hidden || hud.prefs.enabled === false || hud.prefs.bgPushEnabled === false) return;
-        const activeCid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
-        if (!data || !data.ok) return;
-        if (typeof data.reqConvId === 'string' && data.reqConvId !== (activeCid || '')) return;
-        applyIncomingStateData(data, activeCid);
-      });
-
-      const startDom = () => {
-        if (!document.body) return;
-        hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
-        syncActiveConversation();
-        syncVisibilityToMain();
-        injectStyles();
-        ensureStatsBar();
-        mountPetWidget();
-        void refreshContextOnly();
-        void requestQuotaUpdate('boot-init');
-        scheduleIdleBubbleAutoPop(5000);
-
-        // IME composition tracking + lazy audio unlock
-        document.addEventListener('compositionstart', () => {
-          hud.composing = true;
-          if (hud.doneState || hud.bubbleStage === 3) {
-            exitDoneState();
-          }
-        }, true);
-        document.addEventListener('compositionend', () => {
-          hud.composing = false;
-        }, true);
-
+      if (!audioCtx) {
         const audioUnlock = (ev) => {
           if (hud.composing || (ev && (ev.isComposing === true || ev.keyCode === 229))) return;
           if (getMasterVolume() <= 0.001) return;
@@ -8224,188 +8513,483 @@
             document.removeEventListener('keydown', audioUnlock, true);
           }
         };
-        document.addEventListener('pointerdown', audioUnlock, true);
-        document.addEventListener('keydown', audioUnlock, true);
+        document.addEventListener('pointerdown', audioUnlock, { capture: true, signal: sig });
+        document.addEventListener('keydown', audioUnlock, { capture: true, signal: sig });
+      }
 
-        // 3.a: dismiss done state on genuine user interaction with chat input box + 5min blur natural quota sync
-        window.addEventListener('blur', () => {
-          if (!hud.lastWindowBlurAt) hud.lastWindowBlurAt = Date.now();
-          abortRefreshChargeIfAny();
-          clearPatResetHoldState();
-        });
-        window.addEventListener('focus', () => {
+      window.addEventListener('blur', () => {
+        if (!hud.lastWindowBlurAt) hud.lastWindowBlurAt = Date.now();
+        abortRefreshChargeIfAny();
+        clearPatResetHoldState();
+      }, { signal: sig });
+      window.addEventListener('focus', () => {
+        const now = Date.now();
+        hud.lastWindowFocusAt = now;
+        if (hud.lastWindowBlurAt > 0 && now - hud.lastWindowBlurAt >= 5 * 60 * 1000) {
+          hud.lastWindowBlurAt = 0;
+          void requestQuotaUpdate('natural');
+        } else {
+          hud.lastWindowBlurAt = 0;
+        }
+        syncThinkingTransition();
+        updatePetPoseDom();
+        void refreshContextOnly();
+      }, { signal: sig });
+
+      document.addEventListener('pointerdown', (e) => {
+        if (e.isTrusted !== false && (hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
+          exitDoneState();
+        }
+      }, { capture: true, signal: sig });
+      document.addEventListener('focusin', (e) => {
+        if ((hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
           const now = Date.now();
-          hud.lastWindowFocusAt = now;
-          if (hud.lastWindowBlurAt > 0 && now - hud.lastWindowBlurAt >= 5 * 60 * 1000) {
-            hud.lastWindowBlurAt = 0;
-            void requestQuotaUpdate('natural');
-          } else {
-            hud.lastWindowBlurAt = 0;
-          }
-          syncThinkingTransition();
-          updatePetPoseDom();
-          void refreshContextOnly();
-        });
-        document.addEventListener('pointerdown', (e) => {
-          if (e.isTrusted !== false && (hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
+          if (now - hud.lastWindowFocusAt >= 300 && now - hud.doneEnteredAt >= 600) {
             exitDoneState();
           }
-        }, true);
-        document.addEventListener('focusin', (e) => {
-          if ((hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
-            const now = Date.now();
-            if (now - hud.lastWindowFocusAt >= 300 && now - hud.doneEnteredAt >= 600) {
-              exitDoneState();
-            }
-          }
-        }, true);
+        }
+      }, { capture: true, signal: sig });
 
-        document.addEventListener('visibilitychange', () => {
-          syncVisibilityToMain();
-          if (document.hidden) {
-            abortRefreshChargeIfAny();
-            clearPatResetHoldState();
-            flushPendingPatSave();
-            clearPoseRotationTimer();
-            clearIdleAutoPopTimer();
-            syncThinkingQuotaTimer();
-            syncLocalCountdownTimer();
-            if (hud.prefs.bgPushEnabled === false || getMasterVolume() <= 0.001) {
-              if (hud.turnPhase !== 'idle' || isWaitingNow()) {
-                hud.hiddenTurnMuted = true;
-              }
-              suspendAudioNow();
-            } else if (hud.turnPhase === 'ending' && hud.turnEndDebounceTimer) {
-              clearTurnEndDebounce();
-              void finalizeTurnEnd();
+      document.addEventListener('visibilitychange', () => {
+        syncVisibilityToMain();
+        if (document.hidden) {
+          abortRefreshChargeIfAny();
+          clearPatResetHoldState();
+          flushPendingPatSave();
+          clearPoseRotationTimer();
+          clearIdleAutoPopTimer();
+          syncThinkingQuotaTimer();
+          syncLocalCountdownTimer();
+          if (hud.prefs.bgPushEnabled === false || getMasterVolume() <= 0.001) {
+            if (hud.turnPhase !== 'idle' || isWaitingNow()) {
+              hud.hiddenTurnMuted = true;
             }
-          } else {
-            startOrSyncContextPollTimer();
-            syncThinkingQuotaTimer();
-            syncLocalCountdownTimer();
-            updateStatsBar();
-            updatePetWidget();
-            void refreshContextOnly();
-            scheduleIdleBubbleAutoPop(5000);
+            suspendAudioNow();
+          } else if (hud.turnPhase === 'ending' && hud.turnEndDebounceTimer) {
+            clearTurnEndDebounce();
+            void finalizeTurnEnd();
           }
-        });
-        window.addEventListener('beforeunload', flushPendingPatSave);
+        } else {
+          startOrSyncContextPollTimer();
+          syncThinkingQuotaTimer();
+          syncLocalCountdownTimer();
+          updateStatsBar();
+          updatePetWidget();
+          void refreshContextOnly();
+          scheduleIdleBubbleAutoPop(5000);
+        }
+      }, { signal: sig });
+
+      const scheduleNavSync = () => {
+        clearNavSyncTimers();
+        syncActiveConversation();
+        navSyncTimers.push(
+          setTimeout(syncActiveConversation, 25),
+          setTimeout(syncActiveConversation, 110),
+          setTimeout(syncActiveConversation, 260)
+        );
+      };
+
+      window.addEventListener('popstate', scheduleNavSync, { signal: sig });
+      window.addEventListener('hashchange', scheduleNavSync, { signal: sig });
+
+      document.addEventListener('click', (e) => {
+        const petRoot = document.getElementById(IDS.petRoot);
+        if (hud.panelMode && petRoot && !petRoot.contains(e.target) && Date.now() - (hud.lastDualDragEndAt || 0) >= 120) {
+          hud.panelMode = '';
+          syncPanelVisibility();
+        }
+        if (petRoot && petRoot.contains(e.target)) {
+          return;
+        }
+        if (e.target && typeof e.target.closest === 'function') {
+          if (e.target.closest('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], a[href="/"], a[href^="/c/"], button')) {
+            scheduleNavSync();
+          }
+        }
+      }, { capture: true, signal: sig });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (hud.composing || e.isComposing || e.keyCode === 229) return;
+          if (hud.panelMode) {
+            hud.panelMode = '';
+            syncPanelVisibility();
+            return;
+          }
+          if (hud.doneState || hud.bubbleStage === 3) {
+            exitDoneState();
+            return;
+          }
+          if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
+            hud.idleBubbleDismissed = hud.prefs.idleBubbleAlwaysAutoPop !== true;
+            clearIdleAutoPopTimer();
+            clearStage2FallbackTimer();
+            hud.bubbleStage = 0;
+            renderThoughtBubbleContent(false);
+            if (hud.prefs.idleBubbleAlwaysAutoPop === true) {
+              scheduleIdleBubbleAutoPop(5000);
+            }
+            return;
+          }
+        }
+        if (
+          e.isTrusted !== false &&
+          (hud.doneState || hud.bubbleStage === 3) &&
+          isChatInputTarget(e.target) &&
+          !e.ctrlKey && !e.metaKey && !e.altKey &&
+          (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter')
+        ) {
+          exitDoneState();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
+          scheduleNavSync();
+        }
+      }, { capture: true, signal: sig });
+
+      syncBodyObserver();
+    }
+
+    function enterMinimizedMode(fromBroadcast = false) {
+      if (hud.unmounted || isMinimizedMode()) return;
+      flushPendingPatSave();
+      hud.wakingUp = false;
+      hud.panelMode = '';
+      hud.confirmSessionMute = false;
+      hud.bubbleStage = 0;
+      bubbleRenderSeq += 1;
+      resetDoneFieldsOnly();
+      resetStage4State(false);
+      renderThoughtBubbleContent(false);
+      syncPanelVisibility();
+
+      hud.prefs.minimized = true;
+      clearAllHudTimers();
+      unbindActiveDomLifecycle();
+
+      hud.turnPhase = 'idle';
+      hud.turnWorkAccumMs = 0;
+      hud.turnWorkLastTickMs = 0;
+      hud.pokeCombo = 0;
+      hud.lastPokeAt = 0;
+      hud.refreshSeq += 1;
+      hud.state = null;
+      hud.quotaFetchSettled = false;
+      hud.bgItems = [];
+      hud.cloudStarState = '';
+
+      suspendAudioNow();
+      removeAllParticles();
+      mountStatsBarOnly();
+
+      const root = document.getElementById(IDS.petRoot);
+      if (root) {
+        root.setAttribute('data-pose', 'idle');
+      }
+      hud.curPose = 'idle';
+      syncMinimizedDomState();
+      applyPetPositionFromAnchor();
+
+      if (!fromBroadcast) {
+        ipcRenderer.invoke('geminitan-hud:save-prefs', { minimized: true }).catch(() => {});
+      }
+    }
+
+    async function exitMinimizedMode(fromBroadcast = false) {
+      if (!isMinimizedMode() || hud.wakingUp || hud.unmounted) return;
+      hud.wakingUp = true;
+      clearTransientPoseTimers();
+      hud.pokeCombo = 0;
+      try {
+        const needAssets =
+          hud.assetsDeferred ||
+          !hud.frames ||
+          Object.keys(hud.frames).length === 0;
+        if (needAssets) {
+          const boot = await ipcRenderer.invoke('geminitan-hud:get-boot', { includeAssets: true });
+          if (hud.unmounted) return;
+          if (boot && boot.enabled === false) {
+            unmountHudForSession(true);
+            return;
+          }
+          if (boot && boot.frames && typeof boot.frames === 'object') {
+            hud.frames = boot.frames;
+            preloadFrameImages(hud.frames);
+          }
+          if (boot && boot.dialogues && typeof boot.dialogues === 'object') {
+            hud.dialogues = boot.dialogues;
+          }
+          hud.assetsDeferred = false;
+        }
+
+        if (!fromBroadcast) {
+          const saved = await ipcRenderer.invoke('geminitan-hud:save-prefs', { minimized: false }).catch(() => null);
+          if (hud.unmounted) return;
+          if (saved && saved.enabled === false) {
+            unmountHudForSession(true);
+            return;
+          }
+        }
+      } catch {
+        if (hud.unmounted) return;
+      } finally {
+        if (!hud.unmounted && isMinimizedMode()) {
+          hud.prefs.minimized = false;
+        }
+        hud.wakingUp = false;
+      }
+      if (hud.unmounted) return;
+
+      if (!hud.curFrameSrc) {
+        applyFrameSrc(pickFrameForPose('idle', false));
+      }
+      const root = document.getElementById(IDS.petRoot);
+      if (root) {
+        root.setAttribute('data-pose', 'idle');
+      }
+      hud.curPose = 'idle';
+      syncMinimizedDomState();
+      applyPetPositionFromAnchor();
+
+      hud.activeConvId = '__init__';
+      hud.lastConsumedBgEventSeq = -1;
+      hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
+      bindActiveDomLifecycle();
+      syncActiveConversation(true);
+      syncVisibilityToMain();
+      ensureStatsBar();
+      startOrSyncContextPollTimer();
+      void refreshContextOnly();
+      void requestQuotaUpdate('natural');
+      scheduleIdleBubbleAutoPop(5000);
+
+      if (!fromBroadcast && !document.hidden) {
+        playSound('easter');
+      }
+    }
+
+    function unmountHudForSession(fromBroadcast = false) {
+      if (hud.unmounted) return;
+      flushPendingPatSave();
+      hud.unmounted = true;
+      hud.wakingUp = false;
+      hud.refreshSeq += 1;
+      bubbleRenderSeq += 1;
+      hud.panelMode = '';
+      hud.confirmSessionMute = false;
+      hud.bubbleStage = 0;
+
+      if (!fromBroadcast) {
+        try { ipcRenderer.send('geminitan-hud:enter-session-mute'); } catch {}
+      }
+
+      unbindActiveDomLifecycle();
+      if (shellAbort) {
+        try { shellAbort.abort(); } catch {}
+        shellAbort = null;
+      }
+      if (bodyMutationObs) {
+        try { bodyMutationObs.disconnect(); } catch {}
+        bodyMutationObs = null;
+      }
+      if (themeMutationObs) {
+        try { themeMutationObs.disconnect(); } catch {}
+        themeMutationObs = null;
+      }
+
+      if (boundOnStatePush) {
+        ipcRenderer.removeListener('geminitan-hud:state-push', boundOnStatePush);
+        boundOnStatePush = null;
+      }
+      if (boundOnPrefsSync) {
+        ipcRenderer.removeListener('geminitan-hud:prefs-sync', boundOnPrefsSync);
+        boundOnPrefsSync = null;
+      }
+      if (boundOnSessionMute) {
+        ipcRenderer.removeListener('geminitan-hud:session-mute', boundOnSessionMute);
+        boundOnSessionMute = null;
+      }
+
+      clearAllHudTimers();
+      if (audioSuspendTimer) {
+        clearTimeout(audioSuspendTimer);
+        audioSuspendTimer = null;
+      }
+      if (audioCtx) {
+        try { audioCtx.close(); } catch {}
+        audioCtx = null;
+      }
+      for (const k of Object.keys(decodedAudio)) {
+        delete decodedAudio[k];
+      }
+      decodedAudioSampleRate = 0;
+
+      hud.preloadedImgs = [];
+      hud.frames = {};
+      hud.dialogues = null;
+      hud.state = null;
+      hud.bgItems = [];
+      hud.cachedReports = [];
+
+      removeAllParticles();
+      for (const id of [IDS.petRoot, IDS.stats, IDS.style]) {
+        const el = document.getElementById(id);
+        if (el) {
+          try { el.remove(); } catch {}
+        }
+      }
+    }
+
+    async function bootHud() {
+      let boot = null;
+      try {
+        boot = await ipcRenderer.invoke('geminitan-hud:get-boot');
+      } catch {}
+      if (boot && (boot.enabled === false || (boot.prefs && boot.prefs.enabled === false))) {
+        return;
+      }
+      if (boot && typeof boot.pluginVersion === 'string' && boot.pluginVersion.trim()) {
+        hud.pluginVersion = boot.pluginVersion.trim();
+      }
+      if (boot && boot.prefs) {
+        hud.prefs = { ...hud.prefs, ...boot.prefs };
+        hud.rawUserNameInput = typeof hud.prefs.userName === 'string' ? hud.prefs.userName : '';
+        if (Number(hud.prefs.idleRotateSec) > 0) hud.lastNonZeroIdleSec = Math.round(Number(hud.prefs.idleRotateSec));
+        if (Number(hud.prefs.thinkRotateSec) > 0) hud.lastNonZeroThinkSec = Math.round(Number(hud.prefs.thinkRotateSec));
+      }
+      hud.assetsDeferred = Boolean(boot && boot.assetsDeferred);
+      if (!hud.assetsDeferred && boot && boot.frames) {
+        hud.frames = boot.frames;
+        preloadFrameImages(hud.frames);
+      }
+      if (!hud.assetsDeferred && boot && boot.dialogues && typeof boot.dialogues === 'object') {
+        hud.dialogues = boot.dialogues;
+      }
+
+      boundOnStatePush = (_event, data) => {
+        if (hud.unmounted || isMinimizedMode() || !document.hidden || hud.prefs.bgPushEnabled === false) return;
+        const activeCid = hud.activeConvId && hud.activeConvId !== '__init__' ? hud.activeConvId : detectActiveConvId();
+        if (!data || !data.ok) return;
+        if (typeof data.reqConvId === 'string' && data.reqConvId !== (activeCid || '')) return;
+        applyIncomingStateData(data, activeCid);
+      };
+
+      boundOnPrefsSync = (_event, nextPrefs) => {
+        if (hud.unmounted || !nextPrefs || typeof nextPrefs !== 'object') return;
+        if (nextPrefs.enabled === false) {
+          unmountHudForSession(true);
+          return;
+        }
+        const prevMin = isMinimizedMode();
+        const nextMin = nextPrefs.minimized === true;
+        const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(nextPrefs.patCount) || 0);
+        const patCount = hud.patSaveTimer ? safePats : (Number(nextPrefs.patCount) || 0);
+        hud.prefs = { ...hud.prefs, ...nextPrefs, patCount, minimized: prevMin };
+        hud.rawUserNameInput = typeof hud.prefs.userName === 'string' ? hud.prefs.userName : '';
+        if (Number(hud.prefs.idleRotateSec) > 0) hud.lastNonZeroIdleSec = Math.round(Number(hud.prefs.idleRotateSec));
+        if (Number(hud.prefs.thinkRotateSec) > 0) hud.lastNonZeroThinkSec = Math.round(Number(hud.prefs.thinkRotateSec));
+
+        if (!prevMin && nextMin) {
+          enterMinimizedMode(true);
+          return;
+        }
+        if (prevMin && !nextMin) {
+          void exitMinimizedMode(true);
+          return;
+        }
+        applyPetPositionFromAnchor();
+        if (!prevMin) {
+          startOrSyncContextPollTimer();
+          syncThinkingQuotaTimer();
+          syncLocalCountdownTimer();
+          ensureStatsBar();
+          updateBgStarDom();
+          updatePetWidget();
+          if (hud.panelMode === 'settings') {
+            renderSettingsPanel(false);
+          }
+        }
+      };
+
+      boundOnSessionMute = () => {
+        unmountHudForSession(true);
+      };
+
+      ipcRenderer.on('geminitan-hud:state-push', boundOnStatePush);
+      ipcRenderer.on('geminitan-hud:prefs-sync', boundOnPrefsSync);
+      ipcRenderer.on('geminitan-hud:session-mute', boundOnSessionMute);
+
+      const startDom = () => {
+        if (hud.unmounted || !document.body) return;
+        shellAbort = new AbortController();
+        const shellSig = shellAbort.signal;
+
+        injectStyles();
+        mountPetWidget();
+
+        window.addEventListener('beforeunload', flushPendingPatSave, { signal: shellSig });
 
         let themeRaf = false;
         const scheduleThemeSync = () => {
-          if (themeRaf) return;
+          if (hud.unmounted || themeRaf) return;
           themeRaf = true;
           requestAnimationFrame(() => {
             themeRaf = false;
-            syncHostThemeClasses();
+            if (!hud.unmounted) syncHostThemeClasses();
           });
         };
-        const themeObs = new MutationObserver(scheduleThemeSync);
+        themeMutationObs = new MutationObserver(scheduleThemeSync);
         if (document.documentElement) {
-          themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+          themeMutationObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
         }
-        themeObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+        themeMutationObs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
         if (window.matchMedia) {
           try {
-            window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', scheduleThemeSync);
+            window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', scheduleThemeSync, { signal: shellSig });
           } catch (_) {}
         }
 
         let rafScheduled = false;
-        const obs = new MutationObserver(() => {
-          if (rafScheduled) return;
+        bodyMutationObs = new MutationObserver(() => {
+          if (hud.unmounted || isMinimizedMode() || rafScheduled) return;
           rafScheduled = true;
           requestAnimationFrame(() => {
             rafScheduled = false;
+            if (hud.unmounted || isMinimizedMode()) return;
             syncActiveConversation();
             if (mountStatsBarOnly()) updateStatsBar();
-            if (hud.prefs.enabled !== false && !document.getElementById(IDS.petRoot)) {
+            if (!document.getElementById(IDS.petRoot)) {
               mountPetWidget();
             }
             syncThinkingTransition();
             updatePetPoseDom();
           });
         });
-        obs.observe(document.body, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['data-cascade-id', 'hidden', 'aria-hidden']
-        });
 
-        const scheduleNavSync = () => {
-          syncActiveConversation();
-          setTimeout(syncActiveConversation, 25);
-          setTimeout(syncActiveConversation, 110);
-          setTimeout(syncActiveConversation, 260);
-        };
-
-        window.addEventListener('popstate', scheduleNavSync);
-        window.addEventListener('hashchange', scheduleNavSync);
-
-        let resizeTimer = null;
         window.addEventListener('resize', () => {
-          if (resizeTimer) clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(() => {
-            resizeTimer = null;
-            requestAnimationFrame(applyPetPositionFromAnchor);
+          if (resizeDebounceTimer) clearTimeout(resizeDebounceTimer);
+          resizeDebounceTimer = setTimeout(() => {
+            resizeDebounceTimer = null;
+            if (!hud.unmounted) {
+              requestAnimationFrame(applyPetPositionFromAnchor);
+            }
           }, 90);
-        });
+        }, { signal: shellSig });
 
-        document.addEventListener('click', (e) => {
-          const petRoot = document.getElementById(IDS.petRoot);
-          if (hud.panelMode && petRoot && !petRoot.contains(e.target) && Date.now() - (hud.lastDualDragEndAt || 0) >= 120) {
-            hud.panelMode = '';
-            syncPanelVisibility();
-          }
-          if (petRoot && petRoot.contains(e.target)) {
-            return;
-          }
-          if (e.target && typeof e.target.closest === 'function') {
-            if (e.target.closest('[data-testid="new-conversation-button"], [data-testid="conversation-row-sidebar"], [data-testid="project-group"], a[href="/"], a[href^="/c/"], button')) {
-              scheduleNavSync();
-            }
-          }
-        }, true);
+        if (isMinimizedMode()) {
+          syncMinimizedDomState();
+          applyPetPositionFromAnchor();
+          return;
+        }
 
-        document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') {
-            if (hud.composing || e.isComposing || e.keyCode === 229) return;
-            if (hud.panelMode) {
-              hud.panelMode = '';
-              syncPanelVisibility();
-              return;
-            }
-            if (hud.doneState || hud.bubbleStage === 3) {
-              exitDoneState();
-              return;
-            }
-            if (hud.bubbleStage > 0 && hud.bubbleStage !== 4) {
-              hud.idleBubbleDismissed = hud.prefs.idleBubbleAlwaysAutoPop !== true;
-              clearIdleAutoPopTimer();
-              clearStage2FallbackTimer();
-              hud.bubbleStage = 0;
-              renderThoughtBubbleContent(false);
-              if (hud.prefs.idleBubbleAlwaysAutoPop === true) {
-                scheduleIdleBubbleAutoPop(5000);
-              }
-              return;
-            }
-          }
-          if (
-            e.isTrusted !== false &&
-            (hud.doneState || hud.bubbleStage === 3) &&
-            isChatInputTarget(e.target) &&
-            !e.ctrlKey && !e.metaKey && !e.altKey &&
-            (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter')
-          ) {
-            exitDoneState();
-          }
-          if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
-            scheduleNavSync();
-          }
-        }, true);
-
+        hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
+        bindActiveDomLifecycle();
+        syncActiveConversation();
+        syncVisibilityToMain();
+        ensureStatsBar();
+        void refreshContextOnly();
+        void requestQuotaUpdate('boot-init');
+        scheduleIdleBubbleAutoPop(5000);
         startOrSyncContextPollTimer();
       };
 

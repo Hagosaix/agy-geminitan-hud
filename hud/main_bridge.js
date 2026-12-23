@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.5+1222';
+    const FALLBACK_PLUGIN_VERSION = '0.10.6+1223';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -60,6 +60,7 @@
     const DEFAULT_PREFS = {
       prefsVersion: 2,
       enabled: true,
+      minimized: false,
       showStatsBar: true,
       size: 112,
       bubbleScale: 1,
@@ -181,6 +182,7 @@
       return {
         prefsVersion: 2,
         enabled: src.enabled !== false,
+        minimized: src.minimized === true,
         showStatsBar: src.showStatsBar !== false,
         size: Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size,
         bubbleScale: Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1,
@@ -234,7 +236,7 @@
     function loadPrefs() {
       const saved = readJsonSafe(PREFS_PATH);
       const normalized = normalizePrefs(saved);
-      if (saved && (!saved.prefsVersion || Number(saved.prefsVersion) < 2)) {
+      if (saved && normalized.enabled !== false && (!saved.prefsVersion || Number(saved.prefsVersion) < 2)) {
         try {
           fs.mkdirSync(PLUGIN_DIR, { recursive: true });
           fs.writeFileSync(PREFS_PATH, JSON.stringify(normalized, null, 2), 'utf8');
@@ -610,7 +612,8 @@
       let _skippedByReason = {};
 
       function isAuditEnabled() {
-        return getCachedPrefs().debugRpcAudit !== false;
+        const p = getCachedPrefs();
+        return p.enabled !== false && p.debugRpcAudit !== false;
       }
 
       function pad2(n) {
@@ -819,10 +822,12 @@
         } catch {}
       }
 
-      if (isAuditEnabled()) {
-        ensureLogInitialized();
+      function ensureBooted() {
+        if (isAuditEnabled()) {
+          ensureLogInitialized();
+        }
       }
-      return { recordSkip, beginRpc, finishRpc };
+      return { ensureBooted, recordSkip, beginRpc, finishRpc };
     })();
     // ===== [DEBUG END] =====
 
@@ -2062,6 +2067,15 @@
         return false;
       }
 
+      function unregister(wc) {
+        if (!wc) return;
+        _winMap.delete(wc.id);
+      }
+
+      function clearAll() {
+        _winMap.clear();
+      }
+
       return {
         entries,
         getEntry,
@@ -2071,9 +2085,62 @@
         isConvVisibleForeground: isPrimaryConvVisibleForeground,
         isConvVisibleInAnyPane,
         isConvActiveInAnyWindow,
-        isConvOpenInAnyWindow
+        isConvOpenInAnyWindow,
+        unregister,
+        clearAll
       };
     })();
+
+    const _mutedWcIds = new Set();
+
+    function markWcSessionMuted(wc) {
+      if (!wc || wc.isDestroyed()) return;
+      const wcId = wc.id;
+      if (!_mutedWcIds.has(wcId)) {
+        _mutedWcIds.add(wcId);
+        wc.once('destroyed', () => {
+          _mutedWcIds.delete(wcId);
+        });
+      }
+    }
+
+    function clearWcSessionMuted(wc) {
+      if (!wc) return;
+      _mutedWcIds.delete(wc.id);
+    }
+
+    function isSilentForWc(wc = null) {
+      const p = getCachedPrefs();
+      if (p.enabled === false || p.minimized === true) return true;
+      if (wc && _mutedWcIds.has(wc.id)) return true;
+      return false;
+    }
+
+    function collectAllLiveWebContents(excludeWcId = -1) {
+      const targets = new Map();
+      for (const [wcId, entry] of windowRegistry.entries().entries()) {
+        if (wcId !== excludeWcId && entry && entry.wc && !entry.wc.isDestroyed()) {
+          targets.set(wcId, entry.wc);
+        }
+      }
+      const BrowserWindow = electron && electron.BrowserWindow;
+      if (BrowserWindow && typeof BrowserWindow.getAllWindows === 'function') {
+        for (const win of BrowserWindow.getAllWindows()) {
+          const wc = win && !win.isDestroyed() ? win.webContents : null;
+          if (wc && !wc.isDestroyed() && wc.id !== excludeWcId) {
+            targets.set(wc.id, wc);
+          }
+        }
+      }
+      return targets;
+    }
+
+    function broadcastToAllWindows(channel, payload, excludeWcId = -1) {
+      const targets = collectAllLiveWebContents(excludeWcId);
+      for (const wc of targets.values()) {
+        try { wc.send(channel, payload); } catch {}
+      }
+    }
 
     const GEMINI_FIXED_CONTEXT_MAX = 512000;
     const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|helium|carbon|orchestrator)\b/i;
@@ -2150,6 +2217,7 @@
       let _lastUnknownModelProbeAtMs = 0;
 
       // Quota Gatekeeper Layer
+      let _cacheEpoch = 0;
       let _cachedQuota = null;
       let _lastQuotaAtMs = 0;
       let _lastQuotaFailAtMs = 0;
@@ -2317,16 +2385,19 @@
           markTurnForce: isForce && (forceOrigin === 'turn-end' || forceOrigin === 'full')
         };
         flight.promise = (async () => {
+          const reqEpoch = _cacheEpoch;
           try {
             if (prevPromise) {
               try { await prevPromise; } catch {}
             }
+            if (reqEpoch !== _cacheEpoch) return null;
             const res = await callLsRpc(
               'RetrieveUserQuotaSummary',
               isForce ? { forceRefresh: true } : {},
               5000,
               { origin: forceOrigin || (isForce ? 'force' : 'natural'), force: isForce } // [DEBUG]
             );
+            if (reqEpoch !== _cacheEpoch) return null;
             if (res !== null) {
               const summary = parseUserQuotaSummary(res);
               if (summary) {
@@ -2467,8 +2538,12 @@
           return _summariesInFlight;
         }
         _summariesInFlight = (async () => {
+          const reqEpoch = _cacheEpoch;
           try {
             const trajRes = await callLsRpc('GetAllCascadeTrajectories', { excludeSubtrajectories: false }, 2500);
+            if (reqEpoch !== _cacheEpoch) {
+              return { ok: false, summaries: {}, fetchedAt: 0 };
+            }
             if (trajRes && trajRes.trajectorySummaries && typeof trajRes.trajectorySummaries === 'object') {
               const rawSummaries = trajRes.trajectorySummaries;
               const filteredSummaries = {};
@@ -2491,7 +2566,12 @@
               };
             }
           } catch {} finally {
-            _summariesInFlight = null;
+            if (reqEpoch === _cacheEpoch) {
+              _summariesInFlight = null;
+            }
+          }
+          if (reqEpoch !== _cacheEpoch) {
+            return { ok: false, summaries: {}, fetchedAt: 0 };
           }
           _cachedLsSummaries.lastOk = false;
           return {
@@ -2745,6 +2825,17 @@
         return _cachedLsSummaries && _cachedLsSummaries.summaries ? _cachedLsSummaries.summaries : null;
       }
 
+      function resetRuntimeCachesForSleep() {
+        _cacheEpoch += 1;
+        _cachedQuota = null;
+        _lastQuotaAtMs = 0;
+        _lastQuotaFailAtMs = 0;
+        _quotaInFlight = null;
+        _cachedLsSummaries = { summaries: null, fetchedAt: 0, lastOk: false };
+        _summariesInFlight = null;
+        _lastKnownLsConvState.clear();
+      }
+
       return {
         getUserStatus,
         getModelCatalog,
@@ -2760,6 +2851,7 @@
         forceRefreshAll,
         fetchTrajectorySummaries: _fetchLsTrajectorySummaries,
         getCachedSummariesMap,
+        resetRuntimeCachesForSleep,
         ensureConvGenMetadata,
         getContextInfo
       };
@@ -2776,6 +2868,7 @@
       const PREV_SETTLED_REUSE_WINDOW_MS = 15000;
       const UNSTARTED_INPUT_ABANDON_MS = 60000;
 
+      let _sleepEpoch = 0;
       let _isBootSeeded = false;
       const _knownStepMap = new Map();           // convId -> number
       const _bgMap = new Map();                  // convId -> { convId, state, projectName, stepIndex, updatedAtMs }
@@ -2816,6 +2909,8 @@
       }
 
       function onQuotaUpdated(quotaSummary, origin = '') {
+        const curPrefs = getCachedPrefs();
+        if (curPrefs.enabled === false || curPrefs.minimized === true) return;
         if (!quotaSummary || !Array.isArray(quotaSummary.groups)) return;
         const isTurnEndOrigin = origin === 'turn-end';
         const isThinkingOrigin = origin === 'thinking';
@@ -3027,11 +3122,14 @@
           return rep;
         }
 
+        const settleEpoch = _sleepEpoch;
         const runPromise = (async () => {
+          if (settleEpoch !== _sleepEpoch) return null;
           const now = Date.now();
           let traj = (opts && opts.traj && typeof opts.traj === 'object') ? opts.traj : null;
           if (!traj) {
             const sumRes = await lsBridgeManager.fetchTrajectorySummaries({ forceActiveTtl: true });
+            if (settleEpoch !== _sleepEpoch) return null;
             if (sumRes && sumRes.ok && sumRes.summaries && sumRes.summaries[convId]) {
               traj = sumRes.summaries[convId];
             }
@@ -3134,6 +3232,7 @@
             }
 
             const gm = await lsBridgeManager.ensureConvGenMetadata(convId, finalSteps, false, true);
+            if (settleEpoch !== _sleepEpoch) return null;
             let resolvedModelLabel = normalizeSingleLineText(gm.modelLabel || '');
             let modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
             if (!modelHint || !resolvedModelLabel) {
@@ -3156,6 +3255,7 @@
             } else if (effectiveQuotaMode === 'cache') {
               await lsBridgeManager.getQuotaInfoNatural();
             }
+            if (settleEpoch !== _sleepEpoch) return null;
 
             const quota = lsBridgeManager.getQuotaSnapshot();
             const groups = quota && Array.isArray(quota.groups) ? quota.groups : [];
@@ -3402,7 +3502,7 @@
           if (_settleInFlightMap.get(convId) === runPromise) {
             _settleInFlightMap.delete(convId);
           }
-          if (_activeTurns.size === 0 && _settleInFlightMap.size === 0) {
+          if (settleEpoch === _sleepEpoch && _activeTurns.size === 0 && _settleInFlightMap.size === 0) {
             onQuotaUpdated(lsBridgeManager.getQuotaSnapshot(), 'cluster-idle-sync');
           }
         }
@@ -3544,6 +3644,8 @@
       }
 
       function tick(summariesRes) {
+        const curPrefs = getCachedPrefs();
+        if (curPrefs.enabled === false || curPrefs.minimized === true) return;
         if (!summariesRes || !summariesRes.ok || !summariesRes.summaries || typeof summariesRes.summaries !== 'object') {
           return;
         }
@@ -3804,6 +3906,26 @@
         return _bgEventSeq;
       }
 
+      function resetForSilentMode() {
+        _sleepEpoch += 1;
+        _isBootSeeded = false;
+        _knownStepMap.clear();
+        _bgMap.clear();
+        _idleSnapMap.clear();
+        _activeTurns.clear();
+        _settleInFlightMap.clear();
+        _lastSettledMap.clear();
+        _idleGraceSinceMap.clear();
+        _lastInterruptEventAtMap.clear();
+        _knownSideUserRoundsMap.clear();
+        _quotaWatermark.clear();
+        for (const k of Object.keys(_settledSeqByGroup)) {
+          delete _settledSeqByGroup[k];
+        }
+        _cloudQuotaStarState = '';
+        _bgEvents.length = 0;
+      }
+
       return {
         onQuotaUpdated,
         clearCloudStar,
@@ -3815,7 +3937,8 @@
         markReadIfDoneOrError,
         getSnapshotPayload,
         getReportsSnapshot,
-        getEventSeq
+        getEventSeq,
+        resetForSilentMode
       };
     })();
 
@@ -3843,7 +3966,12 @@
 
       function pruneAndCheckEligible() {
         const prefs = getCachedPrefs();
-        const allowPush = Boolean(prefs && prefs.enabled !== false && prefs.bgPushEnabled !== false);
+        const allowPush = Boolean(
+          prefs &&
+          prefs.enabled !== false &&
+          prefs.minimized !== true &&
+          prefs.bgPushEnabled !== false
+        );
         const winMap = windowRegistry.entries();
         if (!allowPush) return false;
         const bgActive = bgTracker.hasActiveWork();
@@ -3999,6 +4127,11 @@
     ipcMain.on('geminitan-hud:sync-visibility', (event, payload) => {
       const wc = event && event.sender;
       if (!wc) return;
+      if (isSilentForWc(wc)) {
+        windowRegistry.unregister(wc);
+        hiddenPushManager.syncTimer();
+        return;
+      }
       const p = payload && typeof payload === 'object' ? payload : {};
       const isHidden = Boolean(p.hidden);
       hiddenPushManager.registerOrUpdate(wc, {
@@ -4011,11 +4144,33 @@
       }
     });
 
-    ipcMain.handle('geminitan-hud:get-boot', async () => {
+    ipcMain.handle('geminitan-hud:get-boot', async (event, opts) => {
+      const senderWc = event && event.sender ? event.sender : null;
+      if (senderWc) {
+        clearWcSessionMuted(senderWc);
+      }
       const prefs = loadPrefs();
+      if (prefs.enabled === false) {
+        return { ok: true, enabled: false, prefs };
+      }
+      const forceAssets = Boolean(opts && opts.includeAssets === true);
+      if (prefs.minimized === true && !forceAssets) {
+        return {
+          ok: true,
+          enabled: true,
+          assetsDeferred: true,
+          pluginVersion: loadPluginVersion(),
+          prefs,
+          frames: {},
+          dialogues: null
+        };
+      }
+      debugRpcAudit.ensureBooted();
       const assets = loadBootAssets();
       return {
         ok: true,
+        enabled: true,
+        assetsDeferred: false,
         pluginVersion: loadPluginVersion(),
         prefs,
         frames: assets.frames,
@@ -4027,17 +4182,50 @@
       bgTracker.clearCloudStar();
     });
 
-    ipcMain.handle('geminitan-hud:save-prefs', async (_event, patch) => {
+    ipcMain.handle('geminitan-hud:save-prefs', async (event, patch) => {
+      const prevPrefs = getCachedPrefs();
+      const wasMinimized = prevPrefs.minimized === true;
       const safePatch = patch && typeof patch === 'object' ? { ...patch } : {};
       const next = savePrefs(safePatch);
       if (next.cloudQuotaDetect === false || next.cloudQuotaStar === false) {
         bgTracker.clearCloudStar();
       }
+      const nowMinimized = next.minimized === true;
+      const nowDisabled = next.enabled === false;
+      if (nowDisabled || wasMinimized !== nowMinimized) {
+        if (nowDisabled || nowMinimized) {
+          windowRegistry.clearAll();
+        }
+        lsBridgeManager.resetRuntimeCachesForSleep();
+        bgTracker.resetForSilentMode();
+        if (!nowDisabled && !nowMinimized) {
+          debugRpcAudit.ensureBooted();
+        }
+      }
       hiddenPushManager.syncTimer();
+      const senderId = event && event.sender ? event.sender.id : -1;
+      broadcastToAllWindows('geminitan-hud:prefs-sync', next, senderId);
       return next;
     });
 
+    ipcMain.on('geminitan-hud:enter-session-mute', (event) => {
+      const senderWc = event && event.sender ? event.sender : null;
+      const senderId = senderWc ? senderWc.id : -1;
+      for (const wc of collectAllLiveWebContents(-1).values()) {
+        markWcSessionMuted(wc);
+      }
+      broadcastToAllWindows('geminitan-hud:session-mute', { muted: true }, senderId);
+      windowRegistry.clearAll();
+      lsBridgeManager.resetRuntimeCachesForSleep();
+      bgTracker.resetForSilentMode();
+      hiddenPushManager.syncTimer();
+    });
+
     ipcMain.handle('geminitan-hud:get-state', async (event, rawArg) => {
+      const senderWc = event && event.sender ? event.sender : null;
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       const rawConvId = typeof rawArg === 'string'
         ? rawArg
         : (rawArg && typeof rawArg === 'object' && typeof rawArg.convId === 'string' ? rawArg.convId : '');
@@ -4045,7 +4233,6 @@
       const rawVisibleIds = (rawArg && typeof rawArg === 'object' && Array.isArray(rawArg.visibleConvIds))
         ? rawArg.visibleConvIds
         : null;
-      const senderWc = event && event.sender ? event.sender : null;
       if (senderWc) {
         hiddenPushManager.registerOrUpdate(senderWc, {
           convId: normalizedConvId,
@@ -4053,6 +4240,9 @@
         });
       }
       const summariesRes = await lsBridgeManager.fetchTrajectorySummaries();
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       bgTracker.tick(summariesRes);
       if (senderWc) {
         markWindowVisibleConvsRead(senderWc);
@@ -4060,6 +4250,9 @@
       const conv = normalizedConvId
         ? await lsBridgeManager.getContextInfo(normalizedConvId, summariesRes)
         : null;
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       return {
         ok: true,
         ts: Date.now(),
@@ -4070,7 +4263,11 @@
       };
     });
 
-    ipcMain.handle('geminitan-hud:settle-turn', async (_event, payload) => {
+    ipcMain.handle('geminitan-hud:settle-turn', async (event, payload) => {
+      const senderWc = event && event.sender ? event.sender : null;
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       const p = payload && typeof payload === 'object' ? payload : {};
       const normalizedConvId = (typeof p.convId === 'string' && UUID_RE.test(p.convId.trim()))
         ? p.convId.trim().toLowerCase()
@@ -4079,6 +4276,9 @@
       const report = normalizedConvId
         ? await bgTracker.settleTurn(normalizedConvId, { isBackground: false, fromForeground: true, fgWorkMs })
         : null;
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       if (normalizedConvId && report) {
         bgTracker.applyPostSettleBgPolicy(normalizedConvId, report, null, true);
       }
@@ -4093,7 +4293,10 @@
       };
     });
 
-    ipcMain.handle('geminitan-hud:get-reports', async () => {
+    ipcMain.handle('geminitan-hud:get-reports', async (event) => {
+      if (isSilentForWc(event && event.sender)) {
+        return { ok: false, silent: true, reports: [], rev: 0 };
+      }
       bgTracker.clearCloudStar();
       await lsBridgeManager.fetchTrajectorySummaries();
       const snap = bgTracker.getReportsSnapshot();
@@ -4104,20 +4307,31 @@
       };
     });
 
-    ipcMain.handle('geminitan-hud:fetch-quota', async (_event, rawMode) => {
+    ipcMain.handle('geminitan-hud:fetch-quota', async (event, rawMode) => {
+      const senderWc = event && event.sender ? event.sender : null;
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
+      }
       const mode = typeof rawMode === 'string' ? rawMode : 'natural';
       let throttled = false;
       if (mode === 'boot-init') {
         await lsBridgeManager.ensureStaticBundle(false);
-      } else if (mode === 'turn-end-force') {
-        await lsBridgeManager.getQuotaForceTurnEnd();
-      } else if (mode === 'thinking-force') {
-        await lsBridgeManager.getQuotaForceAtThinking();
       } else if (mode === 'full-force') {
         const res = await lsBridgeManager.forceRefreshAll();
         throttled = Boolean(res && res.throttled);
       } else {
-        await lsBridgeManager.getQuotaInfoNatural();
+        const needStatic = !lsBridgeManager.getPlanSnapshot();
+        const quotaTask = mode === 'turn-end-force'
+          ? lsBridgeManager.getQuotaForceTurnEnd()
+          : (mode === 'thinking-force' ? lsBridgeManager.getQuotaForceAtThinking() : lsBridgeManager.getQuotaInfoNatural());
+        if (needStatic) {
+          await Promise.all([lsBridgeManager.ensureStaticBundle(false), quotaTask]);
+        } else {
+          await quotaTask;
+        }
+      }
+      if (isSilentForWc(senderWc)) {
+        return { ok: false, silent: true };
       }
       const bgSnap = bgTracker.getSnapshotPayload();
       return {
