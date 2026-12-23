@@ -1312,7 +1312,6 @@
         compactions: 0,
         lastStepType: '',
         lastStepStatus: '',
-        lastToolCalls: [],
         lastStepMs: 0
       };
     }
@@ -1340,7 +1339,6 @@
         if (isLatestOrUnindexed) {
           acc.lastStepType = 'USER_INPUT';
           acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-          acc.lastToolCalls = [];
         }
         const isRepeatUser = stepIdx >= 0
           ? acc.seenUserStepIndices.has(stepIdx)
@@ -1374,7 +1372,6 @@
         if (isLatestOrUnindexed) {
           acc.lastStepType = 'PLANNER_RESPONSE';
           acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-          acc.lastToolCalls = Array.isArray(obj.tool_calls) ? obj.tool_calls : [];
         }
 
         const inTok = typeof obj.input_tokens === 'number' && obj.input_tokens > 0 ? obj.input_tokens : 0;
@@ -1437,7 +1434,6 @@
         if (isLatestOrUnindexed) {
           acc.lastStepType = type;
           acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-          acc.lastToolCalls = [];
         }
         if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
         return;
@@ -1447,7 +1443,6 @@
         if (isLatestOrUnindexed) {
           acc.lastStepType = 'ERROR_MESSAGE';
           acc.lastStepStatus = 'ERROR';
-          acc.lastToolCalls = [];
         }
         if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
       }
@@ -1565,20 +1560,7 @@
         const denom = out.inputTokens + out.cacheReadTokens;
         out.cacheHitPct = denom > 0 ? Math.min(100, Math.round((out.cacheReadTokens / denom) * 1000) / 10) : null;
         if (out.rounds === 0 && out.steps > 0) out.rounds = 1;
-        const lastHasTools = acc.lastToolCalls.length > 0;
-        const nowMs = Date.now();
-        const lastActMs = Math.max(st.mtimeMs || 0, acc.lastStepMs || 0, acc.lastActiveMs || 0);
-        out.lastActMs = lastActMs;
-        const isTerminalErrOrCancel = acc.lastStepStatus === 'CANCELED' || acc.lastStepStatus === 'ERROR';
-        out.isThinking =
-          !isTerminalErrOrCancel &&
-          lastActMs > 0 &&
-          nowMs - lastActMs <= 180000 &&
-          (acc.lastStepStatus === 'RUNNING' ||
-            acc.lastStepType === 'USER_INPUT' ||
-            acc.lastStepType === 'GENERIC' ||
-            acc.lastStepType === 'SYSTEM_MESSAGE' ||
-            (acc.lastStepType === 'PLANNER_RESPONSE' && lastHasTools));
+        out.lastActMs = Math.max(st.mtimeMs || 0, acc.lastStepMs || 0, acc.lastActiveMs || 0);
       } catch {}
       return out;
     }
@@ -1604,52 +1586,96 @@
       return 'review';
     }
 
-    function extractTrajectoryWaitKind(traj) {
-      if (!traj || typeof traj !== 'object') return '';
-      if (traj.killed || traj.latestExecutorTerminationReason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED') {
-        return '';
-      }
-      if (!Array.isArray(traj.waitingSteps) || traj.waitingSteps.length === 0) return '';
-      const st = String(traj.status || '');
-      const isRunningOrBusy =
-        st === 'CASCADE_RUN_STATUS_RUNNING' ||
-        st === 'CASCADE_RUN_STATUS_BUSY' ||
-        Boolean(traj.hasActiveChildren);
-      if (isRunningOrBusy || st === 'CASCADE_RUN_STATUS_IDLE') {
-        for (let i = 0; i < traj.waitingSteps.length; i++) {
-          const kind = classifyWaitingStep(traj.waitingSteps[i], isRunningOrBusy);
-          if (kind) return kind;
-        }
-      }
-      return '';
+    function isBareUnstartedUserInput(parsed) {
+      if (!parsed || typeof parsed !== 'object') return false;
+      return (
+        parsed.lastStepType === 'USER_INPUT' &&
+        !parsed.roundHasPlanner &&
+        parsed.lastStepStatus !== 'CANCELED' &&
+        parsed.lastStepStatus !== 'ERROR'
+      );
     }
 
-    function resolveConvTerminalState(traj, parsed) {
-      const st = String((traj && traj.status) || '');
-      const reason = String((traj && traj.latestExecutorTerminationReason) || '');
-      if (
-        (traj && (
+    function evaluateTrajectoryState(traj, parsed = null, opts = null) {
+      const hasObservedTurn = Boolean(opts && opts.hasObservedTurn);
+
+      if (traj && typeof traj === 'object') {
+        const st = String(traj.status || '');
+        const reason = String(traj.latestExecutorTerminationReason || '');
+
+        // Layer 1: Present-tense active lifecycle (Scheme A: CANCELING stays active teardown until IDLE)
+        if (st === 'CASCADE_RUN_STATUS_CANCELING') {
+          return { phase: 'canceling', isThinking: true, waitState: '', terminalState: 'ok' };
+        }
+
+        const isRunningOrBusy =
+          st === 'CASCADE_RUN_STATUS_RUNNING' ||
+          st === 'CASCADE_RUN_STATUS_BUSY' ||
+          Boolean(traj.hasActiveChildren);
+        if (isRunningOrBusy) {
+          let waitKind = '';
+          if (Array.isArray(traj.waitingSteps)) {
+            for (let i = 0; i < traj.waitingSteps.length; i++) {
+              const kind = classifyWaitingStep(traj.waitingSteps[i], true);
+              if (kind) {
+                waitKind = kind;
+                break;
+              }
+            }
+          }
+          if (waitKind) {
+            return { phase: 'interrupt', isThinking: false, waitState: waitKind, terminalState: 'ok' };
+          }
+          return { phase: 'working', isThinking: true, waitState: '', terminalState: 'ok' };
+        }
+
+        // Layer 2: Stationary / IDLE lifecycle
+        const hasTrajCancel =
           Boolean(traj.killed) ||
-          st === 'CASCADE_RUN_STATUS_CANCELING' ||
           reason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ||
-          /CANCEL/i.test(reason)
-        )) ||
-        (parsed && parsed.lastStepStatus === 'CANCELED')
-      ) {
-        return 'canceled';
-      }
-      if (
-        (parsed && (parsed.lastStepType === 'ERROR_MESSAGE' || parsed.lastStepStatus === 'ERROR')) ||
-        (traj && (
+          /CANCEL/i.test(reason);
+
+        if (st === 'CASCADE_RUN_STATUS_IDLE' && !hasTrajCancel && Array.isArray(traj.waitingSteps)) {
+          for (let i = 0; i < traj.waitingSteps.length; i++) {
+            const kind = classifyWaitingStep(traj.waitingSteps[i], false);
+            if (kind) {
+              return { phase: 'interrupt', isThinking: false, waitState: kind, terminalState: 'ok' };
+            }
+          }
+        }
+
+        if (parsed && parsed.lastStepStatus === 'CANCELED') {
+          return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'canceled' };
+        }
+
+        const suppressStaleTrajReason = isBareUnstartedUserInput(parsed) && !hasObservedTurn;
+        if (!suppressStaleTrajReason && hasTrajCancel) {
+          return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'canceled' };
+        }
+
+        if (parsed && (parsed.lastStepType === 'ERROR_MESSAGE' || parsed.lastStepStatus === 'ERROR')) {
+          return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'error' };
+        }
+
+        const hasTrajError =
           /ERROR|FAIL|CRASH|PANIC|TIMEOUT/i.test(st) ||
-          (reason &&
+          (Boolean(reason) &&
             !/UNSPECIFIED|NO_REASON|NONE|COMPLETE|DONE|FINISHED|SUCCESS|NORMAL|STOP|USER_CANCELED|CANCEL/i.test(reason) &&
-            /ERROR|FAIL|ABORT|EXCEED|LIMIT|EXHAUST|CRASH|PANIC|TIMEOUT|INTERNAL|UNAVAILABLE/i.test(reason))
-        ))
-      ) {
-        return 'error';
+            /ERROR|FAIL|ABORT|EXCEED|LIMIT|EXHAUST|CRASH|PANIC|TIMEOUT|INTERNAL|UNAVAILABLE/i.test(reason));
+        if (!suppressStaleTrajReason && hasTrajError) {
+          return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'error' };
+        }
+
+        return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'ok' };
       }
-      return 'ok';
+
+      if (parsed && parsed.lastStepStatus === 'CANCELED') {
+        return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'canceled' };
+      }
+      if (parsed && (parsed.lastStepType === 'ERROR_MESSAGE' || parsed.lastStepStatus === 'ERROR')) {
+        return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'error' };
+      }
+      return { phase: 'idle', isThinking: false, waitState: '', terminalState: 'ok' };
     }
 
     function computeRawQuotaFingerprint(res) {
@@ -2486,33 +2512,6 @@
         _lastKnownLsConvState.set(convId, entry);
       }
 
-      function applyTrajLiveStateToParsed(traj, parsed, now) {
-        if (!traj || typeof traj !== 'object') return;
-        if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
-        const lsWaitKind = extractTrajectoryWaitKind(traj);
-        if (lsWaitKind) {
-          parsed.waitState = lsWaitKind;
-          parsed.isThinking = false;
-        } else if (traj.status === 'CASCADE_RUN_STATUS_CANCELING' || traj.killed) {
-          parsed.isThinking = false;
-          parsed.waitState = '';
-        } else if (
-          traj.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-          traj.status === 'CASCADE_RUN_STATUS_BUSY' ||
-          Boolean(traj.hasActiveChildren)
-        ) {
-          parsed.waitState = '';
-          parsed.isThinking = true;
-        } else if (traj.status === 'CASCADE_RUN_STATUS_IDLE' && !traj.hasActiveChildren) {
-          const preTerm = resolveConvTerminalState(traj, parsed);
-          const idleGraceMs = preTerm !== 'ok' ? 0 : 600;
-          if (!parsed.lastActMs || now >= parsed.lastActMs + idleGraceMs) {
-            parsed.isThinking = false;
-            parsed.waitState = '';
-          }
-        }
-      }
-
       async function ensureConvGenMetadata(convId, curSteps, isThinking, forSettlement = false) {
         const now = Date.now();
         const gmCached = _genMetaCache.get(convId);
@@ -2655,8 +2654,11 @@
           const summaries = summariesRes.summaries || {};
           const traj = summaries[convId] || null;
           if (traj) {
-            applyTrajLiveStateToParsed(traj, parsed, now);
-            terminalState = resolveConvTerminalState(traj, parsed);
+            if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
+            const ev = evaluateTrajectoryState(traj, parsed);
+            parsed.isThinking = ev.isThinking;
+            parsed.waitState = ev.waitState;
+            terminalState = ev.terminalState;
             rememberKnownLsConvState(convId, {
               isThinking: parsed.isThinking,
               waitState: parsed.waitState || '',
@@ -2664,14 +2666,17 @@
               steps: parsed.steps,
               ts: now
             });
-            if (!parsed.isThinking && !parsed.waitState && typeof _onIdleParsedSnapshotHook === 'function') {
+            if (ev.phase === 'idle' && !isBareUnstartedUserInput(parsed) && typeof _onIdleParsedSnapshotHook === 'function') {
               try { _onIdleParsedSnapshotHook(convId, parsed); } catch {}
             }
           } else {
-            terminalState = resolveConvTerminalState(null, parsed);
+            const ev = evaluateTrajectoryState(null, parsed);
+            parsed.isThinking = false;
+            parsed.waitState = '';
+            terminalState = ev.terminalState;
           }
         } else {
-          // Transient LS failure: freeze to last known online LS state (15s TTL) instead of blind 180s transcript guess
+          // Transient LS failure: freeze to last known online LS state (15s TTL) instead of blind transcript guess
           const frozen = _lastKnownLsConvState.get(convId);
           if (frozen && now - frozen.ts <= LS_STATE_FREEZE_TTL_MS) {
             parsed.isThinking = frozen.isThinking;
@@ -2686,12 +2691,16 @@
             now - summariesRes.fetchedAt <= LS_STATE_FREEZE_TTL_MS
           ) {
             const cachedTraj = summariesRes.summaries[convId];
-            applyTrajLiveStateToParsed(cachedTraj, parsed, now);
-            terminalState = resolveConvTerminalState(cachedTraj, parsed);
+            if (Number(cachedTraj.stepCount) > parsed.steps) parsed.steps = Number(cachedTraj.stepCount);
+            const ev = evaluateTrajectoryState(cachedTraj, parsed);
+            parsed.isThinking = ev.isThinking;
+            parsed.waitState = ev.waitState;
+            terminalState = ev.terminalState;
           } else {
+            const ev = evaluateTrajectoryState(null, parsed);
             parsed.isThinking = false;
             parsed.waitState = '';
-            terminalState = resolveConvTerminalState(null, parsed);
+            terminalState = ev.terminalState;
           }
         }
 
@@ -2765,6 +2774,7 @@
       const FG_SETTLE_HEADSTART_MS = 650;
       const BG_TRANSCRIPT_FLUSH_GRACE_MS = 350;
       const PREV_SETTLED_REUSE_WINDOW_MS = 15000;
+      const UNSTARTED_INPUT_ABANDON_MS = 60000;
 
       let _isBootSeeded = false;
       const _knownStepMap = new Map();           // convId -> number
@@ -2789,33 +2799,6 @@
         if (_cloudQuotaStarState) {
           _cloudQuotaStarState = '';
         }
-      }
-
-      function classifyTrajState(traj) {
-        if (!traj || typeof traj !== 'object') {
-          return { state: 'idle', waitKind: '', isCanceled: false };
-        }
-        const st = String(traj.status || '');
-        const reason = String(traj.latestExecutorTerminationReason || '');
-        const isCanceled =
-          Boolean(traj.killed) ||
-          st === 'CASCADE_RUN_STATUS_CANCELING' ||
-          reason === 'EXECUTOR_TERMINATION_REASON_USER_CANCELED' ||
-          /CANCEL/i.test(reason);
-        const waitKind = !isCanceled ? extractTrajectoryWaitKind(traj) : '';
-        if (waitKind) {
-          return { state: 'interrupt', waitKind, isCanceled: false };
-        }
-        const isRunning =
-          !isCanceled &&
-          !waitKind &&
-          (st === 'CASCADE_RUN_STATUS_RUNNING' ||
-            st === 'CASCADE_RUN_STATUS_BUSY' ||
-            Boolean(traj.hasActiveChildren));
-        if (isRunning) {
-          return { state: 'working', waitKind: '', isCanceled: false };
-        }
-        return { state: 'idle', waitKind: '', isCanceled };
       }
 
       function pushBgEvent(type, convId, ts = Date.now()) {
@@ -2911,6 +2894,7 @@
         if (
           !convId ||
           !parsed ||
+          isBareUnstartedUserInput(parsed) ||
           !_knownStepMap.has(convId) ||
           _activeTurns.has(convId) ||
           _settleInFlightMap.has(convId) ||
@@ -3052,11 +3036,12 @@
               traj = sumRes.summaries[convId];
             }
           }
-          if (traj && classifyTrajState(traj).state !== 'idle') {
+          if (traj && evaluateTrajectoryState(traj, null).phase !== 'idle') {
             return null;
           }
 
           const existingTurn = _activeTurns.get(convId) || null;
+          const hasObservedTurn = Boolean(existingTurn || (opts && opts.fromForeground));
           const isSide = Boolean(
             (opts && opts.isSide) ||
             isSideQuestionTrajectory(traj) ||
@@ -3082,7 +3067,14 @@
               }
             }
           }
-          const terminalState = resolveConvTerminalState(traj, parsed);
+          const evalSt = evaluateTrajectoryState(traj, parsed, { hasObservedTurn });
+          if (evalSt.phase !== 'idle') {
+            return null;
+          }
+          const terminalState = evalSt.terminalState;
+          if (!existingTurn && isBareUnstartedUserInput(parsed) && terminalState === 'ok') {
+            return null;
+          }
           const settledKey = `${finalSteps}:${finalRounds}:${terminalState}`;
 
           const prevSettled = _lastSettledMap.get(convId);
@@ -3501,28 +3493,51 @@
         }
       }
 
-      function isReadyToSettleIdle(cid, traj, now) {
+      function isReadyToSettleIdle(cid, traj, now, hasActiveTurn = false) {
         const parsed = parseTranscript(cid);
-        const preTerm = resolveConvTerminalState(traj, parsed);
-        if (preTerm === 'ok') {
-          if (parsed.lastStepType === 'USER_INPUT' && parsed.lastActMs > 0 && now - parsed.lastActMs < 2500) {
-            return false;
-          }
-          if (parsed.lastActMs > 0 && now < parsed.lastActMs + 600) {
-            return false;
-          }
-          const isFgVisible = windowRegistry.isPrimaryConvVisibleForeground(cid);
-          const needBgFlushGrace = !isFgVisible && Number(traj && traj.stepCount) > (parsed.steps || 0);
-          if (isFgVisible || needBgFlushGrace) {
+        const trajSteps = Math.max(0, Number(traj && traj.stepCount) || 0);
+        const transcriptLagging = trajSteps > (parsed.steps || 0);
+
+        if (!hasActiveTurn) {
+          if (transcriptLagging) {
             let idleSince = _idleGraceSinceMap.get(cid) || 0;
             if (!idleSince) {
               idleSince = now;
               _idleGraceSinceMap.set(cid, now);
             }
-            const graceLimit = isFgVisible ? FG_SETTLE_HEADSTART_MS : BG_TRANSCRIPT_FLUSH_GRACE_MS;
-            if (now - idleSince < graceLimit) {
+            if (now - idleSince < BG_TRANSCRIPT_FLUSH_GRACE_MS) {
               return false;
             }
+          }
+          if (isBareUnstartedUserInput(parsed)) {
+            const actMs = Math.max(
+              parsed.lastActMs || 0,
+              parseProtoTimestampMs(traj && traj.lastModifiedTime)
+            );
+            if (actMs > 0 && now - actMs > UNSTARTED_INPUT_ABANDON_MS) {
+              _knownStepMap.set(cid, Math.max(_knownStepMap.get(cid) || 0, trajSteps, parsed.steps || 0));
+              _idleGraceSinceMap.delete(cid);
+            }
+            return false;
+          }
+        }
+
+        const evalSt = evaluateTrajectoryState(traj, parsed, { hasObservedTurn: hasActiveTurn });
+        if (evalSt.terminalState === 'ok' && parsed.lastActMs > 0 && now < parsed.lastActMs + 600) {
+          return false;
+        }
+
+        const isFgVisible = windowRegistry.isPrimaryConvVisibleForeground(cid);
+        const needBgFlushGrace = !isFgVisible && transcriptLagging;
+        if (isFgVisible || needBgFlushGrace) {
+          let idleSince = _idleGraceSinceMap.get(cid) || 0;
+          if (!idleSince) {
+            idleSince = now;
+            _idleGraceSinceMap.set(cid, now);
+          }
+          const graceLimit = isFgVisible ? FG_SETTLE_HEADSTART_MS : BG_TRANSCRIPT_FLUSH_GRACE_MS;
+          if (now - idleSince < graceLimit) {
+            return false;
           }
         }
         return true;
@@ -3549,12 +3564,12 @@
             if (isSide) {
               _knownSideUserRoundsMap.set(cid, Math.max(1, readSideUserTurnCount(cid, traj)));
             }
-            const cls = classifyTrajState(traj);
-            if (cls.state === 'working' || cls.state === 'interrupt') {
-              const bgState = (cls.state === 'working' && isSide)
-                ? 'side_working'
-                : cls.state;
-              _activeTurns.set(cid, createTurnEntry(cid, cls.state, stepCount, now, null, traj, true));
+            const cls = evaluateTrajectoryState(traj, null);
+            if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
+              const bgState = cls.phase === 'interrupt'
+                ? 'interrupt'
+                : (isSide ? 'side_working' : 'working');
+              _activeTurns.set(cid, createTurnEntry(cid, cls.phase, stepCount, now, null, traj, true));
               const meta = resolveConvMeta(cid, traj, summaries);
               _bgMap.set(cid, {
                 convId: cid,
@@ -3599,15 +3614,15 @@
           if (!UUID_RE.test(cid)) continue;
           const traj = summaries[rawCid];
           const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
-          const cls = classifyTrajState(traj);
+          const cls = evaluateTrajectoryState(traj, null);
 
-          if (cls.state === 'working' || cls.state === 'interrupt') {
+          if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
             _idleGraceSinceMap.delete(cid);
             _knownStepMap.set(cid, Math.max(_knownStepMap.get(cid) || 0, stepCount));
 
             let te = _activeTurns.get(cid);
             if (!te) {
-              te = createTurnEntry(cid, cls.state, stepCount, now, null, traj);
+              te = createTurnEntry(cid, cls.phase, stepCount, now, null, traj);
               _activeTurns.set(cid, te);
             } else {
               if (!te.isSide && isSideQuestionTrajectory(traj)) {
@@ -3617,7 +3632,7 @@
                 te.sideBaseRounds = hadKnown ? (_knownSideUserRoundsMap.get(cid) || 0) : 0;
               }
               if (te.isSide && !te.parentConvId) te.parentConvId = extractForkParentConvId(traj);
-              if (cls.state === 'working') {
+              if (cls.phase === 'working') {
                 if (te.lastWorkTickMs > 0) {
                   te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
                 }
@@ -3629,7 +3644,7 @@
             }
 
             const isSide = isSideQuestionTrajectory(traj);
-            if (isSide && cls.state === 'working' && !te.sideStartEmitted) {
+            if (isSide && cls.phase === 'working' && !te.sideStartEmitted) {
               if (te.sideIsBrandNew || now - te.startedAtMs <= 2500) {
                 const curSideRounds = readSideUserTurnCount(cid, traj);
                 if (te.sideIsBrandNew || curSideRounds > te.sideBaseRounds) {
@@ -3644,9 +3659,9 @@
               }
             }
 
-            const bgState = (cls.state === 'working' && isSide)
-              ? 'side_working'
-              : cls.state;
+            const bgState = cls.phase === 'interrupt'
+              ? 'interrupt'
+              : (isSide ? 'side_working' : 'working');
             const prevBg = _bgMap.get(cid);
             const wasInterrupt = Boolean(prevBg && prevBg.state === 'interrupt');
             const meta = resolveConvMeta(cid, traj, summaries);
@@ -3671,7 +3686,7 @@
             continue;
           }
 
-          // cls.state === 'idle'
+          // cls.phase === 'idle'
           const existingBg = _bgMap.get(cid);
           if (existingBg && !existingBg.title) {
             const meta = resolveConvMeta(cid, traj, summaries);
@@ -3685,7 +3700,7 @@
               te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
               te.lastWorkTickMs = 0;
             }
-            if (!isReadyToSettleIdle(cid, traj, now)) {
+            if (!isReadyToSettleIdle(cid, traj, now, true)) {
               continue;
             }
             _idleGraceSinceMap.delete(cid);
@@ -3704,7 +3719,7 @@
               }
               continue;
             }
-            if (!isReadyToSettleIdle(cid, traj, now)) {
+            if (!isReadyToSettleIdle(cid, traj, now, false)) {
               continue;
             }
             _idleGraceSinceMap.delete(cid);
@@ -3714,7 +3729,7 @@
 
           const prevKnownSteps = _knownStepMap.get(cid);
           if (stepCount > prevKnownSteps) {
-            if (!isReadyToSettleIdle(cid, traj, now)) {
+            if (!isReadyToSettleIdle(cid, traj, now, false)) {
               continue;
             }
             _idleGraceSinceMap.delete(cid);
@@ -4062,7 +4077,7 @@
         : '';
       const fgWorkMs = typeof p.workMs === 'number' && Number.isFinite(p.workMs) ? Math.max(0, Math.round(p.workMs)) : 0;
       const report = normalizedConvId
-        ? await bgTracker.settleTurn(normalizedConvId, { isBackground: false, fgWorkMs })
+        ? await bgTracker.settleTurn(normalizedConvId, { isBackground: false, fromForeground: true, fgWorkMs })
         : null;
       if (normalizedConvId && report) {
         bgTracker.applyPostSettleBgPolicy(normalizedConvId, report, null, true);
