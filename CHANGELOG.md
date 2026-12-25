@@ -1,3 +1,26 @@
+# v0.10.7+1225 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.6+1223` 的回合内额度回升指示、无时间重置字面记账、死代码清理与开箱默认偏好调优更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 改动与调整
+
+### 回合内额度回升指示（`↑`）、无时间重置字面记账（`+X%`）与死代码清理
+- **简述**：适配官方不改变周期 `resetTime` 直接拉满额度（如节日/补偿重置、重置卡）或滑动窗口/预扣校准净回升的场景——本轮任务完成报告「剩余」行在对应窗口百分比前新增绿色 `↑` 标记（百分比数字本身保留原有 5 档余量色，「消耗」行保持纯扣费语义不破坏）；任务记录表对无时间跳变的净回升直接在本轮会话行内以绿色 `+X%` 记录字面净回升量（变时间自然重置维持现役前置独立 `云端` 行 + 新周期消耗双行记法），并在悬停提示追加第 4 行「本轮思考期间，侦测到额度回升」；同时防止 `100%` 满额滚动桶首轮起跑锁锚时误标 `↑`。
+- **开发详述**：
+  - `hud/main_bridge.js`（`bgTracker.settleTurn`）：移除因 `hasResetTs` 恒真而永不执行的 `: (prevUsed !== null && curUsed <= 5 && prevUsed - curUsed >= 20)` 死代码分支；新增 `rebound5h / reboundWeek / up5h / upWeek` 计算并扩展 `reportItem` 载荷；变时间重置触发 `up* = true` 叠加 `prevUsed* !== null && round1(prevUsed*) >= 0.1` 守卫防止满额滚动桶首轮起跑误标；未命中时间重置且 `round1(curUsed - prevUsed) <= -0.1` 时置 `delta* = 0`、`rebound* = round1(prevUsed - curUsed)`、`up* = true`（零百分比猜测魔数，跨套餐通用）。
+  - `hud/preload_hud.js` & `docs/MANUAL.md`：Stage 3 完成报告 `剩余` 行按 `ts.up5h / ts.upWeek` 复用 `.agt-t2` 渲染 `<span class="agt-t2">↑</span>`；`fmtHistQuotaCellHtml()` 在 `!r.quotaHidden` 下优先将 `rebound >= 0.1` 按 `.agt-fw-semi.agt-t2` 渲染为 `+X%`；`buildHistRowTitle()` 在 `!r.quotaHidden && (r.up5h || r.upWeek)` 时追加第 4 行 `本轮思考期间，侦测到额度回升`；同步补全 `docs/MANUAL.md` 第 1.2、3.1、3.2 节与 FAQ 说明。
+
+### 三项偏好默认值开箱体验调优
+- **简述**：调整三项开箱默认设置以改善初次使用体验——**「💬 额度气泡自动弹出」**改为默认开启（待机或报告解除满 `5 秒` 自动展开额度与碎碎念，零额外云端请求）、**「☁️ 戳挂件消除星标」**改为默认开启（待机左键戳挂件同步消除云端变动常亮星标）、**「⚡ 思考轮换周期」**默认间隔由 `5s` 放缓至 `8s` 减少思考态频繁切换（注：仅对全新配置或缺失对应字段的 `hud_prefs.json` 生效，已有配置保持用户原设定）。
+- **开发详述**：
+  - `hud/main_bridge.js` & `hud/preload_hud.js`：`DEFAULT_PREFS`、`normalizePrefs()` 与前端初始状态同步更新 `thinkRotateSec: 8`、`idleBubbleAutoPop: true`（`!== false`）与 `cloudQuotaPokeClear: true`（`!== false`），同步更新 `lastNonZeroThinkSec`、姿态轮换与 `armStage4PokeHold()` 兜底值 `8`，以及设置面板状态读取与开关取反判断。
+  - `README.md` & `docs/MANUAL.md`：同步更新使用说明、交互表、四角星及第 5.1 节设置默认值说明。
+
+---
+
 # v0.10.6+1223 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.5+1222` 的多级静默与停用模式实装、轨迹生命周期单一权威源重构与跨轮次假取消/漏结算修复更新）。

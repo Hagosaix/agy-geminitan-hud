@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.6+1223';
+    const FALLBACK_PLUGIN_VERSION = '0.10.7+1225';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -68,8 +68,8 @@
       bgStarSize: 'lg',
       opacity: 1,
       idleRotateSec: 30,
-      thinkRotateSec: 5,
-      idleBubbleAutoPop: false,
+      thinkRotateSec: 8,
+      idleBubbleAutoPop: true,
       idleBubbleAlwaysAutoPop: false,
       soundMaster: true,
       volume: 0.8,
@@ -95,7 +95,7 @@
       cloudQuotaDetect: true,
       cloudQuotaStar: true,
       cloudQuotaReset: true,
-      cloudQuotaPokeClear: false,
+      cloudQuotaPokeClear: true,
       debugRpcAudit: true,
       scheduleMode: 'workday',
       userName: '',
@@ -195,7 +195,7 @@
         thinkRotateSec: !Number.isFinite(thinkSec)
           ? DEFAULT_PREFS.thinkRotateSec
           : (thinkSec <= 0 ? 0 : Math.max(5, Math.min(30, Math.round(thinkSec)))),
-        idleBubbleAutoPop: src.idleBubbleAutoPop === true,
+        idleBubbleAutoPop: src.idleBubbleAutoPop !== false,
         idleBubbleAlwaysAutoPop: src.idleBubbleAlwaysAutoPop === true,
         soundMaster: src.soundMaster !== false,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
@@ -221,7 +221,7 @@
         cloudQuotaDetect: src.cloudQuotaDetect !== false,
         cloudQuotaStar: src.cloudQuotaStar !== false,
         cloudQuotaReset: src.cloudQuotaReset !== false,
-        cloudQuotaPokeClear: src.cloudQuotaPokeClear === true,
+        cloudQuotaPokeClear: src.cloudQuotaPokeClear !== false,
         debugRpcAudit: src.debugRpcAudit !== false,
         scheduleMode: ['workday', 'work', 'chill'].includes(src.scheduleMode) ? src.scheduleMode : 'workday',
         userName: clipUserNameFullWidth(src.userName, 3.0),
@@ -3278,6 +3278,10 @@
             const remWeek = mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null;
             let delta5h = null;
             let deltaWeek = null;
+            let rebound5h = null;
+            let reboundWeek = null;
+            let up5h = false;
+            let upWeek = false;
             let settledReset5h = null;
             let settledResetWeek = null;
 
@@ -3300,41 +3304,53 @@
               } else {
                 if (curUsed5h !== null) {
                   const prevUsed5h = wm.used5h;
-                  const hasResetTs5h = wm.reset5h > 0 && curReset5h > 0;
-                  const reset5hDetected = hasResetTs5h
-                    ? curReset5h > wm.reset5h + 60000
-                    : (prevUsed5h !== null && curUsed5h <= 5 && prevUsed5h - curUsed5h >= 20);
+                  const reset5hDetected = wm.reset5h > 0 && curReset5h > wm.reset5h + 60000;
                   if (reset5hDetected) {
-                    if (isGeminiGroup && prevUsed5h !== null && round1(prevUsed5h) >= 0.1) {
-                      settledReset5h = round1(prevUsed5h);
+                    const hadPriorUsed5h = prevUsed5h !== null && round1(prevUsed5h) >= 0.1;
+                    if (hadPriorUsed5h) {
+                      up5h = true;
+                      if (isGeminiGroup) {
+                        settledReset5h = round1(prevUsed5h);
+                      }
                     }
                     delta5h = Math.max(0, round1(curUsed5h));
-                    wm.used5h = curUsed5h;
-                    if (curReset5h > 0) wm.reset5h = curReset5h;
-                  } else {
-                    delta5h = prevUsed5h !== null ? Math.max(0, round1(curUsed5h - prevUsed5h)) : null;
-                    wm.used5h = curUsed5h;
-                    if (curReset5h > 0) wm.reset5h = curReset5h;
+                  } else if (prevUsed5h !== null) {
+                    const rawDiff5h = round1(curUsed5h - prevUsed5h);
+                    if (rawDiff5h <= -0.1) {
+                      delta5h = 0;
+                      rebound5h = round1(prevUsed5h - curUsed5h);
+                      up5h = true;
+                    } else {
+                      delta5h = Math.max(0, rawDiff5h);
+                    }
                   }
+                  wm.used5h = curUsed5h;
+                  if (curReset5h > 0) wm.reset5h = curReset5h;
                 }
                 if (curUsedWeek !== null) {
                   const prevUsedWeek = wm.usedWeek;
-                  const hasResetTsWeek = wm.resetWeek > 0 && curResetWeek > 0;
-                  const resetWeekDetected = hasResetTsWeek
-                    ? curResetWeek > wm.resetWeek + 60000
-                    : (prevUsedWeek !== null && curUsedWeek <= 5 && prevUsedWeek - curUsedWeek >= 20);
+                  const resetWeekDetected = wm.resetWeek > 0 && curResetWeek > wm.resetWeek + 60000;
                   if (resetWeekDetected) {
-                    if (isGeminiGroup && prevUsedWeek !== null && round1(prevUsedWeek) >= 0.1) {
-                      settledResetWeek = round1(prevUsedWeek);
+                    const hadPriorUsedWeek = prevUsedWeek !== null && round1(prevUsedWeek) >= 0.1;
+                    if (hadPriorUsedWeek) {
+                      upWeek = true;
+                      if (isGeminiGroup) {
+                        settledResetWeek = round1(prevUsedWeek);
+                      }
                     }
                     deltaWeek = Math.max(0, round1(curUsedWeek));
-                    wm.usedWeek = curUsedWeek;
-                    if (curResetWeek > 0) wm.resetWeek = curResetWeek;
-                  } else {
-                    deltaWeek = prevUsedWeek !== null ? Math.max(0, round1(curUsedWeek - prevUsedWeek)) : null;
-                    wm.usedWeek = curUsedWeek;
-                    if (curResetWeek > 0) wm.resetWeek = curResetWeek;
+                  } else if (prevUsedWeek !== null) {
+                    const rawDiffWeek = round1(curUsedWeek - prevUsedWeek);
+                    if (rawDiffWeek <= -0.1) {
+                      deltaWeek = 0;
+                      reboundWeek = round1(prevUsedWeek - curUsedWeek);
+                      upWeek = true;
+                    } else {
+                      deltaWeek = Math.max(0, rawDiffWeek);
+                    }
                   }
+                  wm.usedWeek = curUsedWeek;
+                  if (curResetWeek > 0) wm.resetWeek = curResetWeek;
                 }
               }
               _settledSeqByGroup[matchedGrp.key] = (_settledSeqByGroup[matchedGrp.key] || 0) + 1;
@@ -3444,6 +3460,10 @@
               quotaHidden: effectiveQuotaMode === 'off' || isFastFail,
               delta5h,
               deltaWeek,
+              rebound5h,
+              reboundWeek,
+              up5h,
+              upWeek,
               rem5h,
               remWeek,
               ctxPct: afterCtxPct,

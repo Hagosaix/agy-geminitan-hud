@@ -2556,7 +2556,7 @@
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.6+1223',
+      pluginVersion: '0.10.7+1225',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2568,8 +2568,8 @@
         bgStarSize: 'lg',
         opacity: 1,
         idleRotateSec: 30,
-        thinkRotateSec: 5,
-        idleBubbleAutoPop: false,
+        thinkRotateSec: 8,
+        idleBubbleAutoPop: true,
         idleBubbleAlwaysAutoPop: false,
         soundMaster: true,
         volume: 0.8,
@@ -2595,7 +2595,7 @@
         cloudQuotaDetect: true,
         cloudQuotaStar: true,
         cloudQuotaReset: true,
-        cloudQuotaPokeClear: false,
+        cloudQuotaPokeClear: true,
         debugRpcAudit: true,
         scheduleMode: 'workday',
         userName: '',
@@ -2647,7 +2647,7 @@
       settingsTab: 'basic', // 'basic' | 'session' | 'sound' | 'advanced'
       rawUserNameInput: '',
       lastNonZeroIdleSec: 30,
-      lastNonZeroThinkSec: 5,
+      lastNonZeroThinkSec: 8,
       stage3DoneSpec: null, // { terminalState: string, isDeep: boolean } | null
       stage3Flipped: false,
       stage3DoneLine: '',
@@ -4069,7 +4069,7 @@
     function handleStage2AutoTimeout() {
       clearStage2FallbackTimer();
       if (hud.bubbleStage !== 2) return;
-      if (hud.prefs.idleBubbleAutoPop === true && (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true)) {
+      if (hud.prefs.idleBubbleAutoPop !== false && (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true)) {
         hud.bubbleStage = 1;
         renderThoughtBubbleContent(true);
       } else {
@@ -4089,7 +4089,7 @@
       if (pose === 'think_light' || pose === 'think_deep') {
         const rawThink = Number(hud.prefs.thinkRotateSec);
         if (Number.isFinite(rawThink) && rawThink <= 0) return 0;
-        return Number.isFinite(rawThink) ? Math.max(5, Math.min(30, Math.round(rawThink))) : 5;
+        return Number.isFinite(rawThink) ? Math.max(5, Math.min(30, Math.round(rawThink))) : 8;
       }
       return 0;
     }
@@ -4113,7 +4113,7 @@
       return (
         !hud.unmounted &&
         !isMinimizedMode() &&
-        hud.prefs.idleBubbleAutoPop === true &&
+        hud.prefs.idleBubbleAutoPop !== false &&
         (!hud.idleBubbleDismissed || hud.prefs.idleBubbleAlwaysAutoPop === true) &&
         hud.turnPhase === 'idle' &&
         !hud.doneState &&
@@ -4406,7 +4406,7 @@
     function armStage4PokeHold(now = Date.now()) {
       clearStage4PokeHold();
       const rawSec = Number(hud.prefs.thinkRotateSec);
-      const clampedSec = Number.isFinite(rawSec) ? (rawSec <= 0 ? 0 : Math.min(30, rawSec)) : 5;
+      const clampedSec = Number.isFinite(rawSec) ? (rawSec <= 0 ? 0 : Math.min(30, rawSec)) : 8;
       const holdMs = Math.max(5000, clampedSec * 1000);
       hud.stage4PokeHold = true;
       hud.stage4PokeHoldUntil = now + holdMs;
@@ -5607,8 +5607,12 @@
             return `<span class="agt-${tier}">${esc(String(num))}%</span>`;
           };
 
-          const rem5Str = ts.rem5h !== null && ts.rem5h !== undefined ? `${ts.rem5h}%` : '—';
-          const remWStr = ts.remWeek !== null && ts.remWeek !== undefined ? `${ts.remWeek}%` : '—';
+          const hasRem5 = ts.rem5h !== null && ts.rem5h !== undefined && Number.isFinite(Number(ts.rem5h));
+          const hasRemW = ts.remWeek !== null && ts.remWeek !== undefined && Number.isFinite(Number(ts.remWeek));
+          const rem5Str = hasRem5 ? `${ts.rem5h}%` : '—';
+          const remWStr = hasRemW ? `${ts.remWeek}%` : '—';
+          const rem5UpHtml = hasRem5 && ts.up5h === true ? '<span class="agt-t2">↑</span>' : '';
+          const remWUpHtml = hasRemW && ts.upWeek === true ? '<span class="agt-t2">↑</span>' : '';
 
           const hitInt = ts.cacheHitPct !== null && ts.cacheHitPct !== undefined
             ? Math.max(0, Math.min(100, Math.round(Number(ts.cacheHitPct))))
@@ -5685,7 +5689,7 @@
             <div class="agt-th-row agt-th-rep-rem">
               <span class="agt-th-label is-rem">剩余</span>
               <span class="agt-th-rep-rem-val">
-                <span class="agt-${quotaTier(ts.rem5h)}">${esc(rem5Str)}</span><span class="agt-th-sep">/</span><span class="agt-${quotaTier(ts.remWeek)}">${esc(remWStr)}</span>
+                ${rem5UpHtml}<span class="agt-${quotaTier(ts.rem5h)}">${esc(rem5Str)}</span><span class="agt-th-sep">/</span>${remWUpHtml}<span class="agt-${quotaTier(ts.remWeek)}">${esc(remWStr)}</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-rep-meta">
@@ -5848,7 +5852,7 @@
       const nextPat = (hud.prefs.patCount || 0) + 1;
       hud.prefs.patCount = nextPat;
       schedulePatSave();
-      if (hud.prefs.cloudQuotaPokeClear === true) {
+      if (hud.prefs.cloudQuotaPokeClear !== false) {
         clearCloudStarNow();
       }
 
@@ -6425,8 +6429,18 @@
     }
 
     function fmtHistQuotaCellHtml(r, kind) {
+      if (r.quotaHidden) {
+        return '<span class="agt-t-na">—</span>';
+      }
+      const rebound = kind === 'weekly' ? r.reboundWeek : r.rebound5h;
+      if (rebound !== null && rebound !== undefined && rebound !== '' && typeof rebound !== 'boolean') {
+        const rebNum = Number(rebound);
+        if (Number.isFinite(rebNum) && rebNum >= 0.1) {
+          return `<span class="agt-fw-semi agt-t2">+${esc(fmtPctNum(rebNum))}%</span>`;
+        }
+      }
       const delta = kind === 'weekly' ? r.deltaWeek : r.delta5h;
-      if (r.quotaHidden || delta === null || delta === undefined || !Number.isFinite(Number(delta))) {
+      if (delta === null || delta === undefined || !Number.isFinite(Number(delta))) {
         return '<span class="agt-t-na">—</span>';
       }
       const tier = turnCostTier(kind, delta);
@@ -6529,6 +6543,9 @@
       const line2 = `完成于 ${fmtHistClockHMS(r.finishedAtMs)} 耗时 ${fmtHistWorkDuration(r.workMs)}`;
       const modelTxt = cleanHistTooltipText(r.rawModel) || '<unknown response model>';
       const line3 = `${modelTxt} 总吞吐: ${fmtTokLower(r.totalTokens)} (+${fmtTokLower(r.deltaTokens)})`;
+      if (!r.quotaHidden && (r.up5h === true || r.upWeek === true)) {
+        return `${line1}\n${line2}\n${line3}\n本轮思考期间，侦测到额度回升`;
+      }
       return `${line1}\n${line2}\n${line3}`;
     }
 
@@ -6705,7 +6722,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.6+1223';
+      const pluginVer = hud.pluginVersion || '0.10.7+1225';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -6725,7 +6742,7 @@
         const isLongIdle = curIdleSec > 60;
 
         const rawThink = Number(p.thinkRotateSec);
-        const curThinkSec = Number.isFinite(rawThink) ? Math.round(rawThink) : 5;
+        const curThinkSec = Number.isFinite(rawThink) ? Math.round(rawThink) : 8;
         const thinkOn = curThinkSec > 0;
 
         const curStarEnabled = p.bgStarEnabled !== false;
@@ -6844,7 +6861,7 @@
       } else if (curTab === 'session') {
         const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(p.bubbleScale) || 1));
         const curBubblePct = Math.round(curBubbleScale * 100);
-        const curIdleAutoPop = p.idleBubbleAutoPop === true;
+        const curIdleAutoPop = p.idleBubbleAutoPop !== false;
         const curIdleAlwaysAutoPop = p.idleBubbleAlwaysAutoPop === true;
         const curThinkBubble = p.thinkingBubble !== false;
         const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
@@ -7012,7 +7029,7 @@
         const curCloudDetect = p.cloudQuotaDetect !== false;
         const curCloudStar = p.cloudQuotaStar !== false;
         const curCloudReset = p.cloudQuotaReset !== false;
-        const curCloudPoke = p.cloudQuotaPokeClear === true;
+        const curCloudPoke = p.cloudQuotaPokeClear !== false;
         const curRpcAudit = p.debugRpcAudit !== false;
 
         tabHtml = `
@@ -7772,7 +7789,7 @@
               hud.lastNonZeroThinkSec = cur;
               savePrefsPatch({ thinkRotateSec: 0 });
             } else {
-              savePrefsPatch({ thinkRotateSec: hud.lastNonZeroThinkSec > 0 ? hud.lastNonZeroThinkSec : 5 });
+              savePrefsPatch({ thinkRotateSec: hud.lastNonZeroThinkSec > 0 ? hud.lastNonZeroThinkSec : 8 });
             }
             schedulePoseRotation();
             renderSettingsPanel(false);
@@ -7785,7 +7802,7 @@
             updateStatsBar();
             renderSettingsPanel(false);
           } else if (key === 'idleBubbleAutoPop') {
-            const next = hud.prefs.idleBubbleAutoPop !== true;
+            const next = hud.prefs.idleBubbleAutoPop === false;
             savePrefsPatch({ idleBubbleAutoPop: next });
             if (next) {
               hud.idleBubbleDismissed = false;
@@ -7863,7 +7880,7 @@
             savePrefsPatch({ cloudQuotaReset: hud.prefs.cloudQuotaReset === false });
             renderSettingsPanel(false);
           } else if (key === 'cloudQuotaPokeClear') {
-            savePrefsPatch({ cloudQuotaPokeClear: hud.prefs.cloudQuotaPokeClear !== true });
+            savePrefsPatch({ cloudQuotaPokeClear: hud.prefs.cloudQuotaPokeClear === false });
             renderSettingsPanel(false);
           } else if (key === 'debugRpcAudit') {
             savePrefsPatch({ debugRpcAudit: hud.prefs.debugRpcAudit === false });
