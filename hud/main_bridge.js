@@ -2193,6 +2193,7 @@
     let _onQuotaUpdatedHook = null;
     let _onIdleParsedSnapshotHook = null;
     let _getCachedSummariesMapHook = () => null;
+    let _getActiveTurnWorkMsHook = () => 0;
 
     const lsBridgeManager = (() => {
       const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
@@ -2797,11 +2798,16 @@
         const zeroConvPct = (parsed.steps === 0 && ctxTok === 0) ? 0 : null;
         const contextSource = rawSrvMax > 0 ? 'server' : ((parsed.steps === 0 && ctxTok === 0) ? 'none' : 'observed');
 
+        const activeWorkMs = (parsed.isThinking || parsed.waitState) && typeof _getActiveTurnWorkMsHook === 'function'
+          ? _getActiveTurnWorkMsHook(convId, now)
+          : 0;
+
         return {
           id: convId,
           isThinking: parsed.isThinking,
           waitState: parsed.waitState || '',
           terminalState,
+          workMs: activeWorkMs,
           lastActMs: parsed.lastActMs || 0,
           modelEnum: gm.modelEnum || '',
           modelLabel: gm.modelLabel || '',
@@ -3102,6 +3108,17 @@
           if (item.state === 'working' || item.state === 'side_working' || item.state === 'interrupt') return true;
         }
         return false;
+      }
+
+      function getActiveTurnWorkMs(rawConvId, now = Date.now()) {
+        const cid = typeof rawConvId === 'string' ? rawConvId.trim().toLowerCase() : '';
+        const te = cid ? _activeTurns.get(cid) : null;
+        if (!te) return 0;
+        let ms = te.accumWorkMs || 0;
+        if (te.lastWorkTickMs > 0) {
+          ms += Math.max(0, now - te.lastWorkTickMs);
+        }
+        return Math.max(0, Math.round(ms));
       }
 
       async function settleTurn(rawConvId, opts = {}) {
@@ -3951,6 +3968,7 @@
         clearCloudStar,
         recordIdleSnapshotIfClean,
         hasActiveWork,
+        getActiveTurnWorkMs,
         tick,
         settleTurn,
         applyPostSettleBgPolicy,
@@ -3966,6 +3984,7 @@
     _onQuotaUpdatedHook = (q, origin) => bgTracker.onQuotaUpdated(q, origin);
     _onIdleParsedSnapshotHook = (cid, parsed) => bgTracker.recordIdleSnapshotIfClean(cid, parsed);
     _getCachedSummariesMapHook = () => lsBridgeManager.getCachedSummariesMap();
+    _getActiveTurnWorkMsHook = (cid, now) => bgTracker.getActiveTurnWorkMs(cid, now);
 
     function loadPluginVersion() {
       const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);

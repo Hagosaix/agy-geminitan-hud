@@ -2684,9 +2684,7 @@
       turnWorkLastTickMs: 0,
       turnEndDebounceTimer: null,
       doneState: '', // '' | 'done_light' | 'done_deep'
-      doneEnteredAt: 0,
       doneSeq: 0,
-      lastWindowFocusAt: 0,
       turnSummary: null,
       curPose: 'idle',
       curFrameSrc: '',
@@ -4206,7 +4204,6 @@
       clearDoneSilentTimer();
       hud.doneSeq += 1;
       hud.doneState = '';
-      hud.doneEnteredAt = 0;
       hud.turnSummary = null;
       hud.stage3DoneSpec = null;
       hud.stage3Flipped = false;
@@ -4355,7 +4352,6 @@
       clearDoneSilentTimer();
       hud.doneSeq += 1;
       hud.doneState = isDeep ? 'done_deep' : 'done_light';
-      hud.doneEnteredAt = Date.now();
       hud.stage3DoneSpec = {
         terminalState: (report && typeof report.terminalState === 'string' && report.terminalState) || 'ok',
         isDeep
@@ -4510,6 +4506,16 @@
       return getMainUserTurnSignal().count;
     }
 
+    function getAlignedBackendWorkMs() {
+      if (!hud.convSwitchSettled) return 0;
+      const conv = hud.state && hud.state.conv;
+      if (!conv || (!conv.isThinking && !conv.waitState)) return 0;
+      const mainCid = getEffectiveMainConvId();
+      if (!mainCid || String(conv.id || '').toLowerCase() !== mainCid) return 0;
+      const ms = Number(conv.workMs);
+      return Number.isFinite(ms) && ms > 0 ? ms : 0;
+    }
+
     function syncThinkingTransition() {
       const now = Date.now();
       const waiting = isWaitingNow();
@@ -4548,6 +4554,8 @@
         hud.wasWaiting = true;
       }
 
+      const trackedWorkMs = active ? getAlignedBackendWorkMs() : 0;
+
       if (thinking) {
         if (hud.turnWorkLastTickMs > 0) {
           hud.turnWorkAccumMs += Math.max(0, now - hud.turnWorkLastTickMs);
@@ -4556,6 +4564,9 @@
       } else if (hud.turnWorkLastTickMs > 0) {
         hud.turnWorkAccumMs += Math.max(0, now - hud.turnWorkLastTickMs);
         hud.turnWorkLastTickMs = 0;
+      }
+      if (trackedWorkMs > hud.turnWorkAccumMs) {
+        hud.turnWorkAccumMs = trackedWorkMs;
       }
 
       if (active) {
@@ -4604,7 +4615,7 @@
           hud.stage4HadPreTurnBubble = hadPreBubble;
           hud.stage4TurnEvaluated = false;
           hud.turnPhase = 'active';
-          hud.turnWorkAccumMs = 0;
+          hud.turnWorkAccumMs = trackedWorkMs;
           hud.turnWorkLastTickMs = thinking ? now : 0;
           const needTurnQuotaBaseline =
             hud.prefs.turnCostBubble !== false &&
@@ -8413,24 +8424,21 @@
       if (!target || typeof target.closest !== 'function') return false;
       const petRoot = document.getElementById(IDS.petRoot);
       if (petRoot && petRoot.contains(target)) return false;
-      const isInputControl = Boolean(
-        target.closest('[data-testid="agent-input-box"]') ||
-        target.closest('textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), [contenteditable="true"], [role="textbox"]')
-      );
-      if (!isInputControl) return false;
-      if (target.closest(SIDECAR_BOX_SELECTOR)) return false;
+      const inputBox = target.closest('[data-testid="agent-input-box"]');
+      if (!inputBox) return false;
+      if (inputBox.closest(SIDECAR_BOX_SELECTOR)) return false;
       const mainCid = getEffectiveMainConvId();
       if (mainCid) {
         const activeView = getActiveConversationView(extractUrlConvId() || mainCid);
         if (activeView) {
-          return isNodeOwnedByMainView(target, activeView, mainCid);
+          return isNodeOwnedByMainView(inputBox, activeView, mainCid);
         }
-        const nearCas = target.closest('[data-cascade-id]');
+        const nearCas = inputBox.closest('[data-cascade-id]');
         const casId = nearCas ? normalizeCascadeIdAttr(nearCas) : '';
         if (casId && casId !== mainCid) return false;
         return true;
       }
-      const nearCas = target.closest('[data-cascade-id]');
+      const nearCas = inputBox.closest('[data-cascade-id]');
       const casId = nearCas ? normalizeCascadeIdAttr(nearCas) : '';
       if (casId && isKnownBgOrSideConvId(casId, '')) return false;
       return true;
@@ -8510,9 +8518,9 @@
       activeAbort = new AbortController();
       const sig = activeAbort.signal;
 
-      document.addEventListener('compositionstart', () => {
+      document.addEventListener('compositionstart', (e) => {
         hud.composing = true;
-        if (hud.doneState || hud.bubbleStage === 3) {
+        if ((hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e && e.target)) {
           exitDoneState();
         }
       }, { capture: true, signal: sig });
@@ -8541,7 +8549,6 @@
       }, { signal: sig });
       window.addEventListener('focus', () => {
         const now = Date.now();
-        hud.lastWindowFocusAt = now;
         if (hud.lastWindowBlurAt > 0 && now - hud.lastWindowBlurAt >= 5 * 60 * 1000) {
           hud.lastWindowBlurAt = 0;
           void requestQuotaUpdate('natural');
@@ -8556,14 +8563,6 @@
       document.addEventListener('pointerdown', (e) => {
         if (e.isTrusted !== false && (hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
           exitDoneState();
-        }
-      }, { capture: true, signal: sig });
-      document.addEventListener('focusin', (e) => {
-        if ((hud.doneState || hud.bubbleStage === 3) && isChatInputTarget(e.target)) {
-          const now = Date.now();
-          if (now - hud.lastWindowFocusAt >= 300 && now - hud.doneEnteredAt >= 600) {
-            exitDoneState();
-          }
         }
       }, { capture: true, signal: sig });
 
