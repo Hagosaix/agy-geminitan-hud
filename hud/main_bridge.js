@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.7+1225';
+    const FALLBACK_PLUGIN_VERSION = '0.10.8+1225';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -1298,7 +1298,8 @@
         lastParsedStepIndex: -1,
         maxPlannerStepIndex: -1,
         plannerStepTokens: new Map(),
-        seenUserStepIndices: new Set(),
+        userRoundStack: [],
+        rollbackCount: 0,
         seenCheckpointIndices: new Set(),
         userRoundTimestamps: [],
         roundBase: null,
@@ -1341,32 +1342,111 @@
         if (!clean || isSmartHandoffRequestText(content) || isSmartHandoffRequestText(clean)) {
           return;
         }
-        if (isLatestOrUnindexed) {
-          acc.lastStepType = 'USER_INPUT';
-          acc.lastStepStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
-        }
-        const isRepeatUser = stepIdx >= 0
-          ? acc.seenUserStepIndices.has(stepIdx)
-          : false;
-        if (!isRepeatUser) {
-          if (stepIdx >= 0) acc.seenUserStepIndices.add(stepIdx);
+        const objStatus = typeof obj.status === 'string' && obj.status ? obj.status : 'DONE';
+        const pushNewUserRound = () => {
+          const stackEntry = {
+            stepIndex: stepIdx,
+            cleanText: clean,
+            preContextTokens: acc.contextTokens,
+            preMaxPlannerStepIndex: acc.maxPlannerStepIndex,
+            preLastPlannerTokens: acc.lastPlannerTokens,
+            preCompactions: acc.compactions,
+            prePostCompactPending: acc.postCompactPending,
+            preBaseContextTokens: acc.baseContextTokens,
+            preFirstPromptEstTok: acc.firstPromptEstTok
+          };
+          const prevRounds = acc.userRoundStack.length;
           const preDenom = acc.inputTokens + acc.cacheReadTokens;
-          const isForkMidStepWithoutCtx = acc.rounds === 0 && stepIdx > 0 && acc.contextTokens === 0;
+          const isForkMidStepWithoutCtx = prevRounds === 0 && stepIdx > 0 && acc.contextTokens === 0;
+          acc.userRoundStack.push(stackEntry);
+          acc.rounds = acc.userRoundStack.length;
           acc.roundHasPlanner = false;
           acc.roundBase = {
-            round: acc.rounds + 1,
+            round: acc.rounds,
             userStepIndex: stepIdx,
             totalTokens: acc.inputTokens + acc.cacheReadTokens + acc.outputTokens,
             contextTokens: isForkMidStepWithoutCtx ? null : acc.contextTokens,
             cacheHitPct: preDenom > 0 ? Math.min(100, Math.round((acc.cacheReadTokens / preDenom) * 1000) / 10) : null
           };
-          acc.rounds += 1;
           if (createdMs > 0) acc.userRoundTimestamps.push(createdMs);
           if (!acc.firstPromptEstTok) {
             acc.firstPromptEstTok = Math.round(clean.length / 4);
           }
+        };
+
+        if (stepIdx < 0 || stepIdx > acc.lastParsedStepIndex) {
+          acc.lastStepType = 'USER_INPUT';
+          acc.lastStepStatus = objStatus;
+          pushNewUserRound();
+          if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
+          return;
         }
-        if (stepIdx > acc.lastParsedStepIndex) acc.lastParsedStepIndex = stepIdx;
+
+        const top = acc.userRoundStack.length > 0 ? acc.userRoundStack[acc.userRoundStack.length - 1] : null;
+        if (
+          top &&
+          top.stepIndex === stepIdx &&
+          top.cleanText === clean &&
+          (objStatus === 'CANCELED' || objStatus === 'ERROR')
+        ) {
+          if (isLatestOrUnindexed) {
+            acc.lastStepType = 'USER_INPUT';
+          }
+          acc.lastStepStatus = objStatus;
+          return;
+        }
+        if (
+          top &&
+          top.stepIndex === stepIdx &&
+          stepIdx === acc.lastParsedStepIndex &&
+          top.cleanText === clean &&
+          !acc.roundHasPlanner &&
+          acc.lastStepStatus !== 'CANCELED' &&
+          acc.lastStepStatus !== 'ERROR'
+        ) {
+          acc.lastStepType = 'USER_INPUT';
+          acc.lastStepStatus = objStatus;
+          return;
+        }
+
+        try {
+          let earliestPopped = null;
+          while (
+            acc.userRoundStack.length > 0 &&
+            acc.userRoundStack[acc.userRoundStack.length - 1].stepIndex >= stepIdx
+          ) {
+            earliestPopped = acc.userRoundStack.pop();
+          }
+          if (earliestPopped) {
+            acc.contextTokens = earliestPopped.preContextTokens;
+            acc.maxPlannerStepIndex = earliestPopped.preMaxPlannerStepIndex;
+            acc.lastPlannerTokens = earliestPopped.preLastPlannerTokens;
+            acc.compactions = earliestPopped.preCompactions;
+            acc.postCompactPending = earliestPopped.prePostCompactPending;
+            acc.baseContextTokens = earliestPopped.preBaseContextTokens;
+            acc.firstPromptEstTok = earliestPopped.preFirstPromptEstTok;
+          }
+          for (const k of Array.from(acc.plannerStepTokens.keys())) {
+            if (k >= stepIdx) acc.plannerStepTokens.delete(k);
+          }
+          for (const ck of Array.from(acc.seenCheckpointIndices)) {
+            if (ck >= stepIdx) acc.seenCheckpointIndices.delete(ck);
+          }
+          if (acc.userRoundTimestamps.length > acc.userRoundStack.length) {
+            acc.userRoundTimestamps.length = acc.userRoundStack.length;
+          }
+          acc.rounds = acc.userRoundStack.length;
+          acc.steps = stepIdx + 1;
+          acc.lastParsedStepIndex = stepIdx;
+          acc.lastStepType = 'USER_INPUT';
+          acc.lastStepStatus = objStatus;
+          acc.rollbackCount += 1;
+          pushNewUserRound();
+        } catch {
+          acc.lastStepType = 'USER_INPUT';
+          acc.lastStepStatus = objStatus;
+          pushNewUserRound();
+        }
         return;
       }
 
@@ -1512,6 +1592,8 @@
           acc = createTranscriptAccum();
         }
         if (st.size > acc.offsetBytes || st.mtimeMs !== acc.mtimeMs) {
+          const prevOffset = acc.offsetBytes;
+          const prevRollback = acc.rollbackCount;
           const toRead = st.size - acc.offsetBytes;
           if (toRead > 0) {
             const fd = fs.openSync(tp, 'r');
@@ -1546,6 +1628,9 @@
             if (oldest !== undefined) transcriptCache.delete(oldest);
           }
           transcriptCache.set(convId, acc);
+          if (prevOffset > 0 && acc.rollbackCount > prevRollback && typeof _onTranscriptRollbackHook === 'function') {
+            try { _onTranscriptRollbackHook(convId, acc.steps); } catch {}
+          }
         }
 
         out.rounds = acc.rounds;
@@ -2194,6 +2279,7 @@
     let _onIdleParsedSnapshotHook = null;
     let _getCachedSummariesMapHook = () => null;
     let _getActiveTurnWorkMsHook = () => 0;
+    let _onTranscriptRollbackHook = null;
 
     const lsBridgeManager = (() => {
       const NATURAL_LOCK_MS = 15000;          // Shared 15s lock for poke / right-click card / short-refresh / blur>=5m / thinking-cache
@@ -2730,6 +2816,7 @@
         const now = Date.now();
         const parsed = parseTranscript(convId);
         let terminalState = 'ok';
+        let currentPhase = 'idle';
 
         if (summariesRes && summariesRes.ok) {
           const summaries = summariesRes.summaries || {};
@@ -2737,10 +2824,12 @@
           if (traj) {
             if (Number(traj.stepCount) > parsed.steps) parsed.steps = Number(traj.stepCount);
             const ev = evaluateTrajectoryState(traj, parsed);
+            currentPhase = ev.phase;
             parsed.isThinking = ev.isThinking;
             parsed.waitState = ev.waitState;
             terminalState = ev.terminalState;
             rememberKnownLsConvState(convId, {
+              phase: currentPhase,
               isThinking: parsed.isThinking,
               waitState: parsed.waitState || '',
               terminalState,
@@ -2752,6 +2841,7 @@
             }
           } else {
             const ev = evaluateTrajectoryState(null, parsed);
+            currentPhase = 'idle';
             parsed.isThinking = false;
             parsed.waitState = '';
             terminalState = ev.terminalState;
@@ -2760,6 +2850,7 @@
           // Transient LS failure: freeze to last known online LS state (15s TTL) instead of blind transcript guess
           const frozen = _lastKnownLsConvState.get(convId);
           if (frozen && now - frozen.ts <= LS_STATE_FREEZE_TTL_MS) {
+            currentPhase = frozen.phase || (frozen.waitState ? 'interrupt' : (frozen.isThinking ? 'working' : 'idle'));
             parsed.isThinking = frozen.isThinking;
             parsed.waitState = frozen.waitState;
             if (frozen.steps > parsed.steps) parsed.steps = frozen.steps;
@@ -2774,11 +2865,13 @@
             const cachedTraj = summariesRes.summaries[convId];
             if (Number(cachedTraj.stepCount) > parsed.steps) parsed.steps = Number(cachedTraj.stepCount);
             const ev = evaluateTrajectoryState(cachedTraj, parsed);
+            currentPhase = ev.phase;
             parsed.isThinking = ev.isThinking;
             parsed.waitState = ev.waitState;
             terminalState = ev.terminalState;
           } else {
             const ev = evaluateTrajectoryState(null, parsed);
+            currentPhase = 'idle';
             parsed.isThinking = false;
             parsed.waitState = '';
             terminalState = ev.terminalState;
@@ -2804,6 +2897,7 @@
 
         return {
           id: convId,
+          phase: currentPhase,
           isThinking: parsed.isThinking,
           waitState: parsed.waitState || '',
           terminalState,
@@ -2829,6 +2923,13 @@
 
       function getCachedSummariesMap() {
         return _cachedLsSummaries && _cachedLsSummaries.summaries ? _cachedLsSummaries.summaries : null;
+      }
+
+      function clearConvRollbackCaches(rawConvId) {
+        const cid = typeof rawConvId === 'string' ? rawConvId.trim().toLowerCase() : '';
+        if (!cid) return;
+        _genMetaCache.delete(cid);
+        _lastKnownLsConvState.delete(cid);
       }
 
       function resetRuntimeCachesForSleep() {
@@ -2857,6 +2958,7 @@
         forceRefreshAll,
         fetchTrajectorySummaries: _fetchLsTrajectorySummaries,
         getCachedSummariesMap,
+        clearConvRollbackCaches,
         resetRuntimeCachesForSleep,
         ensureConvGenMetadata,
         getContextInfo
@@ -2865,7 +2967,7 @@
 
     // --- Cross-Session Global Tracker (bgTracker) & Unified Turn Settlement Ledger ---
     const bgTracker = (() => {
-      const MAX_RECENT_REPORTS = 40;
+      const MAX_RECENT_REPORTS = 100;
       const MAX_BG_EVENTS = 16;
       const BG_INTERRUPT_COOLDOWN_MS = 1500;
       const DELAYED_HIST_MTIME_LIMIT_MS = 5000;
@@ -2885,6 +2987,7 @@
       const _idleGraceSinceMap = new Map();      // convId -> firstIdleObservedMs
       const _lastInterruptEventAtMap = new Map();// convId -> lastEmittedMs
       const _knownSideUserRoundsMap = new Map(); // sideConvId -> number (observed user rounds / timestamps count)
+      const _rollbackSeqMap = new Map();         // convId -> number (monotonic rollback generation)
       const _quotaWatermark = new Map();         // groupKey -> { used5h, reset5h, usedWeek, resetWeek }
       const _settledSeqByGroup = Object.create(null);
 
@@ -2897,6 +3000,19 @@
       function clearCloudStar() {
         if (_cloudQuotaStarState) {
           _cloudQuotaStarState = '';
+        }
+      }
+
+      function handleConvRollback(rawConvId, newSteps) {
+        const cid = typeof rawConvId === 'string' ? rawConvId.trim().toLowerCase() : '';
+        if (!cid) return;
+        _rollbackSeqMap.set(cid, (_rollbackSeqMap.get(cid) || 0) + 1);
+        _idleSnapMap.delete(cid);
+        _lastSettledMap.delete(cid);
+        _idleGraceSinceMap.delete(cid);
+        _knownSideUserRoundsMap.delete(cid);
+        if (_knownStepMap.has(cid)) {
+          _knownStepMap.set(cid, Math.max(0, Number(newSteps) || 0));
         }
       }
 
@@ -3083,7 +3199,7 @@
       }
 
       function syncOverlapFlags() {
-        if (_activeTurns.size >= 2) {
+        if (_activeTurns.size + _settleInFlightMap.size >= 2) {
           for (const entry of _activeTurns.values()) {
             entry.overlapped = true;
           }
@@ -3129,14 +3245,19 @@
 
         const existingFlight = _settleInFlightMap.get(convId);
         if (existingFlight) {
-          const rep = await existingFlight;
-          if (rep && opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > rep.workMs) {
-            rep.workMs = Math.round(opts.fgWorkMs);
+          let rep = null;
+          try {
+            rep = await existingFlight;
+          } catch {}
+          if (!_activeTurns.has(convId)) {
+            if (rep && opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > rep.workMs) {
+              rep.workMs = Math.round(opts.fgWorkMs);
+            }
+            if (rep && opts && opts.isBackground === false) {
+              rep.isBg = false;
+            }
+            return rep;
           }
-          if (rep && opts && opts.isBackground === false) {
-            rep.isBg = false;
-          }
-          return rep;
         }
 
         const settleEpoch = _sleepEpoch;
@@ -3152,6 +3273,9 @@
             }
           }
           if (traj && evaluateTrajectoryState(traj, null).phase !== 'idle') {
+            if (opts && opts.outMeta && typeof opts.outMeta === 'object') {
+              opts.outMeta.stillActive = true;
+            }
             return null;
           }
 
@@ -3184,6 +3308,9 @@
           }
           const evalSt = evaluateTrajectoryState(traj, parsed, { hasObservedTurn });
           if (evalSt.phase !== 'idle') {
+            if (opts && opts.outMeta && typeof opts.outMeta === 'object') {
+              opts.outMeta.stillActive = true;
+            }
             return null;
           }
           const terminalState = evalSt.terminalState;
@@ -3229,7 +3356,8 @@
             if (!hasStepCatchup) {
               return null;
             }
-            const hadOtherActive = _activeTurns.size >= 1;
+            const otherSettling = _settleInFlightMap.size - (_settleInFlightMap.has(convId) ? 1 : 0);
+            const hadOtherActive = (_activeTurns.size + Math.max(0, otherSettling)) >= 1;
             turnEntry = createTurnEntry(convId, 'idle', finalSteps, now, parsed, traj);
             if (hadOtherActive) {
               turnEntry.overlapped = true;
@@ -3237,282 +3365,319 @@
                 other.overlapped = true;
               }
             }
-            _activeTurns.set(convId, turnEntry);
           } else if (!turnEntry.base.hasSource && parsed.roundBase) {
             turnEntry.base = resolveTurnBaseline(convId, finalSteps, parsed, true);
           }
 
+          // Pop Before Await: release active slot immediately before slow metadata/cloud RPCs
+          const myRollbackSeq = _rollbackSeqMap.get(convId) || 0;
+          if (turnEntry.lastWorkTickMs > 0) {
+            turnEntry.accumWorkMs += Math.max(0, now - turnEntry.lastWorkTickMs);
+            turnEntry.lastWorkTickMs = 0;
+          }
+          _activeTurns.delete(convId);
+          _idleGraceSinceMap.delete(convId);
+          if ((_rollbackSeqMap.get(convId) || 0) === myRollbackSeq) {
+            _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
+            if (isSide) {
+              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+            }
+            _idleSnapMap.set(convId, {
+              rounds: parsed.rounds || finalRounds,
+              steps: finalSteps,
+              totalTokens: Number(parsed.totalTokens) || 0,
+              contextTokens: Number(parsed.contextTokens) || 0,
+              cacheHitPct: parsed.cacheHitPct !== null && parsed.cacheHitPct !== undefined
+                ? Math.max(0, Math.min(100, Number(parsed.cacheHitPct)))
+                : null
+            });
+          }
+
+          let gm = {
+            maxContextTokens: 0,
+            estimatedTokensUsed: 0,
+            modelLabel: '',
+            modelEnum: '',
+            rawModel: '',
+            rawModelMaxStep: -1
+          };
           try {
-            if (turnEntry.lastWorkTickMs > 0) {
-              turnEntry.accumWorkMs += Math.max(0, now - turnEntry.lastWorkTickMs);
-              turnEntry.lastWorkTickMs = 0;
+            const fetchedGm = await lsBridgeManager.ensureConvGenMetadata(convId, finalSteps, false, true);
+            if (fetchedGm && typeof fetchedGm === 'object') {
+              gm = fetchedGm;
             }
+          } catch {}
+          if (settleEpoch !== _sleepEpoch) return null;
 
-            const gm = await lsBridgeManager.ensureConvGenMetadata(convId, finalSteps, false, true);
-            if (settleEpoch !== _sleepEpoch) return null;
-            let resolvedModelLabel = normalizeSingleLineText(gm.modelLabel || '');
-            let modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
-            if (!modelHint || !resolvedModelLabel) {
-              const defEnum = lsBridgeManager.getDefaultModelEnum();
-              const defHit = defEnum ? lsBridgeManager.lookupModelByAny(defEnum) : null;
-              if (!resolvedModelLabel && defHit && defHit.label) {
-                resolvedModelLabel = normalizeSingleLineText(defHit.label);
-              }
-              if (!modelHint) {
-                modelHint = defHit ? `${defHit.label} ${defHit.modelEnum}` : defEnum;
-              }
+          let resolvedModelLabel = normalizeSingleLineText(gm.modelLabel || '');
+          let modelHint = `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim();
+          if (!modelHint || !resolvedModelLabel) {
+            const defEnum = lsBridgeManager.getDefaultModelEnum();
+            const defHit = defEnum ? lsBridgeManager.lookupModelByAny(defEnum) : null;
+            if (!resolvedModelLabel && defHit && defHit.label) {
+              resolvedModelLabel = normalizeSingleLineText(defHit.label);
             }
-            const rawFamily = classifyModelFamilyText(modelHint);
-            const targetFamily = rawFamily && rawFamily !== 'unknown' ? rawFamily : 'gemini';
+            if (!modelHint) {
+              modelHint = defHit ? `${defHit.label} ${defHit.modelEnum}` : defEnum;
+            }
+          }
+          const rawFamily = classifyModelFamilyText(modelHint);
+          const targetFamily = rawFamily && rawFamily !== 'unknown' ? rawFamily : 'gemini';
 
-            const prefs = getCachedPrefs();
-            const effectiveQuotaMode = prefs.turnCostBubble === false ? 'off' : (prefs.turnQuotaMode || 'standard');
+          const prefs = getCachedPrefs();
+          const effectiveQuotaMode = prefs.turnCostBubble === false ? 'off' : (prefs.turnQuotaMode || 'standard');
+          let quotaRpcThrew = false;
+          try {
             if (effectiveQuotaMode === 'standard') {
               await lsBridgeManager.getQuotaForceTurnEnd();
             } else if (effectiveQuotaMode === 'cache') {
               await lsBridgeManager.getQuotaInfoNatural();
             }
-            if (settleEpoch !== _sleepEpoch) return null;
+          } catch {
+            quotaRpcThrew = true;
+          }
+          if (settleEpoch !== _sleepEpoch) return null;
 
-            const quota = lsBridgeManager.getQuotaSnapshot();
-            const groups = quota && Array.isArray(quota.groups) ? quota.groups : [];
-            const matchedGrp = rawFamily === 'unknown'
-              ? null
-              : (groups.find((g) => doesQuotaGroupMatchFamily(g, targetFamily)) || null);
-            const isFastFail =
-              rawFamily === 'unknown' ||
-              (groups.length > 0 && !matchedGrp) ||
-              (!gm.modelLabel && !gm.modelEnum && (parsed.totalTokens || 0) === 0 && terminalState !== 'ok');
+          const quota = lsBridgeManager.getQuotaSnapshot();
+          const groups = quota && Array.isArray(quota.groups) ? quota.groups : [];
+          const matchedGrp = rawFamily === 'unknown'
+            ? null
+            : (groups.find((g) => doesQuotaGroupMatchFamily(g, targetFamily)) || null);
+          const isFastFail =
+            rawFamily === 'unknown' ||
+            (groups.length > 0 && !matchedGrp) ||
+            (!gm.modelLabel && !gm.modelEnum && (parsed.totalTokens || 0) === 0 && terminalState !== 'ok');
 
-            const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
-              ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || null)
-              : null;
-            const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
-              ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || null)
-              : null;
+          const mFiveH = matchedGrp && Array.isArray(matchedGrp.buckets)
+            ? (matchedGrp.buckets.find((b) => b.windowKind === '5h') || matchedGrp.buckets[0] || null)
+            : null;
+          const mWeekly = matchedGrp && Array.isArray(matchedGrp.buckets)
+            ? (matchedGrp.buckets.find((b) => b.windowKind === 'weekly') || null)
+            : null;
 
-            const rem5h = mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null;
-            const remWeek = mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null;
-            let delta5h = null;
-            let deltaWeek = null;
-            let rebound5h = null;
-            let reboundWeek = null;
-            let up5h = false;
-            let upWeek = false;
-            let settledReset5h = null;
-            let settledResetWeek = null;
+          const rem5h = mFiveH && typeof mFiveH.remainingPct === 'number' ? mFiveH.remainingPct : null;
+          const remWeek = mWeekly && typeof mWeekly.remainingPct === 'number' ? mWeekly.remainingPct : null;
+          let delta5h = null;
+          let deltaWeek = null;
+          let rebound5h = null;
+          let reboundWeek = null;
+          let up5h = false;
+          let upWeek = false;
+          let settledReset5h = null;
+          let settledResetWeek = null;
 
-            if (effectiveQuotaMode !== 'off' && !isFastFail && matchedGrp) {
-              const curUsed5h = extractBucketUsedPct(mFiveH);
-              const curReset5h = (mFiveH && Number(mFiveH.resetMs)) || 0;
-              const curUsedWeek = extractBucketUsedPct(mWeekly);
-              const curResetWeek = (mWeekly && Number(mWeekly.resetMs)) || 0;
-              const isGeminiGroup = doesQuotaGroupMatchFamily(matchedGrp, 'gemini');
+          if (effectiveQuotaMode !== 'off' && !isFastFail && matchedGrp) {
+            const curUsed5h = extractBucketUsedPct(mFiveH);
+            const curReset5h = (mFiveH && Number(mFiveH.resetMs)) || 0;
+            const curUsedWeek = extractBucketUsedPct(mWeekly);
+            const curResetWeek = (mWeekly && Number(mWeekly.resetMs)) || 0;
+            const isGeminiGroup = doesQuotaGroupMatchFamily(matchedGrp, 'gemini');
 
-              let wm = _quotaWatermark.get(matchedGrp.key);
-              if (!wm) {
-                wm = {
-                  used5h: curUsed5h,
-                  reset5h: curReset5h,
-                  usedWeek: curUsedWeek,
-                  resetWeek: curResetWeek
-                };
-                _quotaWatermark.set(matchedGrp.key, wm);
-              } else {
-                if (curUsed5h !== null) {
-                  const prevUsed5h = wm.used5h;
-                  const reset5hDetected = wm.reset5h > 0 && curReset5h > wm.reset5h + 60000;
-                  if (reset5hDetected) {
-                    const hadPriorUsed5h = prevUsed5h !== null && round1(prevUsed5h) >= 0.1;
-                    if (hadPriorUsed5h) {
-                      up5h = true;
-                      if (isGeminiGroup) {
-                        settledReset5h = round1(prevUsed5h);
-                      }
-                    }
-                    delta5h = Math.max(0, round1(curUsed5h));
-                  } else if (prevUsed5h !== null) {
-                    const rawDiff5h = round1(curUsed5h - prevUsed5h);
-                    if (rawDiff5h <= -0.1) {
-                      delta5h = 0;
-                      rebound5h = round1(prevUsed5h - curUsed5h);
-                      up5h = true;
-                    } else {
-                      delta5h = Math.max(0, rawDiff5h);
+            let wm = _quotaWatermark.get(matchedGrp.key);
+            if (!wm) {
+              wm = {
+                used5h: curUsed5h,
+                reset5h: curReset5h,
+                usedWeek: curUsedWeek,
+                resetWeek: curResetWeek
+              };
+              _quotaWatermark.set(matchedGrp.key, wm);
+            } else {
+              if (curUsed5h !== null) {
+                const prevUsed5h = wm.used5h;
+                const reset5hDetected = wm.reset5h > 0 && curReset5h > wm.reset5h + 60000;
+                if (reset5hDetected) {
+                  const hadPriorUsed5h = prevUsed5h !== null && round1(prevUsed5h) >= 0.1;
+                  if (hadPriorUsed5h) {
+                    up5h = true;
+                    if (isGeminiGroup) {
+                      settledReset5h = round1(prevUsed5h);
                     }
                   }
-                  wm.used5h = curUsed5h;
-                  if (curReset5h > 0) wm.reset5h = curReset5h;
+                  delta5h = Math.max(0, round1(curUsed5h));
+                } else if (prevUsed5h !== null) {
+                  const rawDiff5h = round1(curUsed5h - prevUsed5h);
+                  if (rawDiff5h <= -0.1) {
+                    delta5h = 0;
+                    rebound5h = round1(prevUsed5h - curUsed5h);
+                    up5h = true;
+                  } else {
+                    delta5h = Math.max(0, rawDiff5h);
+                  }
                 }
-                if (curUsedWeek !== null) {
-                  const prevUsedWeek = wm.usedWeek;
-                  const resetWeekDetected = wm.resetWeek > 0 && curResetWeek > wm.resetWeek + 60000;
-                  if (resetWeekDetected) {
-                    const hadPriorUsedWeek = prevUsedWeek !== null && round1(prevUsedWeek) >= 0.1;
-                    if (hadPriorUsedWeek) {
-                      upWeek = true;
-                      if (isGeminiGroup) {
-                        settledResetWeek = round1(prevUsedWeek);
-                      }
-                    }
-                    deltaWeek = Math.max(0, round1(curUsedWeek));
-                  } else if (prevUsedWeek !== null) {
-                    const rawDiffWeek = round1(curUsedWeek - prevUsedWeek);
-                    if (rawDiffWeek <= -0.1) {
-                      deltaWeek = 0;
-                      reboundWeek = round1(prevUsedWeek - curUsedWeek);
-                      upWeek = true;
-                    } else {
-                      deltaWeek = Math.max(0, rawDiffWeek);
+                wm.used5h = curUsed5h;
+                if (curReset5h > 0) wm.reset5h = curReset5h;
+              }
+              if (curUsedWeek !== null) {
+                const prevUsedWeek = wm.usedWeek;
+                const resetWeekDetected = wm.resetWeek > 0 && curResetWeek > wm.resetWeek + 60000;
+                if (resetWeekDetected) {
+                  const hadPriorUsedWeek = prevUsedWeek !== null && round1(prevUsedWeek) >= 0.1;
+                  if (hadPriorUsedWeek) {
+                    upWeek = true;
+                    if (isGeminiGroup) {
+                      settledResetWeek = round1(prevUsedWeek);
                     }
                   }
-                  wm.usedWeek = curUsedWeek;
-                  if (curResetWeek > 0) wm.resetWeek = curResetWeek;
+                  deltaWeek = Math.max(0, round1(curUsedWeek));
+                } else if (prevUsedWeek !== null) {
+                  const rawDiffWeek = round1(curUsedWeek - prevUsedWeek);
+                  if (rawDiffWeek <= -0.1) {
+                    deltaWeek = 0;
+                    reboundWeek = round1(prevUsedWeek - curUsedWeek);
+                    upWeek = true;
+                  } else {
+                    deltaWeek = Math.max(0, rawDiffWeek);
+                  }
                 }
-              }
-              _settledSeqByGroup[matchedGrp.key] = (_settledSeqByGroup[matchedGrp.key] || 0) + 1;
-            }
-            for (const g of groups) {
-              if (!g || !g.key || _quotaWatermark.has(g.key)) continue;
-              const buckets = Array.isArray(g.buckets) ? g.buckets : [];
-              const b5 = buckets.find((b) => b.windowKind === '5h') || buckets[0] || null;
-              const bW = buckets.find((b) => b.windowKind === 'weekly') || null;
-              _quotaWatermark.set(g.key, {
-                used5h: extractBucketUsedPct(b5),
-                reset5h: (b5 && Number(b5.resetMs)) || 0,
-                usedWeek: extractBucketUsedPct(bW),
-                resetWeek: (bW && Number(bW.resetMs)) || 0
-              });
-            }
-
-            const isMerged = Boolean(
-              turnEntry.overlapped ||
-              (matchedGrp &&
-                effectiveQuotaMode !== 'off' &&
-                !isFastFail &&
-                (_settledSeqByGroup[matchedGrp.key] || 0) - 1 > (turnEntry.startSettledSeqByGroup[matchedGrp.key] || 0))
-            );
-
-            const afterCtxTok = (parsed.postCompactPending || parsed.contextTokens > 0)
-              ? parsed.contextTokens
-              : (gm.estimatedTokensUsed || 0);
-            const rawSrvMax = gm.maxContextTokens || 0;
-            const effCtxMax = resolveEffectiveContextMax(
-              `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim() || modelHint,
-              rawSrvMax,
-              rawSrvMax > 0 ? 'server' : 'observed'
-            );
-            const afterCtxPct = effCtxMax > 0 ? Math.min(100, round1((afterCtxTok / effCtxMax) * 100)) : null;
-            const hasBaseCtxTok = turnEntry.base.contextTokens !== null && typeof turnEntry.base.contextTokens === 'number';
-            const baseCtxTok = hasBaseCtxTok ? turnEntry.base.contextTokens : null;
-            const baseCtxPct = (baseCtxTok !== null && effCtxMax > 0) ? Math.min(100, round1((baseCtxTok / effCtxMax) * 100)) : null;
-            const deltaCtxPct = (baseCtxPct !== null && afterCtxPct !== null)
-              ? round1(afterCtxPct - baseCtxPct)
-              : null;
-
-            const afterCacheHit = parsed.cacheHitPct !== null && parsed.cacheHitPct !== undefined
-              ? Math.max(0, Math.min(100, Number(parsed.cacheHitPct)))
-              : null;
-            const baseCacheHit = turnEntry.base.cacheHitPct !== null && turnEntry.base.cacheHitPct !== undefined
-              ? Number(turnEntry.base.cacheHitPct)
-              : null;
-            const deltaCacheHit = (baseCacheHit !== null && afterCacheHit !== null)
-              ? round1(afterCacheHit - baseCacheHit)
-              : null;
-
-            const afterTotTok = Number(parsed.totalTokens) || 0;
-            const baseTotTok = typeof turnEntry.base.totalTokens === 'number' ? turnEntry.base.totalTokens : 0;
-            const deltaTokens = Math.max(0, afterTotTok - baseTotTok);
-
-            const doneAtMs = Date.now();
-            const trackedWorkMs = Math.max(0, Math.round(turnEntry.accumWorkMs));
-            const fgWorkMs = (opts && typeof opts.fgWorkMs === 'number' && Number.isFinite(opts.fgWorkMs))
-              ? Math.max(0, Math.round(opts.fgWorkMs))
-              : 0;
-            const workMs = Math.max(trackedWorkMs, fgWorkMs);
-            const meta = resolveConvMeta(convId, traj);
-            let effRealProj = meta.realProjectName || '';
-            let effParentTitle = isSide ? (meta.parentTitle || '') : '';
-            if (isSide && parentConvId && (!effParentTitle || !effRealProj)) {
-              const fallbackParentMeta = resolveConvMeta(parentConvId, null, null, 1);
-              if (!effRealProj && fallbackParentMeta.realProjectName) {
-                effRealProj = fallbackParentMeta.realProjectName;
-              }
-              if (!effParentTitle && fallbackParentMeta.title) {
-                effParentTitle = fallbackParentMeta.title;
+                wm.usedWeek = curUsedWeek;
+                if (curResetWeek > 0) wm.resetWeek = curResetWeek;
               }
             }
-            const groupShort = matchedGrp
-              ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim()
-              : '未匹配';
-            const userStepIdx = (parsed.roundBase && typeof parsed.roundBase.userStepIndex === 'number')
-              ? parsed.roundBase.userStepIndex
-              : -1;
-            const isStalePrevRoundRawModel =
-              (userStepIdx >= 0 && typeof gm.rawModelMaxStep === 'number' && gm.rawModelMaxStep >= 0 && gm.rawModelMaxStep <= userStepIdx) ||
-              (parsed.roundBase !== null && !parsed.roundHasPlanner && deltaTokens === 0 && terminalState !== 'ok' && (typeof gm.rawModelMaxStep !== 'number' || gm.rawModelMaxStep < 0));
-            const resolvedRawModel = isStalePrevRoundRawModel
-              ? ''
-              : normalizeSingleLineText(gm.rawModel || '');
+            _settledSeqByGroup[matchedGrp.key] = (_settledSeqByGroup[matchedGrp.key] || 0) + 1;
+          }
+          for (const g of groups) {
+            if (!g || !g.key || _quotaWatermark.has(g.key)) continue;
+            const buckets = Array.isArray(g.buckets) ? g.buckets : [];
+            const b5 = buckets.find((b) => b.windowKind === '5h') || buckets[0] || null;
+            const bW = buckets.find((b) => b.windowKind === 'weekly') || null;
+            _quotaWatermark.set(g.key, {
+              used5h: extractBucketUsedPct(b5),
+              reset5h: (b5 && Number(b5.resetMs)) || 0,
+              usedWeek: extractBucketUsedPct(bW),
+              resetWeek: (bW && Number(bW.resetMs)) || 0
+            });
+          }
 
-            const reportItem = {
-              id: `${convId}:${finalSteps}:${doneAtMs}`,
-              convId,
-              isSide,
-              parentConvId,
-              hasProject: Boolean(effRealProj),
-              projectName: effRealProj,
-              title: meta.title,
-              parentTitle: effParentTitle,
-              modelLabel: resolvedModelLabel,
-              rawModel: resolvedRawModel,
-              round: finalRounds,
-              steps: finalSteps,
-              finishedAtMs: doneAtMs,
-              workMs,
-              isBg: Boolean(opts && opts.isBackground),
-              terminalState,
-              isMerged,
-              groupShort,
-              quotaHidden: effectiveQuotaMode === 'off' || isFastFail,
-              delta5h,
-              deltaWeek,
-              rebound5h,
-              reboundWeek,
-              up5h,
-              upWeek,
-              rem5h,
-              remWeek,
-              ctxPct: afterCtxPct,
-              deltaCtxPct,
-              cacheHitPct: afterCacheHit,
-              deltaCacheHit,
-              totalTokens: afterTotTok,
-              deltaTokens
-            };
+          const isMerged = Boolean(
+            turnEntry.overlapped ||
+            (matchedGrp &&
+              effectiveQuotaMode !== 'off' &&
+              !isFastFail &&
+              (_settledSeqByGroup[matchedGrp.key] || 0) - 1 > (turnEntry.startSettledSeqByGroup[matchedGrp.key] || 0))
+          );
 
-            if (
-              (settledReset5h !== null || settledResetWeek !== null) &&
-              prefs.cloudQuotaDetect !== false &&
-              prefs.cloudQuotaReset !== false
-            ) {
-              const resetAtMs = Math.max(0, doneAtMs - 1);
-              _reportsRev += 1;
-              _recentReports.unshift({
-                id: `cloud:${resetAtMs}:${_reportsRev}`,
-                kind: 'cloud',
-                finishedAtMs: resetAtMs,
-                cloudDelta5h: settledReset5h,
-                cloudDeltaWeek: settledResetWeek,
-                cloudDir: 'up'
-              });
+          const afterCtxTok = (parsed.postCompactPending || parsed.contextTokens > 0)
+            ? parsed.contextTokens
+            : (gm.estimatedTokensUsed || 0);
+          const rawSrvMax = gm.maxContextTokens || 0;
+          const effCtxMax = resolveEffectiveContextMax(
+            `${gm.modelLabel || ''} ${gm.modelEnum || ''}`.trim() || modelHint,
+            rawSrvMax,
+            rawSrvMax > 0 ? 'server' : 'observed'
+          );
+          const afterCtxPct = effCtxMax > 0 ? Math.min(100, round1((afterCtxTok / effCtxMax) * 100)) : null;
+          const hasBaseCtxTok = turnEntry.base.contextTokens !== null && typeof turnEntry.base.contextTokens === 'number';
+          const baseCtxTok = hasBaseCtxTok ? turnEntry.base.contextTokens : null;
+          const baseCtxPct = (baseCtxTok !== null && effCtxMax > 0) ? Math.min(100, round1((baseCtxTok / effCtxMax) * 100)) : null;
+          const deltaCtxPct = (baseCtxPct !== null && afterCtxPct !== null)
+            ? round1(afterCtxPct - baseCtxPct)
+            : null;
+
+          const afterCacheHit = parsed.cacheHitPct !== null && parsed.cacheHitPct !== undefined
+            ? Math.max(0, Math.min(100, Number(parsed.cacheHitPct)))
+            : null;
+          const baseCacheHit = turnEntry.base.cacheHitPct !== null && turnEntry.base.cacheHitPct !== undefined
+            ? Number(turnEntry.base.cacheHitPct)
+            : null;
+          const deltaCacheHit = (baseCacheHit !== null && afterCacheHit !== null)
+            ? round1(afterCacheHit - baseCacheHit)
+            : null;
+
+          const afterTotTok = Number(parsed.totalTokens) || 0;
+          const baseTotTok = typeof turnEntry.base.totalTokens === 'number' ? turnEntry.base.totalTokens : 0;
+          const deltaTokens = Math.max(0, afterTotTok - baseTotTok);
+
+          const doneAtMs = Date.now();
+          const trackedWorkMs = Math.max(0, Math.round(turnEntry.accumWorkMs));
+          const fgWorkMs = (opts && typeof opts.fgWorkMs === 'number' && Number.isFinite(opts.fgWorkMs))
+            ? Math.max(0, Math.round(opts.fgWorkMs))
+            : 0;
+          const workMs = Math.max(trackedWorkMs, fgWorkMs);
+          const meta = resolveConvMeta(convId, traj);
+          let effRealProj = meta.realProjectName || '';
+          let effParentTitle = isSide ? (meta.parentTitle || '') : '';
+          if (isSide && parentConvId && (!effParentTitle || !effRealProj)) {
+            const fallbackParentMeta = resolveConvMeta(parentConvId, null, null, 1);
+            if (!effRealProj && fallbackParentMeta.realProjectName) {
+              effRealProj = fallbackParentMeta.realProjectName;
             }
-
-            _recentReports.unshift(reportItem);
-            if (_recentReports.length > MAX_RECENT_REPORTS) {
-              _recentReports.length = MAX_RECENT_REPORTS;
+            if (!effParentTitle && fallbackParentMeta.title) {
+              effParentTitle = fallbackParentMeta.title;
             }
+          }
+          const groupShort = matchedGrp
+            ? String(matchedGrp.label || 'Gemini').replace(/\s*models?\s*/gi, '').trim()
+            : '未匹配';
+          const userStepIdx = (parsed.roundBase && typeof parsed.roundBase.userStepIndex === 'number')
+            ? parsed.roundBase.userStepIndex
+            : -1;
+          const isStalePrevRoundRawModel =
+            (userStepIdx >= 0 && typeof gm.rawModelMaxStep === 'number' && gm.rawModelMaxStep >= 0 && gm.rawModelMaxStep <= userStepIdx) ||
+            (parsed.roundBase !== null && !parsed.roundHasPlanner && deltaTokens === 0 && terminalState !== 'ok' && (typeof gm.rawModelMaxStep !== 'number' || gm.rawModelMaxStep < 0));
+          const resolvedRawModel = isStalePrevRoundRawModel
+            ? ''
+            : normalizeSingleLineText(gm.rawModel || '');
+
+          const reportItem = {
+            id: `${convId}:${finalSteps}:${doneAtMs}`,
+            convId,
+            isSide,
+            parentConvId,
+            hasProject: Boolean(effRealProj),
+            projectName: effRealProj,
+            title: meta.title,
+            parentTitle: effParentTitle,
+            modelLabel: resolvedModelLabel,
+            rawModel: resolvedRawModel,
+            round: finalRounds,
+            steps: finalSteps,
+            finishedAtMs: doneAtMs,
+            workMs,
+            isBg: Boolean(opts && opts.isBackground),
+            terminalState,
+            isMerged,
+            groupShort,
+            quotaHidden: effectiveQuotaMode === 'off' || isFastFail || (quotaRpcThrew && !quota),
+            delta5h,
+            deltaWeek,
+            rebound5h,
+            reboundWeek,
+            up5h,
+            upWeek,
+            rem5h,
+            remWeek,
+            ctxPct: afterCtxPct,
+            deltaCtxPct,
+            cacheHitPct: afterCacheHit,
+            deltaCacheHit,
+            totalTokens: afterTotTok,
+            deltaTokens
+          };
+
+          if (
+            (settledReset5h !== null || settledResetWeek !== null) &&
+            prefs.cloudQuotaDetect !== false &&
+            prefs.cloudQuotaReset !== false
+          ) {
+            const resetAtMs = Math.max(0, doneAtMs - 1);
             _reportsRev += 1;
+            _recentReports.unshift({
+              id: `cloud:${resetAtMs}:${_reportsRev}`,
+              kind: 'cloud',
+              finishedAtMs: resetAtMs,
+              cloudDelta5h: settledReset5h,
+              cloudDeltaWeek: settledResetWeek,
+              cloudDir: 'up'
+            });
+          }
+
+          _recentReports.unshift(reportItem);
+          if (_recentReports.length > MAX_RECENT_REPORTS) {
+            _recentReports.length = MAX_RECENT_REPORTS;
+          }
+          _reportsRev += 1;
+          if (!_activeTurns.has(convId) && (_rollbackSeqMap.get(convId) || 0) === myRollbackSeq) {
             _lastSettledMap.set(convId, { key: settledKey, report: reportItem });
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
             if (isSide) {
@@ -3525,11 +3690,8 @@
               contextTokens: afterCtxTok,
               cacheHitPct: afterCacheHit
             });
-            return reportItem;
-          } finally {
-            _activeTurns.delete(convId);
-            _idleGraceSinceMap.delete(convId);
           }
+          return reportItem;
         })();
 
         _settleInFlightMap.set(convId, runPromise);
@@ -3867,6 +4029,14 @@
           }
 
           const prevKnownSteps = _knownStepMap.get(cid);
+          if (stepCount < prevKnownSteps) {
+            if (typeof _onTranscriptRollbackHook === 'function') {
+              try { _onTranscriptRollbackHook(cid, stepCount); } catch {}
+            } else {
+              handleConvRollback(cid, stepCount);
+            }
+            continue;
+          }
           if (stepCount > prevKnownSteps) {
             if (!isReadyToSettleIdle(cid, traj, now, false)) {
               continue;
@@ -3955,6 +4125,7 @@
         _idleGraceSinceMap.clear();
         _lastInterruptEventAtMap.clear();
         _knownSideUserRoundsMap.clear();
+        _rollbackSeqMap.clear();
         _quotaWatermark.clear();
         for (const k of Object.keys(_settledSeqByGroup)) {
           delete _settledSeqByGroup[k];
@@ -3966,6 +4137,7 @@
       return {
         onQuotaUpdated,
         clearCloudStar,
+        handleConvRollback,
         recordIdleSnapshotIfClean,
         hasActiveWork,
         getActiveTurnWorkMs,
@@ -3985,6 +4157,10 @@
     _onIdleParsedSnapshotHook = (cid, parsed) => bgTracker.recordIdleSnapshotIfClean(cid, parsed);
     _getCachedSummariesMapHook = () => lsBridgeManager.getCachedSummariesMap();
     _getActiveTurnWorkMsHook = (cid, now) => bgTracker.getActiveTurnWorkMs(cid, now);
+    _onTranscriptRollbackHook = (cid, newSteps) => {
+      lsBridgeManager.clearConvRollbackCaches(cid);
+      bgTracker.handleConvRollback(cid, newSteps);
+    };
 
     function loadPluginVersion() {
       const manifest = readJsonSafe(PLUGIN_MANIFEST_PATH);
@@ -4000,7 +4176,7 @@
 
       function computeConvPushSig(conv) {
         if (!conv) return 'null';
-        return `${conv.id}:${conv.isThinking ? 1 : 0}:${conv.waitState || ''}:${conv.terminalState || ''}:${conv.steps || 0}`;
+        return `${conv.id}:${conv.phase || ''}:${conv.isThinking ? 1 : 0}:${conv.waitState || ''}:${conv.terminalState || ''}:${conv.steps || 0}`;
       }
 
       function pruneAndCheckEligible() {
@@ -4272,13 +4448,14 @@
       const rawVisibleIds = (rawArg && typeof rawArg === 'object' && Array.isArray(rawArg.visibleConvIds))
         ? rawArg.visibleConvIds
         : null;
+      const forceActive = Boolean(rawArg && typeof rawArg === 'object' && rawArg.forceActive === true);
       if (senderWc) {
         hiddenPushManager.registerOrUpdate(senderWc, {
           convId: normalizedConvId,
           ...(rawVisibleIds ? { visibleConvIds: rawVisibleIds } : {})
         });
       }
-      const summariesRes = await lsBridgeManager.fetchTrajectorySummaries();
+      const summariesRes = await lsBridgeManager.fetchTrajectorySummaries({ forceActiveTtl: forceActive });
       if (isSilentForWc(senderWc)) {
         return { ok: false, silent: true };
       }
@@ -4312,8 +4489,14 @@
         ? p.convId.trim().toLowerCase()
         : '';
       const fgWorkMs = typeof p.workMs === 'number' && Number.isFinite(p.workMs) ? Math.max(0, Math.round(p.workMs)) : 0;
+      const settleMeta = { stillActive: false };
       const report = normalizedConvId
-        ? await bgTracker.settleTurn(normalizedConvId, { isBackground: false, fromForeground: true, fgWorkMs })
+        ? await bgTracker.settleTurn(normalizedConvId, {
+            isBackground: false,
+            fromForeground: true,
+            fgWorkMs,
+            outMeta: settleMeta
+          })
         : null;
       if (isSilentForWc(senderWc)) {
         return { ok: false, silent: true };
@@ -4321,10 +4504,18 @@
       if (normalizedConvId && report) {
         bgTracker.applyPostSettleBgPolicy(normalizedConvId, report, null, true);
       }
+      let stillActive = Boolean(!report && settleMeta.stillActive);
+      if (!report && !stillActive && normalizedConvId) {
+        const liveTraj = lookupTrajFromSummaries(lsBridgeManager.getCachedSummariesMap(), normalizedConvId);
+        if (liveTraj && evaluateTrajectoryState(liveTraj, null).phase !== 'idle') {
+          stillActive = true;
+        }
+      }
       const snap = bgTracker.getReportsSnapshot();
       return {
         ok: true,
         report,
+        stillActive,
         quota: lsBridgeManager.getQuotaSnapshot(),
         plan: lsBridgeManager.getPlanSnapshot(),
         reportCount: snap.count,

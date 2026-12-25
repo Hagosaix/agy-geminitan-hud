@@ -1,3 +1,49 @@
+# v0.10.8+1225 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.7+1225` 的任务记录扩容与相对日期补全、跨会话思考计时水合、完成报告防误关收窄、启动音与打断/回滚生命周期重构及全链路自愈兜底更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 改动与调整
+
+### 任务记录扩容至 100 条与悬停提示补齐相对日期
+- **简述**：将右键「📋 任务记录」的内存保存上限由 `40 条` 提升至 `100 条`；同时在悬停提示中补齐自然日相对日期（`今天 / 昨天 / 前天`，更早显示 `MM-DD`，跨年显示 `YYYY-MM-DD`），常规会话/旁支行展示 `完成于 <日期> HH:MM:SS 耗时 m'ss"`，`云端` 变动行由单行扩展为两行并补充 `记录于 <日期> HH:MM:SS`，便于跨天追溯历史账本。
+- **开发详述**：
+  - `hud/main_bridge.js`：`bgTracker` 常量 `MAX_RECENT_REPORTS` 由 `40` 调整为 `100`。
+  - `hud/preload_hud.js`：将 `fmtHistClockHMS()` 升级为 `fmtHistTooltipDateTime(ms, nowMs)` 按本地自然日差值拼接相对日期；`renderHistoryPanel()` 在单次渲染入口统一采样 `nowMs = Date.now()` 传入 `buildHistRowTitle(r, nowMs)` 与 `云端` 行两行 `title`（`侦测到云端额度变化\n记录于 ...`）。
+  - `README.md` & `docs/MANUAL.md`：同步更新任务记录 `100 条` 上限与第 3.2 节悬停日期格式说明。
+
+---
+
+## 问题修复
+
+### 跨会话思考计时单向水合（修复切回漏进「雷霆大思考」）
+- **简述**：修复后台对话思考已超过 `5 分钟`（且上下文占比未超 `50%`）时，从其他会话切回前台查看后前端计时归零、未能立即进入「🔥 正在雷霆大思考……」且 `{work}` 台词耗时从 `0秒` 重算的问题；切回活跃会话现可无缝延续主进程已累计的在途思考时长，结束后结算耗时也不会双倍叠加。
+- **开发详述**：
+  - `hud/main_bridge.js`：新增顶层 `_getActiveTurnWorkMsHook` 与只读方法 `bgTracker.getActiveTurnWorkMs(rawConvId, now)`；`lsBridgeManager.getContextInfo()` 在 `parsed.isThinking || parsed.waitState` 在途态下随状态对象下发 `workMs`（空闲态恒为 `0`，不纳入 `computeConvPushSig` 避免空闲冗余推送）。
+  - `hud/preload_hud.js`：新增 `getAlignedBackendWorkMs()` 校验 `hud.convSwitchSettled`、`conv.id === mainCid` 与后端在途态；在 `syncThinkingTransition()` 内先推进本地 tick 再以 `Math.max` 单向对齐后端下界，并在 `idle -> active` 建档时直接以 `trackedWorkMs` 初始化 `hud.turnWorkAccumMs`（规避切换二次清零）。
+
+### 修复完成报告（Stage 3）点击对话区空白/代码块与跨窗格输入法误关
+- **简述**：修复回合结束弹出完成报告后，点击对话消息流空白处（触发客户端自动将焦点重定向回底部输入框）、展开折叠面板、点击回复内嵌代码块，或在分屏副窗格/侧栏旁支框内使用中文/日文输入法打字时，完成报告被意外关闭的问题；直接点击当前主会话聊天输入框、在主输入框内打字或按 `Esc` 仍可正常收起。
+- **开发详述**：
+  - `hud/preload_hud.js`：移除 `document.addEventListener('focusin')` 及仅服务于该监听的防抖字段 `hud.doneEnteredAt`、`hud.lastWindowFocusAt`（真实点击落点由 `pointerdown` 覆盖，自动聚焦后真实输入由 `keydown` 与 `compositionstart` 覆盖）；将 `isChatInputTarget()` 严格收窄至主会话 `[data-testid="agent-input-box"]`（移除宽泛的 `textarea / input / [contenteditable] / [role="textbox"]` 兜底并排除 Sidecar）；在 `compositionstart` 监听中保持 `hud.composing = true` 全局生效的同时，为 `exitDoneState()` 补齐 `isChatInputTarget(e && e.target)` 隔离门控。
+
+### 启动音触发态减法重构、打断/回滚生命周期对齐与快速续发不吞单修复
+- **简述**：系统性修复多项复杂交互下的音效误播与账本异常——包括回滚（Rollback）或思考初段早停撤回重发时错播后台异步恢复音（`bg_start`）、点击停止（Stop）拆卸期间误响提示音或继续计时、打断/完结后 `1~2.5 秒` 内快速续发或后台异步唤醒导致新回合被吞单，以及回滚后轮次号卡死、出现负上下文增量或同长步数重跑不记新账的问题。
+- **开发详述**：
+  - `hud/preload_hud.js`（启动音去水位化与稳态电平对账）：彻底移除 `seenMainUserTurns`、`lastMainUserStepNode`、`countMainDomUserSteps()`、`getMainUserTurnSignal()`、`getMainObservedUserTurns()` 混合单向水位，收敛为 `lastConsumedUserNode` + `consumedUserNodes (WeakSet)` + `idleReanchorCandidate`（`peekLastMainUserNode` / `consumeCurrentMainUserNodes` / `hasUnconsumedMainUserTail`）；为 `isFreshBlankCreate` 补齐未完结约束防止从空白页切入刚结束的 1 轮历史会话锁死 `newBlankConvTransition`；在前后端一致稳态 `idle` 时执行尾节点对账（空节点或已消费节点即时重锚，虚拟列表翻页新节点两拍确认重锚），并在 `visibilitychange` 切回可见时同步消费视口节点。
+  - `hud/main_bridge.js` & `hud/preload_hud.js`（`canceling` 对齐、进场摘槽与 `'ending'` 双窗口抢占）：`lsBridgeManager.getContextInfo()` 全部分支统一暴露 `phase`（`hiddenPushManager.computeConvPushSig` 同步纳入），前端新增 `isCancelingNow()` 在拆卸期封死启动音、计时累加与 `syncThinkingQuotaTimer()`；可见态 `idle -> active` 与 `'ending'` 抢占首拍调用 `refreshContextOnly()`（带 `forceActive: true` 令 `geminitan-hud:get-state` 切换本地 LS `300ms` 活跃 TTL，零云端请求）；`bgTracker.settleTurn()` 确认 `phase === 'idle'` 后、发起任何 `await` RPC 前即释放 `_activeTurns` 槽位并预写基准（`syncOverlapFlags()` 纳入 `_settleInFlightMap`，`existingFlight` 仅在 `!_activeTurns.has(convId)` 时复用旧报告，经 `opts.outMeta` 与在线摘要透传 `stillActive`）；前端区分 `400ms` 防抖期与结算 RPC 飞行期（`settleRpcInFlight = hud.turnEndDebounceTimer === null`），抢占时递增 `hud.settleSeq += 1` 即时开启下一轮，旧 `finalizeTurnEnd()` 回调经 `syncQuietSettlementPayload()` 静默同步配额与账本版本。
+  - `hud/main_bridge.js`（`transcript.jsonl` 回滚栈与 5 缓存统一清零防倒灌）：`createTranscriptAccum()` 与 `applyTranscriptLine()` 以 `userRoundStack` + `rollbackCount` 取代单向 `seenUserStepIndices`（保留同位 `CANCELED / ERROR` 与未启动重复刷盘保护防止误杀 `⛔`；真实回滚/早停重发弹出 `>= stepIdx` 轮次恢复上下文快照并清理 `plannerStepTokens` / `seenCheckpointIndices`）；新增 `_onTranscriptRollbackHook`（在 `parseTranscript` 在线增量读取 `prevOffset > 0` 检出回滚或 `bgTracker.tick()` `idle` 态检出 `stepCount < prevKnownSteps` 时触发），联动 `lsBridgeManager.clearConvRollbackCaches()` 与 `bgTracker.handleConvRollback()` 一键清除 `_genMetaCache` / `_lastKnownLsConvState` / `_idleSnapMap` / `_lastSettledMap` / `_knownSideUserRoundsMap` 并递增 `_rollbackSeqMap`，旧结算收尾校验 `_rollbackSeqMap` 与 `!_activeTurns.has(convId)` 防止旧数据倒灌。
+
+### 全链路 IPC 硬超时与异常处理自愈兜底
+- **简述**：加固前后端关键异步通道与宿主 DOM 探测的容错边界，避免极端情况下的 IPC 挂起、单次接口异常或宿主瞬态节点变动导致挂件思考态卡死、无法从静默态唤醒或丢弃本轮本地结算账本。
+- **开发详述**：
+  - `hud/preload_hud.js`：新增 `invokeIpcWithTimeout(channel, payload, timeoutMs = 6000)`（`finally` 自动 `clearTimeout`）统一保护 `finalizeTurnEnd()`（`settle-turn`）、`refreshContextOnly()`（`get-state`）与 `exitMinimizedMode()`（`get-boot` / `save-prefs`）；`finalizeTurnEnd()` 全程包裹 `try / catch / finally` 兜底复位 `'idle'`，切会话、进入 `✦ 待机` 与会话静默卸载统一递增 `hud.settleSeq`；高频 DOM 探测 `detectDomBusy()`、`detectDomWaitKind()`、`getMainDomUserStepNodes()` 外层包裹 `try / catch` 安全退化返回值。
+  - `hud/main_bridge.js`：`bgTracker.settleTurn()` 对 `ensureConvGenMetadata()` 与配额查询 RPC 包裹独立 `try / catch` 实施局部降级（单点 RPC 异常不阻断本地 Token/耗时账本生成，仅在 `quotaRpcThrew && !quota` 时隐藏额度）；`parseTranscript()` 回滚处理独立 `try / catch` 保持 Fail-Open。
+
+---
+
 # v0.10.7+1225 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.6+1223` 的回合内额度回升指示、无时间重置字面记账、死代码清理与开箱默认偏好调优更新）。
