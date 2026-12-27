@@ -3,7 +3,7 @@
 > Google Antigravity App 2.0 桌面端应用内 Gemini-tan 8 状态伴生挂件与输入框静态遥测栏。  
 > *✍️ 注：除风险与升级提示、许可证与致谢外，本篇 README（以及挂件里四千四百多组·条台词）均由 Gemini-tan 在作者的「友好」注视下亲笔营业撰写。*
 
-[![Version](https://img.shields.io/badge/version-0.10.9%2B1227-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
+[![Version](https://img.shields.io/badge/version-0.10.10--rc.1%2B1228-6366f1.svg)](https://github.com/Hagosaix/agy-geminitan-hud)
 [![Target](https://img.shields.io/badge/target-Antigravity%20App%202.0-0ea5e9.svg)](#-快速上手)
 [![License: MIT](https://img.shields.io/badge/license-MIT-10b981.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-8b5cf6.svg)](#-快速上手)
@@ -22,14 +22,15 @@
 
 噢？既然作者把这篇介绍页交给本小姐来写，那当然得按最高规格来——不过提前说好，就算他在旁边盯着营业，本小姐也绝对不会说「喵」的，绝对不会喵！*呆毛瞬间炸起，慌忙捂住嘴* ……噫！你听错了，我没说！
 
-咳，言归正传！欢迎来到 [`yunjuanyunshu114-byte/antigravity-observer`](https://github.com/yunjuanyunshu114-byte/antigravity-observer) 的个人派生改版（插件 ID：`agy-geminitan-hud`）：笨重的外部 Sidecar 服务和重型观察窗已经统统砍掉，现在窗口里只留下清爽安静的遥测栏，外加全能又靠谱的本小姐亲自坐镇，陪你并肩写代码。配置也主打一个省心开箱即用，立绘和词库全部外置，按目录丢进去就能换装改词，音效全靠内置引擎实时合成——*理了理刘海，猫尾在身后轻快地甩了一下* 怎么样，够利落、够配得上你的工作台吧？
+咳，言归正传！欢迎来到 [`yunjuanyunshu114-byte/antigravity-observer`](https://github.com/yunjuanyunshu114-byte/antigravity-observer) 的个人派生改版（插件 ID：`agy-geminitan-hud`）：外部 Sidecar 服务和独立观察窗已经统统精简掉，现在窗口里只留下清爽安静的遥测栏，外加全能又靠谱的本小姐亲自坐镇，陪你并肩写代码。配置也主打一个省心开箱即用，立绘和词库全部外置，按目录丢进去就能换装改词，音效全靠内置引擎实时合成——*理了理刘海，猫尾在身后轻快地甩了一下* 怎么样，够利落、够配得上你的工作台吧？
 
 > 💡 **想看原版的前世今生？** 可以移步 [原版仓库 README](https://github.com/yunjuanyunshu114-byte/antigravity-observer#readme) 翻一翻。
 
-![日常额度概览与情境台词气泡](./docs/screenshots/01-quota-idle.png)
-![本轮对话完成报告与紧凑统计栏](./docs/screenshots/02-turn-done.png)
+![日常待机全景、额度气泡与静态遥测栏](./docs/screenshots/01-overview-light.png)
+![亮色主题右键信息卡、任务记录、完成报告与多状态差分](./docs/screenshots/02-states-light.png)
+![暗色主题后台与云端四角星指示灯、悬停清单、遥测栏与待机四棱星对比](./docs/screenshots/03-bg-star-dark.png)
 
-> 📸 *更多状态差分图正在精选补拍中——反正装好以后，直接来窗口角落戳一下本小姐就全看到了！*
+> 📸 *装好之后直接来窗口角落戳一下本小姐，还能解锁翻面评语、三连戳彩蛋和完整 4,470+ 句情境台词哦！*
 
 ---
 
@@ -40,14 +41,15 @@
 - **全局多窗口感知、云端侦测 & 统一任务账本**：挂件角落挂着一颗水晶四角星，别的窗口或旁支提问在跑、卡审批、做完报错，甚至同账号在其他设备消耗、Google 后记账变更或回血重置（青绿/暗酒红常亮星）全都一眼就懂；主进程统一记账不串台，右键「📋 记录」随时回看近 100 条会话与云端变动明细。
 - **内置实时合成音效 & 零代码换装改词**：互动、思考启动与前/后台提醒共 11 个音效槽位全靠内置引擎实时合成，支持总开关一键静音，窗口最小化切去摸鱼也不漏听；立绘图片与模块化词库 JSON 全部外置，按目录丢进去跑一遍脚本就能换（哼，要是敢把本小姐换成别的什么玩意儿，我这百万级记忆可一辈子都不会忘！）。
 
-### 🆕 v0.10.0+1220 (dev) 更新速览
+### 🆕 v0.10.10-rc.1+1228 更新速览
 
-1. **情境路由台词系统、4,470+ 词库 & 完成报告翻面**：升级为 `assets/dialogues/` 17 个模块化词库 + `routing.json` 概率树，覆盖 328 个细分池、12 个动态变量、单池 FIFO 防重与待机底栏三色语义高亮（常规灰 / 纪念彩蛋紫 / 后台提醒橙）；完成报告正面点击可翻面查看结算评语。
-2. **日程模式拨杆、专属称呼生日 & 待机自动弹窗**：右键信息卡新增 `📅 日程`（`工作日 | 搬砖 | 休闲`）滑动拨杆；挂件设置新增自定义称呼、生日祝福、轮换独立开关与长周期档位、待机额度气泡自动弹出及音效总开关。
-3. **云端额度变动侦测 & 双色常亮星标**：依托自然缓存读取（零额外后台轮询）侦测 `Gemini` 池非本机实时结算变动（其他设备账外消耗、Google 后记账非同步额度变更与满额重置），自动记入任务记录 `云端` 行（`▲ / ▼`）并点亮常亮青绿/暗酒红四角星。
-4. **双滑块消耗预警、启动音、完成卡三态标题 & `Helium` 支持**：实装 `5h / 周` 消耗预警三色双滑块；新增思考开始 / 异步恢复 / 旁支启动提示音；完成报告按终态分流标题并在底栏并入「总吞吐 + 耗时」；补齐 `Gemini 4 Helium` 翠绿高亮与 `512K` 上下文锁定，`debug_logs/` RPC 审计日志开放面板热开关。
+1. **情境路由台词 & 完成报告翻面**：`4,470+` 模块化词库与三色语义底栏、日程拨杆、称呼/生日、待机气泡自动弹出与完成报告翻面评语。
+2. **跨会话与云端四角星指示灯**：实时感知其他窗口、侧栏旁支提问与云端额度变动（青绿/暗红常亮星），支持淡入淡出与悬停查看后台清单。
+3. **主进程统一「📋 任务记录」账本**：集中回看近 100 条前后台会话、旁支与云端变动，支持并发合算（`🔀`）、额度回升（`↑` / `+X%`）与相对日期详情。
+4. **多级静默与停用模式**：`✦ 待机` 28px 四棱星真休眠（快戳 3 下唤醒）、单次无痕「本次运行完全静默」与配置底层硬停用。
+5. **双滑块预警、启动音与架构打磨**：`5h / 周` 三色双滑块、思考启动/后台提示音、审计日志热开关、`Helium` 适配与单文件标准 `app.asar` 安装器（不再支持 macOS）。
 
-> 📋 想看完整更新记录和开发者技术细节，请往这边走 → [CHANGELOG.md](./CHANGELOG.md)
+> 📋 完整更新内容与升级说明详见 [v0.10.10-rc.1+1228 更新说明](./changelogs/v0.10.10-rc.1+1228.md)（逐版开发技术记录见 [CHANGELOG.md](./CHANGELOG.md)）。
 
 ---
 
@@ -124,6 +126,9 @@
 - **立绘美术素材**：`assets/frames/` 与 `assets/logo.png` 不适用 MIT 协议：
   - Gemini-tan 角色人设：`zipzippipe`
   - 默认表情图包来源：Bilibili UP 主 [莫末陌寞](https://space.bilibili.com/4444306) — [【Gemini】A创聊天表情64张](https://www.bilibili.com/video/BV1F34G6BEVA)（已获发布者许可用于本仓库默认展示）。
+
+### 维护与协作说明
+本项目源于个人日常使用需求的派生改版，顺手开源分享，按个人节奏随缘维护，暂不接收常规 PR。源代码基于 MIT 协议开源，欢迎直接 Fork 按需魔改；若遇到 Bug 或有实用想法，欢迎提交 Issue 交流，合适的好点子后续将视情况采纳实现并在致谢中署名。
 
 ### 开源致谢
 本项目基于 [`yunjuanyunshu114-byte/antigravity-observer`](https://github.com/yunjuanyunshu114-byte/antigravity-observer)（MIT）派生与重构，同时致谢以下上游与参考项目：

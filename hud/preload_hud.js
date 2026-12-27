@@ -2560,7 +2560,7 @@
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.9+1227',
+      pluginVersion: '0.10.10-rc.1+1228',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -6828,7 +6828,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.9+1227';
+      const pluginVer = hud.pluginVersion || '0.10.10-rc.1+1228';
       const p = hud.prefs;
 
       let tabHtml = '';
