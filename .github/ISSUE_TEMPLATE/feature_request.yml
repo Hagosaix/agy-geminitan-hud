@@ -1,0 +1,27 @@
+name: 💡 灵感 & 建议
+description: 有什么好玩的新点子、交互手感或台词想法，随时来聊聊
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        噢？有新点子要给本小姐加戏？先提前打个招呼：
+        - 这里主打**轻量挂件 + 清爽遥测**（零 Sidecar、不搞后台高频轮询），重型统计面板就不往里塞啦。
+        - 作者按个人节奏随缘维护，暂不收常规 PR（源码 MIT 随便 Fork 魔改）；戳中痛点的好点子会挑着做进来，顺便把你写进致谢名单！
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想做什么 / 顺手说说场景
+      placeholder: 简单聊聊你的想法和希望达到的效果就行~
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充参考（可选）
+      placeholder: 示意图、交互细节、台词脑洞或其他工具参考都可以丢这里
+    validations:
+      required: false

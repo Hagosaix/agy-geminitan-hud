@@ -1,0 +1,43 @@
+name: 🐛 Bug 反馈 / 出状况了
+description: 挂件罢工、报错、交互抽风，或者新模型没认出来
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        遇上麻烦了？放宽心，下面勾选和附加项**全都不强制**（想直接发空白帖，退回上一页点最底下的 **Open a blank issue** 就行）。懒得翻 [FAQ](https://github.com/Hagosaix/agy-geminitan-hud/blob/main/docs/MANUAL.md#faq) 的话，直接把手册丢进对话让本小姐帮你查也超快！
+
+  - type: checkboxes
+    id: quick_check
+    attributes:
+      label: 提之前顺手看一眼（不用硬勾）
+      options:
+        - label: 要是 Antigravity 刚更新完发现本小姐不见了——别慌，不用发帖，重新点一下 `install.bat`（Linux 跑 `node setup.cjs`）就能把我接回来啦！
+          required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 出了什么状况？
+      description: 简单说说发生了什么，有截图直接拖进来，本小姐看图最快了
+      placeholder: 例如：右键信息卡顶上冒了个 ⚠ 提示，说没认出新模型……
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 系统 & 插件版本（可选）
+      placeholder: 例如：Windows / v0.10.10-rc.1+1228（右键「挂件设置 → 基础」顶上能看到）
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 自检输出或日志（可选）
+      description: 方便的话可以顺手贴下 `node setup.cjs --doctor` 输出；如果和额度统计、计算、显示有关，最好顺手附上 `~/.gemini/config/plugins/agy-geminitan-hud/debug_logs/` 里对应的日志片段，没有的话直接空着就行
+      render: text
+    validations:
+      required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 使用手册与常见问题（FAQ）
+    url: https://github.com/Hagosaix/agy-geminitan-hud/blob/main/docs/MANUAL.md#faq
+    about: 懒得自己翻？点进去右上角下载，或者把本地解压包里这几份手册直接喂给本喵——咳！喂给本小姐，我直接帮你看！
+  - name: ⚠️ 使用风险与合规说明
+    url: https://github.com/Hagosaix/agy-geminitan-hud/blob/main/docs/RISK_NOTICE.md
+    about: 好奇注入原理、什么时候查额度、本地审计日志怎么核验，戳这份就行，绝不藏着掖着。
