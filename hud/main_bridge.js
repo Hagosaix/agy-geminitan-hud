@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.8+1225';
+    const FALLBACK_PLUGIN_VERSION = '0.10.9+1227';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -3199,7 +3199,11 @@
       }
 
       function syncOverlapFlags() {
-        if (_activeTurns.size + _settleInFlightMap.size >= 2) {
+        let activeOrSettlingConvs = _activeTurns.size;
+        for (const cid of _settleInFlightMap.keys()) {
+          if (!_activeTurns.has(cid)) activeOrSettlingConvs += 1;
+        }
+        if (activeOrSettlingConvs >= 2) {
           for (const entry of _activeTurns.values()) {
             entry.overlapped = true;
           }

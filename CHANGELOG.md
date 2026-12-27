@@ -1,3 +1,28 @@
+# v0.10.9+1227 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.8+1225` 的安装脚本单文件收敛与同会话快速续发并发误标修复更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 改动与调整
+
+### 安装脚本单文件自包含收敛
+- **简述**：将原 `src/asar_patcher.js` 中的 `app.asar` 解析、补丁写入与完整性校验逻辑直接整合进根目录 `setup.cjs` 并移除 `src/` 目录，进一步精简仓库与分发包结构；安装、更新、卸载及校验命令的使用方式与行为保持完全不变。
+- **开发详述**：
+  - `setup.cjs` & `src/asar_patcher.js`：引入 `node:crypto` 并内联 `ASAR_BLOCK_SIZE`、`computeIntegrity()`、`readAsarLayout()`、`patchAsarArchive()` 与 `validateAsarCandidate()`，移除外部 `./src/asar_patcher` 模块依赖并删除 `src/asar_patcher.js`。
+
+---
+
+## 问题修复
+
+### 修复同会话快速续发误触发「并发区间合算（`🔀`）」标记
+- **简述**：修复单个对话在上一轮刚结束、结算请求尚在返回途中的极短窗口内立即续发下一轮时，任务记录表错误将新回合标为紫色底纹与 `🔀`（并发区间合算）的问题；仅当确有 2 个及以上不同会话同时运行或交叉结算时才触发并发合算标记。
+- **开发详述**：
+  - `hud/main_bridge.js`（`bgTracker.syncOverlapFlags`）：将原有 `_activeTurns.size + _settleInFlightMap.size >= 2` 计数改为按 `convId` 去重统计 `_activeTurns` 与 `_settleInFlightMap` 并集大小（仅累加 `!_activeTurns.has(cid)` 的在途结算会话），避免同一会话同时命中两张表时被重复计为并发。
+
+---
+
 # v0.10.8+1225 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.7+1225` 的任务记录扩容与相对日期补全、跨会话思考计时水合、完成报告防误关收窄、启动音与打断/回滚生命周期重构及全链路自愈兜底更新）。
