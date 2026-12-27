@@ -3,7 +3,7 @@
 > **适用版本**：`v0.10.10-rc.1+1228`  
 > **适用宿主**：Google Antigravity App 2.0 独立桌面客户端（不适用于 Antigravity IDE 1.x 或 CLI）  
 > **支持平台**：Windows / Linux（因 macOS 客户端已启用 `app.asar` 完整性校验，不支持 macOS）  
-> **相关文档**：[项目主页与快速安装](../README.md) · [使用风险与合规边界说明](./RISK_NOTICE.md) · [更新说明](../changelogs/v0.10.10-rc.1+1228.md) · [开发日志](../CHANGELOG.md)
+> **相关文档**：[项目主页与快速安装](../README.md) · [使用风险与合规边界说明](./RISK_NOTICE.md) · [更新说明](../changelogs/v0.10.10-rc.1+1228.md)
 
 本手册涵盖挂件的日常操作、状态指示灯、任务记录、设置选项、审计日志、自定义方法与常见问题排查。
 
