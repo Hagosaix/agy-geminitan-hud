@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.10-rc.1+1228';
+    const FALLBACK_PLUGIN_VERSION = '0.10.11+1230';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -1912,15 +1912,88 @@
       if (!traj || typeof traj !== 'object') return '';
       const raw = String(
         traj.forkParentConversationId ||
+        traj.parentConversationId ||
         (traj.trajectoryMetadata && traj.trajectoryMetadata.parentConversationId) ||
         ''
       ).trim().toLowerCase();
       return UUID_RE.test(raw) ? raw : '';
     }
 
+    const MAX_SIDE_PARENT_LINKS = 256;
+    const _sideParentByChildMap = new Map(); // normSideCid -> normDirectParentCid
+
+    function rememberSideParentLink(rawChildId, rawParentId) {
+      const cCid = String(rawChildId || '').trim().toLowerCase();
+      const pCid = String(rawParentId || '').trim().toLowerCase();
+      if (!UUID_RE.test(cCid) || !UUID_RE.test(pCid) || cCid === pCid) return;
+      if (_sideParentByChildMap.has(cCid)) {
+        _sideParentByChildMap.delete(cCid);
+      } else if (_sideParentByChildMap.size >= MAX_SIDE_PARENT_LINKS) {
+        const oldest = _sideParentByChildMap.keys().next().value;
+        if (oldest !== undefined) _sideParentByChildMap.delete(oldest);
+      }
+      _sideParentByChildMap.set(cCid, pCid);
+    }
+
+    function ingestSideParentLinksFromTraj(rawParentId, traj) {
+      const ann = traj && traj.annotations;
+      if (!ann || typeof ann !== 'object') return;
+      const pCid = String(rawParentId || '').trim().toLowerCase();
+      if (!UUID_RE.test(pCid)) return;
+      if (Array.isArray(ann.sideQuestionCascadeIds)) {
+        for (let i = 0; i < ann.sideQuestionCascadeIds.length; i++) {
+          rememberSideParentLink(ann.sideQuestionCascadeIds[i], pCid);
+        }
+      }
+      if (ann.sideQuestionTitles && typeof ann.sideQuestionTitles === 'object') {
+        for (const childKey of Object.keys(ann.sideQuestionTitles)) {
+          rememberSideParentLink(childKey, pCid);
+        }
+      }
+    }
+
+    function extractRootConvIdHint(traj) {
+      if (!traj || typeof traj !== 'object') return '';
+      const raw = String(
+        traj.rootConversationId ||
+        (traj.trajectoryMetadata && traj.trajectoryMetadata.rootConversationId) ||
+        ''
+      ).trim().toLowerCase();
+      return UUID_RE.test(raw) ? raw : '';
+    }
+
+    function extractSubagentSpecLabel(traj) {
+      const spec = traj && traj.trajectoryMetadata && traj.trajectoryMetadata.subagentSpec;
+      if (!spec || typeof spec !== 'object') return '';
+      return normalizeSingleLineText(
+        (typeof spec.role === 'string' && spec.role.trim()) ||
+        (typeof spec.name === 'string' && spec.name.trim()) ||
+        (typeof spec.typeName === 'string' && spec.typeName.trim()) ||
+        ''
+      );
+    }
+
+    function isOrchestratorSubagentTrajectory(traj) {
+      if (!traj || typeof traj !== 'object') return false;
+      if (isSideQuestionTrajectory(traj)) return false;
+      if (traj.trajectoryType !== undefined && traj.trajectoryType !== null && NON_MAINLINE_TRAJ_TYPES.has(traj.trajectoryType)) {
+        return false;
+      }
+      const tm = traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object'
+        ? traj.trajectoryMetadata
+        : null;
+      if (!tm || !tm.subagentSpec || typeof tm.subagentSpec !== 'object') return false;
+      if (tm.isBattleModeFork) return false;
+      if (tm.sourceMetadata && tm.sourceMetadata.hideFromConversationList) return false;
+      if (tm.swarmId || tm.swarmSpec || tm.isSwarm) return false;
+      const scriptName = String((tm.agentScript && tm.agentScript.name) || '');
+      if (scriptName && /swarm/i.test(scriptName)) return false;
+      return Boolean(extractForkParentConvId(traj) || extractRootConvIdHint(traj));
+    }
+
     function isTrackableTrajectory(traj) {
       if (!traj || typeof traj !== 'object') return false;
-      if (isSideQuestionTrajectory(traj)) return true;
+      if (isSideQuestionTrajectory(traj) || isOrchestratorSubagentTrajectory(traj)) return true;
       const tm = traj.trajectoryMetadata && typeof traj.trajectoryMetadata === 'object'
         ? traj.trajectoryMetadata
         : null;
@@ -1964,6 +2037,7 @@
       return normalizeSingleLineText(
         (typeof traj.summary === 'string' && traj.summary.trim()) ||
         (typeof traj.title === 'string' && traj.title.trim()) ||
+        (traj.annotations && typeof traj.annotations.title === 'string' && traj.annotations.title.trim()) ||
         ''
       );
     }
@@ -1994,6 +2068,62 @@
       return null;
     }
 
+    function resolveRootParentConvId(convId, traj, summariesMap = null, maxHops = 6) {
+      const selfId = String(convId || '').trim().toLowerCase();
+      const effSummaries = (summariesMap && typeof summariesMap === 'object')
+        ? summariesMap
+        : _getCachedSummariesMapHook();
+      const rootHint = extractRootConvIdHint(traj);
+      const visited = new Set();
+      if (selfId) visited.add(selfId);
+
+      let curTraj = traj;
+      let lastValidParent = '';
+      for (let hop = 0; hop < maxHops && curTraj; hop++) {
+        const nextParent = extractForkParentConvId(curTraj);
+        if (!nextParent || visited.has(nextParent)) break;
+        visited.add(nextParent);
+        lastValidParent = nextParent;
+        const nextTraj = lookupTrajFromSummaries(effSummaries, nextParent);
+        if (!nextTraj) {
+          if (rootHint && rootHint !== selfId && !visited.has(rootHint)) {
+            return rootHint;
+          }
+          break;
+        }
+        curTraj = nextTraj;
+      }
+      if (lastValidParent) return lastValidParent;
+      if (rootHint && rootHint !== selfId) return rootHint;
+      return '';
+    }
+
+    function resolveSideParentConvId(convId, traj, summariesMap = null) {
+      const selfId = String(convId || '').trim().toLowerCase();
+      const effSummaries = (summariesMap && typeof summariesMap === 'object')
+        ? summariesMap
+        : _getCachedSummariesMapHook();
+      let directParent = extractForkParentConvId(traj);
+      if (!directParent && selfId) {
+        directParent = _sideParentByChildMap.get(selfId) || '';
+      }
+      if (!directParent && selfId && effSummaries && typeof effSummaries === 'object') {
+        for (const k of Object.keys(effSummaries)) {
+          ingestSideParentLinksFromTraj(k, effSummaries[k]);
+        }
+        directParent = _sideParentByChildMap.get(selfId) || '';
+      }
+      if (!directParent || directParent === selfId) return '';
+      const directParentTraj = lookupTrajFromSummaries(effSummaries, directParent);
+      if (directParentTraj) {
+        const rootAncestor = resolveRootParentConvId(directParent, directParentTraj, effSummaries);
+        if (rootAncestor && rootAncestor !== selfId) {
+          return rootAncestor;
+        }
+      }
+      return directParent;
+    }
+
     function resolveConvMeta(convId, traj, summariesMap = null, _depth = 0) {
       const normCid = String(convId || '').trim().toLowerCase();
       const cacheKey = normCid || String(convId || '');
@@ -2003,11 +2133,13 @@
         : _getCachedSummariesMapHook();
       const effTraj = traj || (normCid ? lookupTrajFromSummaries(effSummaries, normCid) : null);
       const isSide = effTraj ? isSideQuestionTrajectory(effTraj) : Boolean(cached && cached.isSide);
+      const isSubagent = effTraj ? isOrchestratorSubagentTrajectory(effTraj) : Boolean(cached && cached.isSubagent);
+      const isCompanion = isSide || isSubagent;
 
-      const parentId = isSide
-        ? (extractForkParentConvId(effTraj) || (cached && cached.parentId) || '')
-        : '';
-      const parentTraj = (isSide && parentId && parentId !== normCid)
+      const parentId = isSubagent
+        ? (resolveRootParentConvId(normCid, effTraj, effSummaries) || (cached && cached.parentId) || '')
+        : (isSide ? (resolveSideParentConvId(normCid, effTraj, effSummaries) || (cached && cached.parentId) || '') : '');
+      const parentTraj = (isCompanion && parentId && parentId !== normCid)
         ? lookupTrajFromSummaries(effSummaries, parentId)
         : null;
 
@@ -2034,7 +2166,7 @@
       }
 
       let parentTitle = '';
-      if (isSide && parentId && parentId !== normCid && _depth < 1) {
+      if (isCompanion && parentId && parentId !== normCid && _depth < 1) {
         const parentMeta = resolveConvMeta(parentId, parentTraj, effSummaries, _depth + 1);
         if (!realProjectName && parentMeta && parentMeta.realProjectName) {
           realProjectName = parentMeta.realProjectName;
@@ -2042,20 +2174,30 @@
         parentTitle = (parentMeta && parentMeta.title) || '';
       }
 
-      const rawTitle = extractTrajRawTitle(effTraj);
-      const sideTitle = isSide ? lookupSideQuestionTitle(parentTraj, normCid) : '';
-      const liveTitle = isSide ? (sideTitle || rawTitle) : rawTitle;
-      const title = liveTitle || (cached && cached.lastKnownTitle) || '';
-      const effParentTitle = isSide
+      const effParentTitle = isCompanion
         ? (parentTitle || (cached && cached.lastKnownParentTitle) || '')
         : '';
+      const rawTitle = extractTrajRawTitle(effTraj);
+      let sideTitle = isSide ? lookupSideQuestionTitle(parentTraj, normCid) : '';
+      if (isSide && !sideTitle && normCid) {
+        const directPid = _sideParentByChildMap.get(normCid) || '';
+        if (directPid && directPid !== parentId) {
+          sideTitle = lookupSideQuestionTitle(lookupTrajFromSummaries(effSummaries, directPid), normCid);
+        }
+      }
+      const subSpecLabel = isSubagent ? extractSubagentSpecLabel(effTraj) : '';
+      const liveTitle = isSubagent
+        ? (effParentTitle || subSpecLabel || rawTitle)
+        : (isSide ? (sideTitle || rawTitle) : rawTitle);
+      const title = liveTitle || (cached && cached.lastKnownTitle) || '';
 
       const hasProject = Boolean(realProjectName);
-      const projectName = realProjectName || (!isSide && title) || '当前项目';
+      const projectName = realProjectName || (!isCompanion && title) || '当前项目';
 
       if (cacheKey) {
         const nextCache = {
           isSide,
+          isSubagent,
           parentId,
           realProjectName,
           lastKnownTitle: title,
@@ -2639,6 +2781,7 @@
               const filteredSummaries = {};
               for (const k of Object.keys(rawSummaries)) {
                 const traj = rawSummaries[k];
+                ingestSideParentLinksFromTraj(k, traj);
                 if (!isTrackableTrajectory(traj)) continue;
                 const normKey = String(k || '').trim().toLowerCase();
                 filteredSummaries[UUID_RE.test(normKey) ? normKey : k] = traj;
@@ -2944,6 +3087,7 @@
         _cachedLsSummaries = { summaries: null, fetchedAt: 0, lastOk: false };
         _summariesInFlight = null;
         _lastKnownLsConvState.clear();
+        _sideParentByChildMap.clear();
       }
 
       return {
@@ -2974,6 +3118,7 @@
       const MAX_BG_EVENTS = 16;
       const BG_INTERRUPT_COOLDOWN_MS = 1500;
       const DELAYED_HIST_MTIME_LIMIT_MS = 5000;
+      const SIDE_START_SOUND_WINDOW_MS = 3000;
       const FG_SETTLE_HEADSTART_MS = 650;
       const BG_TRANSCRIPT_FLUSH_GRACE_MS = 350;
       const PREV_SETTLED_REUSE_WINDOW_MS = 15000;
@@ -2989,7 +3134,7 @@
       const _lastSettledMap = new Map();         // convId -> { key: string, report: ReportItem }
       const _idleGraceSinceMap = new Map();      // convId -> firstIdleObservedMs
       const _lastInterruptEventAtMap = new Map();// convId -> lastEmittedMs
-      const _knownSideUserRoundsMap = new Map(); // sideConvId -> number (observed user rounds / timestamps count)
+      const _knownSideInputMap = new Map();      // sideConvId -> { inputStep: number, rounds: number }
       const _rollbackSeqMap = new Map();         // convId -> number (monotonic rollback generation)
       const _quotaWatermark = new Map();         // groupKey -> { used5h, reset5h, usedWeek, resetWeek }
       const _settledSeqByGroup = Object.create(null);
@@ -3013,7 +3158,7 @@
         _idleSnapMap.delete(cid);
         _lastSettledMap.delete(cid);
         _idleGraceSinceMap.delete(cid);
-        _knownSideUserRoundsMap.delete(cid);
+        _knownSideInputMap.delete(cid);
         if (_knownStepMap.has(cid)) {
           _knownStepMap.set(cid, Math.max(0, Number(newSteps) || 0));
         }
@@ -3040,6 +3185,7 @@
         const isTurnEndOrigin = origin === 'turn-end';
         const isThinkingOrigin = origin === 'thinking';
         const isClusterIdle =
+          !hasActiveWork() &&
           _activeTurns.size === 0 &&
           _settleInFlightMap.size === 0 &&
           !lsBridgeManager.hasRecentThinkingVisibleConv();
@@ -3180,11 +3326,86 @@
         return countSideUserTurnsFromParsed(parseTranscript(cid), traj);
       }
 
+      function parseOptionalStepIndex(val) {
+        if (val === undefined || val === null || val === '') return -1;
+        const n = Number(val);
+        return Number.isFinite(n) && n >= 0 ? Math.floor(n) : -1;
+      }
+
+      function extractSideLiveInputState(traj) {
+        if (!traj || typeof traj !== 'object') {
+          return { hasLsField: false, ownInputStep: -1, rawInputStep: -1, inputMs: 0, createdMs: 0 };
+        }
+        const rawInputStep = parseOptionalStepIndex(traj.lastUserInputStepIndex);
+        const inputMs = parseProtoTimestampMs(traj.lastUserInputTime);
+        const createdMs = parseProtoTimestampMs(traj.createdTime);
+        const hasLsField = rawInputStep >= 0 || inputMs > 0;
+        let ownInputStep = rawInputStep;
+        if (rawInputStep >= 0 && createdMs > 0 && inputMs > 0 && inputMs < createdMs - 500) {
+          ownInputStep = -1;
+        }
+        return { hasLsField, ownInputStep, rawInputStep, inputMs, createdMs };
+      }
+
+      function advanceKnownSideInputWatermark(cid, traj, minRounds = 0) {
+        if (!cid) return;
+        const ls = extractSideLiveInputState(traj);
+        const prev = _knownSideInputMap.get(cid);
+        const nextInputStep = prev ? Math.max(prev.inputStep, ls.ownInputStep) : ls.ownInputStep;
+        const nextRounds = Math.max(prev ? prev.rounds : 0, Math.max(0, Number(minRounds) || 0));
+        _knownSideInputMap.set(cid, { inputStep: nextInputStep, rounds: nextRounds });
+      }
+
+      function seedKnownSideInputFromExisting(cid, traj) {
+        if (!cid) return;
+        const ls = extractSideLiveInputState(traj);
+        const rounds = ls.hasLsField
+          ? (ls.ownInputStep >= 0 ? 1 : 0)
+          : readSideUserTurnCount(cid, traj);
+        _knownSideInputMap.set(cid, {
+          inputStep: ls.ownInputStep,
+          rounds: Math.max(0, rounds)
+        });
+      }
+
+      function consumeNewSideUserInput(cid, traj) {
+        if (!cid) return false;
+        const ls = extractSideLiveInputState(traj);
+        const prev = _knownSideInputMap.get(cid);
+        if (!prev) {
+          if (ls.hasLsField) {
+            const effStep = ls.ownInputStep >= 0 ? ls.ownInputStep : ls.rawInputStep;
+            _knownSideInputMap.set(cid, { inputStep: effStep, rounds: 1 });
+            return true;
+          }
+          const curRounds = readSideUserTurnCount(cid, traj);
+          _knownSideInputMap.set(cid, { inputStep: -1, rounds: Math.max(1, curRounds) });
+          return true;
+        }
+        if (ls.hasLsField) {
+          if (ls.ownInputStep >= 0 && ls.ownInputStep > prev.inputStep) {
+            _knownSideInputMap.set(cid, {
+              inputStep: ls.ownInputStep,
+              rounds: Math.max(1, prev.rounds + 1)
+            });
+            return true;
+          }
+          return false;
+        }
+        const curRounds = readSideUserTurnCount(cid, traj);
+        if (curRounds > prev.rounds) {
+          _knownSideInputMap.set(cid, {
+            inputStep: prev.inputStep,
+            rounds: curRounds
+          });
+          return true;
+        }
+        return false;
+      }
+
       function createTurnEntry(convId, liveState, curSteps, now, preParsed = null, traj = null, bootSeeded = false) {
         const isSide = isSideQuestionTrajectory(traj);
-        const parentConvId = isSide ? extractForkParentConvId(traj) : '';
-        const hadKnownSide = isSide ? _knownSideUserRoundsMap.has(convId) : true;
-        const sideBaseRounds = (isSide && hadKnownSide) ? (_knownSideUserRoundsMap.get(convId) || 0) : 0;
+        const parentConvId = isSide ? resolveSideParentConvId(convId, traj) : '';
         return {
           convId,
           isSide,
@@ -3195,9 +3416,8 @@
           accumWorkMs: 0,
           overlapped: false,
           startSettledSeqByGroup: { ..._settledSeqByGroup },
-          sideIsBrandNew: Boolean(isSide && !bootSeeded && !hadKnownSide),
-          sideBaseRounds,
-          sideStartEmitted: Boolean(bootSeeded)
+          sideStartPending: false,
+          sideStartDone: Boolean(bootSeeded || liveState === 'idle')
         };
       }
 
@@ -3263,6 +3483,12 @@
             if (rep && opts && opts.isBackground === false) {
               rep.isBg = false;
             }
+            if (rep && opts && opts.fromForeground) {
+              const lastEntry = _lastSettledMap.get(convId);
+              if (lastEntry && lastEntry.report === rep) {
+                lastEntry.fgConsumed = true;
+              }
+            }
             return rep;
           }
         }
@@ -3279,6 +3505,10 @@
               traj = sumRes.summaries[convId];
             }
           }
+          const cachedMeta = _convMetaCache.get(convId);
+          if ((traj && isOrchestratorSubagentTrajectory(traj)) || (cachedMeta && cachedMeta.isSubagent)) {
+            return null;
+          }
           if (traj && evaluateTrajectoryState(traj, null).phase !== 'idle') {
             if (opts && opts.outMeta && typeof opts.outMeta === 'object') {
               opts.outMeta.stillActive = true;
@@ -3294,7 +3524,7 @@
             (existingTurn && existingTurn.isSide)
           );
           const parentConvId = isSide
-            ? (extractForkParentConvId(traj) || (opts && opts.parentConvId) || (existingTurn && existingTurn.parentConvId) || '')
+            ? (resolveSideParentConvId(convId, traj) || (opts && opts.parentConvId) || (existingTurn && existingTurn.parentConvId) || '')
             : '';
 
           const parsed = parseTranscript(convId);
@@ -3332,11 +3562,18 @@
             _idleGraceSinceMap.delete(convId);
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
             if (isSide) {
-              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+              advanceKnownSideInputWatermark(convId, traj, Math.max(sideUserCount, 1));
             }
             const prevFinishedAt = Number(prevSettled.report && prevSettled.report.finishedAtMs) || 0;
-            if (!prevFinishedAt || now - prevFinishedAt > PREV_SETTLED_REUSE_WINDOW_MS) {
+            if (
+              !prevFinishedAt ||
+              now - prevFinishedAt > PREV_SETTLED_REUSE_WINDOW_MS ||
+              (prevSettled.fgConsumed && opts && opts.fromForeground)
+            ) {
               return null;
+            }
+            if (opts && opts.fromForeground) {
+              prevSettled.fgConsumed = true;
             }
             if (opts && typeof opts.fgWorkMs === 'number' && opts.fgWorkMs > prevSettled.report.workMs) {
               prevSettled.report.workMs = Math.round(opts.fgWorkMs);
@@ -3387,7 +3624,7 @@
           if ((_rollbackSeqMap.get(convId) || 0) === myRollbackSeq) {
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
             if (isSide) {
-              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+              advanceKnownSideInputWatermark(convId, traj, Math.max(sideUserCount, 1));
             }
             _idleSnapMap.set(convId, {
               rounds: parsed.rounds || finalRounds,
@@ -3685,10 +3922,14 @@
           }
           _reportsRev += 1;
           if (!_activeTurns.has(convId) && (_rollbackSeqMap.get(convId) || 0) === myRollbackSeq) {
-            _lastSettledMap.set(convId, { key: settledKey, report: reportItem });
+            _lastSettledMap.set(convId, {
+              key: settledKey,
+              report: reportItem,
+              fgConsumed: Boolean(opts && opts.fromForeground)
+            });
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
             if (isSide) {
-              _knownSideUserRoundsMap.set(convId, Math.max(_knownSideUserRoundsMap.get(convId) || 0, sideUserCount, 1));
+              advanceKnownSideInputWatermark(convId, traj, Math.max(sideUserCount, 1));
             }
             _idleSnapMap.set(convId, {
               rounds: parsed.rounds || finalRounds,
@@ -3708,7 +3949,7 @@
           if (_settleInFlightMap.get(convId) === runPromise) {
             _settleInFlightMap.delete(convId);
           }
-          if (settleEpoch === _sleepEpoch && _activeTurns.size === 0 && _settleInFlightMap.size === 0) {
+          if (settleEpoch === _sleepEpoch && !hasActiveWork()) {
             onQuotaUpdated(lsBridgeManager.getQuotaSnapshot(), 'cluster-idle-sync');
           }
         }
@@ -3866,11 +4107,37 @@
             const cid = String(rawCid || '').trim().toLowerCase();
             if (!UUID_RE.test(cid)) continue;
             const traj = summaries[rawCid];
+            if (isOrchestratorSubagentTrajectory(traj)) {
+              const cls = evaluateTrajectoryState(traj, null);
+              if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
+                const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
+                const rootParentCid = resolveRootParentConvId(cid, traj, summaries);
+                const isRawInterrupt = cls.phase === 'interrupt';
+                const isFgHandled =
+                  (rootParentCid && windowRegistry.isPrimaryConvVisibleForeground(rootParentCid)) ||
+                  windowRegistry.isPrimaryConvVisibleForeground(cid);
+                const bgState = (isRawInterrupt && !isFgHandled) ? 'interrupt' : 'side_working';
+                const meta = resolveConvMeta(cid, traj, summaries);
+                _bgMap.set(cid, {
+                  convId: cid,
+                  isSide: true,
+                  isSubagent: true,
+                  parentConvId: rootParentCid,
+                  rawInterrupt: isRawInterrupt,
+                  state: bgState,
+                  projectName: meta.projectName,
+                  title: meta.title || '',
+                  stepIndex: stepCount,
+                  updatedAtMs: now
+                });
+              }
+              continue;
+            }
             const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
             _knownStepMap.set(cid, stepCount);
             const isSide = isSideQuestionTrajectory(traj);
             if (isSide) {
-              _knownSideUserRoundsMap.set(cid, Math.max(1, readSideUserTurnCount(cid, traj)));
+              seedKnownSideInputFromExisting(cid, traj);
             }
             const cls = evaluateTrajectoryState(traj, null);
             if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
@@ -3902,9 +4169,9 @@
               _bgMap.delete(trackedCid);
             }
           }
-          for (const sideCid of Array.from(_knownSideUserRoundsMap.keys())) {
+          for (const sideCid of Array.from(_knownSideInputMap.keys())) {
             if (!liveSet.has(sideCid)) {
-              _knownSideUserRoundsMap.delete(sideCid);
+              _knownSideInputMap.delete(sideCid);
             }
           }
           for (const turnCid of Array.from(_activeTurns.keys())) {
@@ -3924,6 +4191,47 @@
           const stepCount = Math.max(0, Number(traj && traj.stepCount) || 0);
           const cls = evaluateTrajectoryState(traj, null);
 
+          if (isOrchestratorSubagentTrajectory(traj)) {
+            if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
+              const rootParentCid = resolveRootParentConvId(cid, traj, summaries);
+              const isRawInterrupt = cls.phase === 'interrupt';
+              const isFgHandled =
+                (rootParentCid && windowRegistry.isPrimaryConvVisibleForeground(rootParentCid)) ||
+                windowRegistry.isPrimaryConvVisibleForeground(cid);
+              const bgState = (isRawInterrupt && !isFgHandled) ? 'interrupt' : 'side_working';
+              const prevBg = _bgMap.get(cid);
+              const wasRawInterrupt = Boolean(prevBg && prevBg.rawInterrupt);
+              const meta = resolveConvMeta(cid, traj, summaries);
+              const changed =
+                !prevBg ||
+                prevBg.state !== bgState ||
+                prevBg.stepIndex !== stepCount ||
+                prevBg.rawInterrupt !== isRawInterrupt;
+              _bgMap.set(cid, {
+                convId: cid,
+                isSide: true,
+                isSubagent: true,
+                parentConvId: rootParentCid,
+                rawInterrupt: isRawInterrupt,
+                state: bgState,
+                projectName: meta.projectName,
+                title: meta.title || '',
+                stepIndex: stepCount,
+                updatedAtMs: changed ? now : prevBg.updatedAtMs
+              });
+              if (isRawInterrupt && !wasRawInterrupt && !isFgHandled) {
+                const lastIntAt = _lastInterruptEventAtMap.get(cid) || 0;
+                if (now - lastIntAt >= BG_INTERRUPT_COOLDOWN_MS) {
+                  _lastInterruptEventAtMap.set(cid, now);
+                  pushBgEvent('bg_interrupt', cid, now);
+                }
+              }
+            } else {
+              _bgMap.delete(cid);
+            }
+            continue;
+          }
+
           if (cls.phase === 'working' || cls.phase === 'canceling' || cls.phase === 'interrupt') {
             _idleGraceSinceMap.delete(cid);
             _knownStepMap.set(cid, Math.max(_knownStepMap.get(cid) || 0, stepCount));
@@ -3935,11 +4243,10 @@
             } else {
               if (!te.isSide && isSideQuestionTrajectory(traj)) {
                 te.isSide = true;
-                const hadKnown = _knownSideUserRoundsMap.has(cid);
-                te.sideIsBrandNew = !hadKnown;
-                te.sideBaseRounds = hadKnown ? (_knownSideUserRoundsMap.get(cid) || 0) : 0;
               }
-              if (te.isSide && !te.parentConvId) te.parentConvId = extractForkParentConvId(traj);
+              if (te.isSide && !te.parentConvId) {
+                te.parentConvId = resolveSideParentConvId(cid, traj, summaries);
+              }
               if (cls.phase === 'working') {
                 if (te.lastWorkTickMs > 0) {
                   te.accumWorkMs += Math.max(0, now - te.lastWorkTickMs);
@@ -3952,16 +4259,23 @@
             }
 
             const isSide = isSideQuestionTrajectory(traj);
-            if (isSide && cls.phase === 'working' && !te.sideStartEmitted) {
-              if (te.sideIsBrandNew || now - te.startedAtMs <= 2500) {
-                const curSideRounds = readSideUserTurnCount(cid, traj);
-                if (te.sideIsBrandNew || curSideRounds > te.sideBaseRounds) {
-                  te.sideStartEmitted = true;
-                  te.sideIsBrandNew = false;
-                  _knownSideUserRoundsMap.set(cid, Math.max(1, curSideRounds));
-                  const parentCid = te.parentConvId || extractForkParentConvId(traj);
-                  if (parentCid && windowRegistry.isConvOpenInAnyWindow(parentCid)) {
-                    pushBgEvent('bg_start', cid, now);
+            if (isSide && !te.sideStartDone) {
+              if (now - te.startedAtMs > SIDE_START_SOUND_WINDOW_MS) {
+                te.sideStartPending = false;
+                te.sideStartDone = true;
+              } else {
+                if (!te.sideStartPending && consumeNewSideUserInput(cid, traj)) {
+                  te.sideStartPending = true;
+                }
+                if (te.sideStartPending && cls.phase === 'working') {
+                  const parentCid = te.parentConvId || resolveSideParentConvId(cid, traj, summaries);
+                  if (parentCid) {
+                    te.parentConvId = parentCid;
+                    te.sideStartPending = false;
+                    te.sideStartDone = true;
+                    if (windowRegistry.isConvOpenInAnyWindow(parentCid)) {
+                      pushBgEvent('bg_start', cid, now);
+                    }
                   }
                 }
               }
@@ -4017,13 +4331,24 @@
           }
 
           if (!_knownStepMap.has(cid)) {
+            const isSide = isSideQuestionTrajectory(traj);
+            if (isSide) {
+              const lsInput = extractSideLiveInputState(traj);
+              const transcriptMtime = getTranscriptMtimeMs(cid);
+              // 第 1 步 StartCascade 刚建好的未开火空壳（尚无旁支自身输入，或本地尚未生成旁支 transcript.jsonl）
+              if (lsInput.ownInputStep < 0 || transcriptMtime <= 0) {
+                _knownStepMap.set(cid, stepCount);
+                _knownSideInputMap.set(cid, { inputStep: lsInput.ownInputStep, rounds: 0 });
+                continue;
+              }
+            }
             const actMs = stepCount > 0
               ? Math.max(getTranscriptMtimeMs(cid), parseProtoTimestampMs(traj && traj.lastModifiedTime))
               : 0;
             if (!actMs || now - actMs > DELAYED_HIST_MTIME_LIMIT_MS) {
               _knownStepMap.set(cid, stepCount);
-              if (isSideQuestionTrajectory(traj)) {
-                _knownSideUserRoundsMap.set(cid, Math.max(1, readSideUserTurnCount(cid, traj)));
+              if (isSide) {
+                seedKnownSideInputFromExisting(cid, traj);
               }
               continue;
             }
@@ -4091,6 +4416,10 @@
             r.title = meta.title;
           }
           if (r.isSide) {
+            if (!r.parentConvId && r.convId) {
+              const lateParentId = resolveSideParentConvId(r.convId, liveTraj, summaries);
+              if (lateParentId) r.parentConvId = lateParentId;
+            }
             let pTitle = meta.parentTitle || '';
             if ((!pTitle || !r.hasProject) && r.parentConvId) {
               const pTraj = lookupTrajFromSummaries(summaries, r.parentConvId);
@@ -4131,7 +4460,8 @@
         _lastSettledMap.clear();
         _idleGraceSinceMap.clear();
         _lastInterruptEventAtMap.clear();
-        _knownSideUserRoundsMap.clear();
+        _knownSideInputMap.clear();
+        _sideParentByChildMap.clear();
         _rollbackSeqMap.clear();
         _quotaWatermark.clear();
         for (const k of Object.keys(_settledSeqByGroup)) {

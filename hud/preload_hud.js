@@ -2291,7 +2291,7 @@
       return null;
     }
 
-    const SIDECAR_BOX_SELECTOR = '[data-testid*="side-question" i], [data-testid*="sidecar" i]';
+    const SIDECAR_BOX_SELECTOR = '[data-testid*="side-question" i], [data-testid*="sidecar" i], [data-testid*="subagent-tab" i]';
 
     function extractUrlConvId() {
       const locPath = (window.location && window.location.pathname) ? String(window.location.pathname) : '';
@@ -2570,7 +2570,7 @@
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.10-rc.1+1228',
+      pluginVersion: '0.10.11+1230',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -3782,7 +3782,10 @@
     }
 
     function formatBgStarTooltipLine(item) {
-      const rawCid = String((item && item.convId) || '').trim().toLowerCase();
+      const targetCid = (item && item.isSubagent && item.parentConvId)
+        ? item.parentConvId
+        : (item && item.convId);
+      const rawCid = String(targetCid || '').trim().toLowerCase();
       const shortId = rawCid.split('-')[0] || rawCid || 'unknown';
       const ttl = clipBgStarConvTitle(item && item.title, 10.0);
       const prefix = item && item.state === 'error' ? '⚠ ' : '';
@@ -5470,7 +5473,13 @@
       const bgCfg = idleCfg.bgPreempt || {};
       let bgShare = 0;
       if (bgSummary.enabled && bgSummary.baseState && bgSummary.visualState && bgSummary.visualState !== 'hidden') {
-        const bgPoolKey = `bg_${bgSummary.visualState}`;
+        const hasRealSide =
+          bgSummary.visualState === 'side_working' &&
+          Array.isArray(bgSummary.items) &&
+          bgSummary.items.some((x) => x && !x.isSubagent);
+        const bgPoolKey = (bgSummary.visualState === 'side_working' && !hasRealSide)
+          ? 'bg_sub_working'
+          : `bg_${bgSummary.visualState}`;
         if (hasViablePool(bgPoolKey, 'pair', patCount, renderFilter)) {
           const urgentStates = Array.isArray(bgCfg.urgentStates) ? bgCfg.urgentStates : ['error', 'interrupt'];
           const isUrgent = urgentStates.includes(bgSummary.visualState);
@@ -6838,7 +6847,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.10-rc.1+1228';
+      const pluginVer = hud.pluginVersion || '0.10.11+1230';
       const p = hud.prefs;
 
       let tabHtml = '';
