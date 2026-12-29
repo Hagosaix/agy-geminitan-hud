@@ -1375,6 +1375,16 @@
   border-color: #EC4899 !important;
   background: rgba(236, 72, 153, 0.20) !important;
 }
+.agt-btn-refresh.is-cooldown-flash {
+  border-color: #F59E0B !important;
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #FBBF24 !important;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-btn-refresh.is-cooldown-flash {
+  border-color: #D97706 !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #B45309 !important;
+}
 .agt-btn-refresh-txt {
   position: relative;
   z-index: 1;
@@ -2633,6 +2643,7 @@
       cardRenderDeferred: false,
       refreshHoldTimer: null,
       refreshFlashTimer: null,
+      refreshFlashKind: '',
       refreshFlashText: '',
       suppressNextRefreshClick: false,
       patResetShowTimer: null,
@@ -6110,9 +6121,10 @@
         clearTimeout(hud.refreshFlashTimer);
         hud.refreshFlashTimer = null;
       }
-      const hadFlash = Boolean(hud.refreshFlashText);
+      const hadFlash = Boolean(hud.refreshFlashText || hud.refreshFlashKind);
       hud.isChargingRefresh = false;
       hud.cardRenderDeferred = false;
+      hud.refreshFlashKind = '';
       hud.refreshFlashText = '';
       hud.suppressNextRefreshClick = false;
       const root = document.getElementById(IDS.petRoot);
@@ -6122,6 +6134,7 @@
       if (btn) {
         btn.classList.remove('is-charging');
         btn.classList.remove('is-force-flash');
+        btn.classList.remove('is-cooldown-flash');
       }
     }
 
@@ -6183,7 +6196,7 @@
     }
 
     const CARD_MODEL_TOKEN_GROUPS = [
-      ['agt-mt-gemini', '(?:Gemini\\s+4(?:\\.\\d+)?|Neon(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
+      ['agt-mt-gemini', '(?:Gemini(?:\\s+\\d+(?:\\.\\d+)*)?|Neon(?:\\s+\\d+(?:\\.\\d+)*)?)\\b'],
       ['agt-mt-hydrogen', 'Hydrogen(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
       ['agt-mt-helium', 'Helium(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
       ['agt-mt-carbon', 'Carbon(?:\\s+\\d+(?:\\.\\d+)*)?\\b'],
@@ -6200,7 +6213,9 @@
       'low': 'agt-tl-low',
       'medium': 'agt-tl-medium',
       'high': 'agt-tl-high',
-      'extra high': 'agt-tl-extra-high'
+      'extra high': 'agt-tl-extra-high',
+      'xhigh': 'agt-tl-extra-high',
+      'x-high': 'agt-tl-extra-high'
     };
 
     function formatModelPlainSegment(seg) {
@@ -6273,7 +6288,7 @@
       return 'agt-plan-free';
     }
 
-    function collectCardNotices({ conv, hasActiveConv, ctxMax, groups, isQuotaUnavailable, targetFamily, matchError }) {
+    function collectCardNotices({ conv, groups, isQuotaUnavailable, targetFamily, matchError }) {
       const list = [];
       if (matchError === 'unknown_model') {
         const rawLbl = (conv && (conv.modelLabel || conv.modelEnum)) || 'Unknown';
@@ -6293,12 +6308,6 @@
         list.push({
           short: '额度数据获取失败或为空',
           detail: 'RetrieveUserQuotaSummary 未返回有效额度分组，可按住刷新键1秒尝试强刷；若持续出现请反馈'
-        });
-      }
-      if (hasActiveConv && !(ctxMax > 0)) {
-        list.push({
-          short: '上下文窗口上限未知',
-          detail: `当前会话未获取到有效的 contextMaxTokens (source=${(conv && conv.contextSource) || 'none'})`
         });
       }
       if (Array.isArray(hud.runtimeNotices)) {
@@ -6346,8 +6355,6 @@
       );
       const notices = collectCardNotices({
         conv,
-        hasActiveConv,
-        ctxMax,
         groups,
         isQuotaUnavailable,
         targetFamily,
@@ -6419,6 +6426,9 @@
       }
 
       const modelDisplay = (conv && conv.modelLabel) || '待命';
+      const refreshFlashCls = hud.refreshFlashText
+        ? (hud.refreshFlashKind === 'cooldown' ? ' is-cooldown-flash' : ' is-force-flash')
+        : '';
       panel.classList.toggle('is-light', isHostLightTheme(panel));
       const html = `
         <div class="agt-card-head is-borderless">
@@ -6491,7 +6501,7 @@
         </div>
 
         <div class="agt-card-actions">
-          <button type="button" class="agt-btn agt-btn-refresh${hud.refreshFlashText ? ' is-force-flash' : ''}" data-agt-pet="refresh" title="点按：读取缓存刷新 ｜ 按住1秒：全量强制刷新"><span class="agt-btn-refresh-fill"></span><span class="agt-btn-refresh-txt">${hud.refreshFlashText ? esc(hud.refreshFlashText) : '🔄 刷新'}</span></button>
+          <button type="button" class="agt-btn agt-btn-refresh${refreshFlashCls}" data-agt-pet="refresh" title="点按：读取缓存刷新 ｜ 按住1秒：全量强制刷新"><span class="agt-btn-refresh-fill"></span><span class="agt-btn-refresh-txt">${hud.refreshFlashText ? esc(hud.refreshFlashText) : '🔄 刷新'}</span></button>
           <button type="button" class="agt-btn" data-agt-pet="open-history">📋 记录${hud.reportCount > 0 ? ` (${hud.reportCount})` : ''}</button>
           <button type="button" class="agt-btn" data-agt-pet="open-settings">⚙️ 挂件设置</button>
         </div>
@@ -7557,6 +7567,20 @@
           clearTimeout(hud.refreshHoldTimer);
           hud.refreshHoldTimer = null;
         }
+        if (hud.refreshFlashTimer) {
+          clearTimeout(hud.refreshFlashTimer);
+          hud.refreshFlashTimer = null;
+        }
+        if (hud.refreshFlashText || hud.refreshFlashKind) {
+          hud.refreshFlashKind = '';
+          hud.refreshFlashText = '';
+          const panelEl = root.querySelector('.agt-panel');
+          if (panelEl) panelEl.__agtCardHtml = '';
+          btnEl.classList.remove('is-force-flash');
+          btnEl.classList.remove('is-cooldown-flash');
+          const txtEl = btnEl.querySelector('.agt-btn-refresh-txt');
+          if (txtEl) txtEl.textContent = '🔄 刷新';
+        }
         hud.isChargingRefresh = true;
         hud.cardRenderDeferred = false;
         hud.suppressNextRefreshClick = false;
@@ -7572,12 +7596,14 @@
             clearTimeout(hud.refreshFlashTimer);
             hud.refreshFlashTimer = null;
           }
+          hud.refreshFlashKind = 'force';
           hud.refreshFlashText = '⚡ 全量刷新…';
           const panelEl = root.querySelector('.agt-panel');
           if (panelEl) panelEl.__agtCardHtml = '';
           const liveBtn = root.querySelector('[data-agt-pet="refresh"]') || btnEl;
           if (liveBtn) {
             liveBtn.classList.remove('is-charging');
+            liveBtn.classList.remove('is-cooldown-flash');
             liveBtn.classList.add('is-force-flash');
             const txtEl = liveBtn.querySelector('.agt-btn-refresh-txt');
             if (txtEl) txtEl.textContent = hud.refreshFlashText;
@@ -7586,16 +7612,36 @@
           // ipcRenderer.invoke('geminitan-hud:debug-dump-user-status').catch(() => {});
           const flashStartedAt = Date.now();
           void refreshContextOnly();
-          requestQuotaUpdate('full-force').finally(() => {
-            const remain = Math.max(0, 650 - (Date.now() - flashStartedAt));
+          requestQuotaUpdate('full-force').then((res) => {
+            if (hud.unmounted || isMinimizedMode() || hud.panelMode !== 'card') {
+              hud.refreshFlashKind = '';
+              hud.refreshFlashText = '';
+              return;
+            }
+            const isThrottled = Boolean(res && res.throttled);
+            if (isThrottled) {
+              const waitSec = Math.max(1, Number(res.retryAfterSec) || 15);
+              hud.refreshFlashKind = 'cooldown';
+              hud.refreshFlashText = `⏳ 冷却中 (${waitSec}s)`;
+              const p = root.querySelector('.agt-panel');
+              if (p) p.__agtCardHtml = '';
+              if (!hud.isChargingRefresh) renderTelemetryCard();
+            }
+            const minHoldMs = isThrottled ? 900 : 650;
+            const remain = Math.max(0, minHoldMs - (Date.now() - flashStartedAt));
             if (hud.refreshFlashTimer) clearTimeout(hud.refreshFlashTimer);
             hud.refreshFlashTimer = setTimeout(() => {
               hud.refreshFlashTimer = null;
+              hud.refreshFlashKind = '';
               hud.refreshFlashText = '';
               const p = root.querySelector('.agt-panel');
               if (p) p.__agtCardHtml = '';
-              if (hud.panelMode === 'card' && !hud.isChargingRefresh) {
-                renderTelemetryCard();
+              if (hud.panelMode === 'card') {
+                if (!hud.isChargingRefresh) {
+                  renderTelemetryCard();
+                } else {
+                  hud.cardRenderDeferred = true;
+                }
               }
             }, remain);
           });
@@ -8432,7 +8478,9 @@
             renderThoughtBubbleContent(false);
           }
           if (hud.panelMode === 'card') {
-            renderTelemetryCard();
+            if (!(mode === 'full-force' && res.throttled)) {
+              renderTelemetryCard();
+            }
           } else if (hud.panelMode === 'history' && hud.reportsRev !== hud.loadedReportsRev) {
             void fetchAndRefreshReports();
           }

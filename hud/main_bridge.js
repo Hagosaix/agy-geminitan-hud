@@ -967,7 +967,7 @@
     function getTierSortWeight(tier) {
       const t = (tier || '').trim().toLowerCase();
       if (!t) return 0;
-      if (t === 'max' || t === 'extra high' || t === 'ultra' || t === 'elite' || t === 'pro') return 10;
+      if (t === 'max' || t === 'extra high' || t === 'xhigh' || t === 'x-high' || t === 'ultra' || t === 'elite' || t === 'pro') return 10;
       if (t === 'high') return 20;
       if (t === 'thinking') return 25;
       if (t === 'medium') return 30;
@@ -1081,9 +1081,12 @@
       return { models, defaultModelEnum };
     }
 
+    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|helium|carbon|orchestrator)\b/i;
+    const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
+
     const QUOTA_FAMILY_RULES = [
-      { key: 'gemini', label: 'Google Gemini', re: /gemini|google|\b(?:neon|hydrogen|carbon|orchestrator)\b/i },
-      { key: 'claude', label: 'Anthropic Claude', re: /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i }
+      { key: 'gemini', label: 'Google Gemini', re: GEMINI_FAMILY_RE },
+      { key: 'claude', label: 'Anthropic Claude', re: CLAUDE_FAMILY_RE }
     ];
 
     const QUOTA_WINDOW_ORDER = { '5h': 0, daily: 1, weekly: 2, monthly: 3, other: 4 };
@@ -2228,8 +2231,6 @@
     }
 
     const GEMINI_FIXED_CONTEXT_MAX = 512000;
-    const GEMINI_FAMILY_RE = /gemini|google|\b(?:neon|hydrogen|helium|carbon|orchestrator)\b/i;
-    const CLAUDE_FAMILY_RE = /claude|anthropic|\b(?:opus|sonnet|haiku)\b/i;
 
     function round1(n) {
       return Math.round(Number(n) * 10) / 10;
@@ -2585,9 +2586,11 @@
 
       async function forceRefreshAll() {
         const now = Date.now();
-        if (_lastFullForceAtMs > 0 && now - _lastFullForceAtMs < FULL_FORCE_LOCK_MS && _cachedQuota) {
+        const elapsed = now - _lastFullForceAtMs;
+        if (_lastFullForceAtMs > 0 && elapsed < FULL_FORCE_LOCK_MS && _cachedQuota) {
           debugRpcAudit.recordSkip('fullLock'); // [DEBUG]
-          return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: true };
+          const retryAfterSec = Math.max(1, Math.ceil((FULL_FORCE_LOCK_MS - elapsed) / 1000));
+          return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: true, retryAfterSec };
         }
         _lastFullForceAtMs = now;
         if (_quotaInFlight && !_quotaInFlight.isForce) {
@@ -2598,7 +2601,7 @@
           getModelCatalog(true, 'full'), // [DEBUG]
           _runQuotaFetch(true, 'full')
         ]);
-        return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: false };
+        return { quota: _cachedQuota, plan: getPlanSnapshot(), throttled: false, retryAfterSec: 0 };
       }
 
       function computeTrajSummaryTtlMs(forceActiveTtl = false) {
@@ -4548,11 +4551,13 @@
       }
       const mode = typeof rawMode === 'string' ? rawMode : 'natural';
       let throttled = false;
+      let retryAfterSec = 0;
       if (mode === 'boot-init') {
         await lsBridgeManager.ensureStaticBundle(false);
       } else if (mode === 'full-force') {
         const res = await lsBridgeManager.forceRefreshAll();
         throttled = Boolean(res && res.throttled);
+        retryAfterSec = throttled ? Math.max(1, Number(res && res.retryAfterSec) || 15) : 0;
       } else {
         const needStatic = !lsBridgeManager.getPlanSnapshot();
         const quotaTask = mode === 'turn-end-force'
@@ -4572,6 +4577,7 @@
         ok: true,
         ts: Date.now(),
         throttled,
+        retryAfterSec,
         quota: lsBridgeManager.getQuotaSnapshot(),
         plan: lsBridgeManager.getPlanSnapshot(),
         reportCount: bgSnap.reportCount,
