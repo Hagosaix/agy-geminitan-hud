@@ -71,6 +71,9 @@
       thinkRotateSec: 8,
       idleBubbleAutoPop: true,
       idleBubbleAlwaysAutoPop: false,
+      bubblePaceShow: false,
+      bubblePace5h: true,
+      bubblePaceWeek: true,
       soundMaster: true,
       volume: 0.8,
       soundInteract: true,
@@ -197,6 +200,9 @@
           : (thinkSec <= 0 ? 0 : Math.max(5, Math.min(30, Math.round(thinkSec)))),
         idleBubbleAutoPop: src.idleBubbleAutoPop !== false,
         idleBubbleAlwaysAutoPop: src.idleBubbleAlwaysAutoPop === true,
+        bubblePaceShow: src.bubblePaceShow === true,
+        bubblePace5h: src.bubblePace5h !== false,
+        bubblePaceWeek: src.bubblePaceWeek !== false,
         soundMaster: src.soundMaster !== false,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
         soundInteract: src.soundInteract !== false,
@@ -232,9 +238,12 @@
     }
 
     let _cachedPrefs = null;
+    let _prefsLoadCorrupted = false;
 
     function loadPrefs() {
-      const saved = readJsonSafe(PREFS_PATH);
+      const exists = fs.existsSync(PREFS_PATH);
+      const saved = exists ? readJsonSafe(PREFS_PATH) : null;
+      _prefsLoadCorrupted = Boolean(exists && (!saved || typeof saved !== 'object' || Array.isArray(saved)));
       const normalized = normalizePrefs(saved);
       if (saved && normalized.enabled !== false && (!saved.prefsVersion || Number(saved.prefsVersion) < 2)) {
         try {
@@ -265,6 +274,7 @@
           fs.copyFileSync(tmp, PREFS_PATH);
           fs.rmSync(tmp, { force: true });
         }
+        _prefsLoadCorrupted = false;
       } catch {}
       return next;
     }
@@ -308,7 +318,52 @@
       }
     }
 
-    let cachedStaticAssets = { sig: '', frames: null, dialogues: null };
+    const EXPECTED_DIALOGUE_FILES = [
+      'routing.json',
+      'busy_ask.json',
+      'busy_thinking.json',
+      'custom_hotwords.json',
+      'idle_bg.json',
+      'idle_birthday.json',
+      'idle_general.json',
+      'idle_holidays.json',
+      'idle_milestone.json',
+      'idle_pace.json',
+      'idle_quota.json',
+      'idle_season.json',
+      'idle_timer.json',
+      'schedule_chill_common.json',
+      'schedule_chill_days.json',
+      'schedule_work_common.json',
+      'schedule_work_days.json',
+      'turn_done.json'
+    ];
+    const SINGLE_LINE_DIALOGUE_FILES = new Set([
+      'busy_ask.json',
+      'busy_thinking.json',
+      'turn_done.json'
+    ]);
+
+    function isValidDialoguePoolEntry(item, isSingle) {
+      if (isSingle) {
+        if (typeof item === 'string') return item.trim().length > 0;
+        if (!Array.isArray(item) || item.length < 1 || item.length > 2) return false;
+        if (typeof item[0] !== 'string' || !item[0].trim()) return false;
+        return item.length === 1 || (typeof item[1] === 'number' && Number.isFinite(item[1]));
+      }
+      if (!Array.isArray(item) || item.length < 2 || item.length > 3) return false;
+      if (typeof item[0] !== 'string' || !item[0].trim()) return false;
+      if (typeof item[1] !== 'string' || !item[1].trim()) return false;
+      return item.length === 2 || (typeof item[2] === 'number' && Number.isFinite(item[2]));
+    }
+
+    function formatAssetFileSummary(files, limit = 4) {
+      if (!Array.isArray(files) || files.length === 0) return '';
+      if (files.length <= limit) return files.join(', ');
+      return `${files.slice(0, limit).join(', ')} 等 ${files.length} 个文件`;
+    }
+
+    let cachedStaticAssets = { sig: '', frames: null, dialogues: null, assetNotices: [] };
 
     function listDialogueJsonFiles(dialoguesDir) {
       try {
@@ -369,45 +424,149 @@
 
       let frames = cachedStaticAssets.frames;
       let dialogues = cachedStaticAssets.dialogues;
+      let assetNotices = cachedStaticAssets.assetNotices || [];
       if (!frames || cachedStaticAssets.sig !== sig) {
+        assetNotices = [];
         frames = {};
+        const rejectedFrames = [];
         for (const name of FRAME_KEYS) {
           const stateDir = path.join(framesRoot, name);
           const files = listFrameFiles(stateDir);
           const urls = [];
           for (const f of files) {
             const url = readImageDataUrl(path.join(stateDir, f), 4 * 1024 * 1024);
-            if (url) urls.push(url);
+            if (url) {
+              urls.push(url);
+            } else {
+              rejectedFrames.push(`${name}/${f}`);
+            }
           }
           frames[name] = urls;
         }
 
         const jsonFiles = listDialogueJsonFiles(dialoguesDir);
+        const presentLower = new Set(jsonFiles.map((f) => f.toLowerCase()));
+        const missingFiles = EXPECTED_DIALOGUE_FILES.filter((ef) => !presentLower.has(ef));
+        const badFiles = [];
+        const badEntryFiles = [];
         let routingDoc = null;
         const flatPools = Object.create(null);
         for (const f of jsonFiles) {
+          const fLower = f.toLowerCase();
           const parsed = readJsonSafe(path.join(dialoguesDir, f));
-          if (!parsed || typeof parsed !== 'object') continue;
-          if (f.toLowerCase() === 'routing.json') {
-            if (parsed.rules && typeof parsed.rules === 'object' && parsed.routing && typeof parsed.routing === 'object') {
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            badFiles.push(f);
+            continue;
+          }
+          if (fLower === 'routing.json') {
+            if (
+              parsed.rules && typeof parsed.rules === 'object' && !Array.isArray(parsed.rules) &&
+              parsed.routing && typeof parsed.routing === 'object' && !Array.isArray(parsed.routing)
+            ) {
               routingDoc = parsed;
+            } else {
+              badFiles.push(f);
             }
-          } else if (parsed.pools && typeof parsed.pools === 'object') {
-            flattenPoolsTree(parsed.pools, '', flatPools);
+          } else if (parsed.pools && typeof parsed.pools === 'object' && !Array.isArray(parsed.pools)) {
+            const filePools = Object.create(null);
+            flattenPoolsTree(parsed.pools, '', filePools);
+            const poolKeys = Object.keys(filePools);
+            if (poolKeys.length === 0) {
+              badFiles.push(f);
+              continue;
+            }
+            let hasBadEntry = false;
+            for (const pk of poolKeys) {
+              const arr = filePools[pk];
+              flatPools[pk] = arr;
+              const isSingle = SINGLE_LINE_DIALOGUE_FILES.has(fLower) || /^(?:ask_|think_|done_)/.test(pk);
+              for (let i = 0; i < arr.length; i++) {
+                if (!isValidDialoguePoolEntry(arr[i], isSingle)) {
+                  hasBadEntry = true;
+                }
+              }
+            }
+            if (hasBadEntry) {
+              badEntryFiles.push(f);
+            }
+          } else {
+            badFiles.push(f);
           }
         }
         dialogues = routingDoc
           ? {
-              meta: (routingDoc.meta && typeof routingDoc.meta === 'object') ? routingDoc.meta : {},
+              meta: (routingDoc.meta && typeof routingDoc.meta === 'object' && !Array.isArray(routingDoc.meta)) ? routingDoc.meta : {},
               rules: routingDoc.rules,
               routing: routingDoc.routing,
               pools: flatPools
             }
           : null;
-        cachedStaticAssets = { sig, frames, dialogues };
+
+        let validGeneralCount = 0;
+        if (Array.isArray(flatPools.general)) {
+          for (let i = 0; i < flatPools.general.length; i++) {
+            if (isValidDialoguePoolEntry(flatPools.general[i], false)) {
+              validGeneralCount += 1;
+            }
+          }
+        }
+
+        const isFullFallback = !dialogues || Object.keys(flatPools).length === 0 || validGeneralCount === 0;
+        if (isFullFallback || missingFiles.length > 0 || badFiles.length > 0 || badEntryFiles.length > 0) {
+          const reasons = [];
+          if (missingFiles.length > 0) {
+            reasons.push(`缺失 ${formatAssetFileSummary(missingFiles)}`);
+          }
+          if (badFiles.length > 0) {
+            reasons.push(`JSON 或结构损坏 ${formatAssetFileSummary(badFiles)}`);
+          }
+          if (badEntryFiles.length > 0) {
+            reasons.push(`含无效格式条目 ${formatAssetFileSummary(badEntryFiles)}`);
+          }
+          const affectedSet = new Set(
+            [...missingFiles, ...badFiles, ...badEntryFiles].map((f) => f.toLowerCase())
+          );
+          if (isFullFallback) {
+            assetNotices.push({
+              key: 'dialogue_degraded',
+              short: '词库未生效，正在使用内置兜底词库',
+              detail: `外部模块化词库未生效，当前已回退内置 29 条兜底台词：${reasons.join('；') || '核心路由或通用池为空'}`
+            });
+          } else if (affectedSet.size === 1 && affectedSet.has('custom_hotwords.json')) {
+            assetNotices.push({
+              key: 'dialogue_degraded',
+              short: '自定义热词词库异常，已跳过',
+              detail: `custom_hotwords.json 校验异常（其余标准词库正常运行）：${reasons.join('；')}`
+            });
+          } else {
+            assetNotices.push({
+              key: 'dialogue_degraded',
+              short: '部分词库异常，已跳过受损项',
+              detail: `词库完整性校验异常（受影响池已跳过或回退兜底台词）：${reasons.join('；')}`
+            });
+          }
+        }
+
+        const isIdleFramesEmpty = !frames.idle || frames.idle.length === 0;
+        if (isIdleFramesEmpty || rejectedFrames.length > 0) {
+          const frameReasons = [];
+          if (isIdleFramesEmpty) {
+            frameReasons.push('idle 目录缺少可用图片');
+          }
+          if (rejectedFrames.length > 0) {
+            frameReasons.push(`图片超 4MB 或无法读取 (${formatAssetFileSummary(rejectedFrames)})`);
+          }
+          assetNotices.push({
+            key: 'frame_degraded',
+            short: '立绘资产异常，请检查图片目录',
+            detail: `立绘资产异常：${frameReasons.join('；')}`
+          });
+        }
+
+        cachedStaticAssets = { sig, frames, dialogues, assetNotices };
       }
 
-      return { frames, dialogues };
+      return { frames, dialogues, assetNotices };
     }
 
     function isPidAlive(pid) {
@@ -831,10 +990,63 @@
     })();
     // ===== [DEBUG END] =====
 
+    const CLOUD_FORWARDED_RPCS = new Set([
+      'RetrieveUserQuotaSummary',
+      'GetUserStatus'
+    ]);
+
+    function createInitialLsConnState() {
+      return {
+        noHubStreak: 0,
+        rpcFailStreak: 0,
+        pidAlive: false,
+        reason: '',
+        lastErr: ''
+      };
+    }
+
+    let _lsConnState = createInitialLsConnState();
+
+    function sanitizeShortLsErr(res) {
+      if (!res || typeof res !== 'object') return 'RPC_ERR';
+      if (typeof res.code === 'string' && res.code.trim()) return res.code.trim().slice(0, 40);
+      if (Number(res.status) > 0) return `HTTP_${Number(res.status)}`;
+      const clean = String(res.error || 'RPC_ERR').replace(/[\r\n\t]+/g, ' ').trim();
+      return clean ? clean.slice(0, 60) : 'RPC_ERR';
+    }
+
+    function isLocalBridgeRpcFailure(method, res) {
+      if (!CLOUD_FORWARDED_RPCS.has(method)) return true;
+      if (!res || typeof res !== 'object') return false;
+      const st = Number(res.status) || 0;
+      if (st === 401 || st === 403 || st === 404) return true;
+      const code = String(res.code || '');
+      return code === 'ECONNREFUSED' || code === 'ECONNRESET';
+    }
+
+    function getLsHealthSnapshot() {
+      if (_lsConnState.reason === 'bridge_rejected' && _lsConnState.rpcFailStreak >= 2) {
+        return { ok: false, reason: 'bridge_rejected', pidAlive: true, error: _lsConnState.lastErr };
+      }
+      if (_lsConnState.reason === 'no_hub' && _lsConnState.noHubStreak >= 3) {
+        return { ok: false, reason: 'no_hub', pidAlive: false, error: 'no_hub' };
+      }
+      return { ok: true, reason: '', pidAlive: _lsConnState.pidAlive, error: '' };
+    }
+
     async function callLsRpc(method, bodyObj, timeoutMs = 3000, debugMeta = null) {
       const dbgToken = debugRpcAudit.beginRpc(method); // [DEBUG]
       const hub = discoverLiveHubDaemon();
       if (!hub) {
+        if (deadHubMap.size === 0) {
+          _lsConnState.noHubStreak += 1;
+          _lsConnState.rpcFailStreak = 0;
+          _lsConnState.pidAlive = false;
+          if (_lsConnState.noHubStreak >= 3) {
+            _lsConnState.reason = 'no_hub';
+            _lsConnState.lastErr = 'no_hub';
+          }
+        }
         debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: 'no_hub' }); // [DEBUG]
         return null;
       }
@@ -864,9 +1076,22 @@
         if (!cachedHub.info) {
           cachedHub = { info: hub, checkedAt: Date.now() };
         }
+        _lsConnState = { noHubStreak: 0, rpcFailStreak: 0, pidAlive: true, reason: '', lastErr: '' };
+      };
+      const recordLsRpcFailure = (failRes) => {
+        if (isLocalBridgeRpcFailure(method, failRes)) {
+          _lsConnState.rpcFailStreak += 1;
+          _lsConnState.noHubStreak = 0;
+          _lsConnState.pidAlive = true;
+          _lsConnState.lastErr = sanitizeShortLsErr(failRes);
+          if (_lsConnState.rpcFailStreak >= 2) {
+            _lsConnState.reason = 'bridge_rejected';
+          }
+        }
       };
 
       let lastErr = ''; // [DEBUG]
+      let lastFailRes = null;
 
       if ((lockedProto === 'http' && hub.httpPort) || (lockedProto === 'https' && hub.httpsPort)) {
         const useHttps = lockedProto === 'https';
@@ -884,10 +1109,12 @@
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
+        lastFailRes = res;
         lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
         if (isFatalHubStatus(res.status)) {
           blacklistHub();
         }
+        recordLsRpcFailure(lastFailRes);
         debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
         return null;
       }
@@ -907,11 +1134,13 @@
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
+        lastFailRes = res;
         lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
         if (!(isImmediateConnRefused(res) && hub.httpsPort)) {
           if (isFatalHubStatus(res.status)) {
             blacklistHub();
           }
+          recordLsRpcFailure(lastFailRes);
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
           return null;
         }
@@ -932,12 +1161,14 @@
           debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: true, data: res.data, errMsg: '' }); // [DEBUG]
           return res.data;
         }
+        lastFailRes = res;
         lastErr = res.error || `HTTP_${res.status}`; // [DEBUG]
         if (isFatalHubStatus(res.status)) {
           blacklistHub();
         }
       }
 
+      recordLsRpcFailure(lastFailRes);
       debugRpcAudit.finishRpc(dbgToken, { method, bodyObj, debugMeta, ok: false, data: null, errMsg: lastErr || 'rpc_failed' }); // [DEBUG]
       return null;
     }
@@ -3088,6 +3319,7 @@
         _summariesInFlight = null;
         _lastKnownLsConvState.clear();
         _sideParentByChildMap.clear();
+        _lsConnState = createInitialLsConnState();
       }
 
       return {
@@ -3099,6 +3331,7 @@
         ensureStaticBundle,
         getQuotaSnapshot,
         getPlanSnapshot,
+        getLsHealthSnapshot,
         getQuotaInfoNatural,
         getQuotaForceTurnEnd,
         getQuotaForceAtThinking,
@@ -3138,6 +3371,8 @@
       const _rollbackSeqMap = new Map();         // convId -> number (monotonic rollback generation)
       const _quotaWatermark = new Map();         // groupKey -> { used5h, reset5h, usedWeek, resetWeek }
       const _settledSeqByGroup = Object.create(null);
+      const _settlingTurns = new Map();          // convId -> TurnEntry (Pop-Before-Await RPC window)
+      let _pendingClusterReports = [];           // ReportItem[] (unsealed Gemini merged reports in active cluster)
 
       const _recentReports = [];
       let _reportsRev = 0;
@@ -3422,12 +3657,18 @@
       }
 
       function syncOverlapFlags() {
-        let activeOrSettlingConvs = _activeTurns.size;
+        const distinctConvs = new Set(_activeTurns.keys());
         for (const cid of _settleInFlightMap.keys()) {
-          if (!_activeTurns.has(cid)) activeOrSettlingConvs += 1;
+          distinctConvs.add(cid);
         }
-        if (activeOrSettlingConvs >= 2) {
+        for (const cid of _settlingTurns.keys()) {
+          distinctConvs.add(cid);
+        }
+        if (distinctConvs.size >= 2) {
           for (const entry of _activeTurns.values()) {
+            entry.overlapped = true;
+          }
+          for (const entry of _settlingTurns.values()) {
             entry.overlapped = true;
           }
         }
@@ -3451,6 +3692,60 @@
           if (item.state === 'working' || item.state === 'side_working' || item.state === 'interrupt') return true;
         }
         return false;
+      }
+
+      function sealClusterIfDrained(force = false) {
+        if (!force && hasActiveWork()) return;
+        if (_pendingClusterReports.length === 0) return;
+        const items = _pendingClusterReports;
+        _pendingClusterReports = [];
+        if (items.length < 2) return;
+
+        let minStartMs = Infinity;
+        let maxEndMs = 0;
+        let sum5h = 0;
+        let sumWeek = 0;
+        let has5h = false;
+        let hasWeek = false;
+
+        for (const r of items) {
+          if (!r || typeof r !== 'object') continue;
+          const endMs = Number(r.finishedAtMs) || 0;
+          const workMs = Math.max(0, Number(r.workMs) || 0);
+          const rawStart = Number(r.startedAtMs) > 0 ? Number(r.startedAtMs) : endMs;
+          const effStart = endMs > 0 ? Math.min(rawStart, Math.max(0, endMs - workMs)) : rawStart;
+          if (effStart > 0 && effStart < minStartMs) minStartMs = effStart;
+          if (endMs > maxEndMs) maxEndMs = endMs;
+
+          if (!r.quotaHidden) {
+            if (r.delta5h !== null && r.delta5h !== undefined && Number.isFinite(Number(r.delta5h))) {
+              has5h = true;
+              sum5h += Math.max(0, Number(r.delta5h));
+            }
+            if (r.deltaWeek !== null && r.deltaWeek !== undefined && Number.isFinite(Number(r.deltaWeek))) {
+              hasWeek = true;
+              sumWeek += Math.max(0, Number(r.deltaWeek));
+            }
+          }
+        }
+
+        const spanMs = (maxEndMs > 0 && Number.isFinite(minStartMs) && maxEndMs >= minStartMs)
+          ? Math.round(maxEndMs - minStartMs)
+          : 0;
+
+        const summary = Object.freeze({
+          count: items.length,
+          spanMs,
+          sum5h: has5h ? round1(sum5h) : null,
+          sumWeek: hasWeek ? round1(sumWeek) : null
+        });
+
+        for (const r of items) {
+          if (r && typeof r === 'object') {
+            r.clusterSummary = summary;
+          }
+        }
+        _reportsRev += 1;
       }
 
       function getActiveTurnWorkMs(rawConvId, now = Date.now()) {
@@ -3494,6 +3789,7 @@
         }
 
         const settleEpoch = _sleepEpoch;
+        let settlingEntry = null;
         const runPromise = (async () => {
           if (settleEpoch !== _sleepEpoch) return null;
           const now = Date.now();
@@ -3608,6 +3904,9 @@
               for (const other of _activeTurns.values()) {
                 other.overlapped = true;
               }
+              for (const other of _settlingTurns.values()) {
+                other.overlapped = true;
+              }
             }
           } else if (!turnEntry.base.hasSource && parsed.roundBase) {
             turnEntry.base = resolveTurnBaseline(convId, finalSteps, parsed, true);
@@ -3620,6 +3919,8 @@
             turnEntry.lastWorkTickMs = 0;
           }
           _activeTurns.delete(convId);
+          settlingEntry = turnEntry;
+          _settlingTurns.set(convId, turnEntry);
           _idleGraceSinceMap.delete(convId);
           if ((_rollbackSeqMap.get(convId) || 0) === myRollbackSeq) {
             _knownStepMap.set(convId, Math.max(_knownStepMap.get(convId) || 0, finalSteps));
@@ -3800,6 +4101,9 @@
               !isFastFail &&
               (_settledSeqByGroup[matchedGrp.key] || 0) - 1 > (turnEntry.startSettledSeqByGroup[matchedGrp.key] || 0))
           );
+          if (_settlingTurns.get(convId) === turnEntry) {
+            _settlingTurns.delete(convId);
+          }
 
           const afterCtxTok = (parsed.postCompactPending || parsed.contextTokens > 0)
             ? parsed.contextTokens
@@ -3876,11 +4180,13 @@
             rawModel: resolvedRawModel,
             round: finalRounds,
             steps: finalSteps,
+            startedAtMs: (turnEntry && Number(turnEntry.startedAtMs) > 0) ? turnEntry.startedAtMs : doneAtMs,
             finishedAtMs: doneAtMs,
             workMs,
             isBg: Boolean(opts && opts.isBackground),
             terminalState,
             isMerged,
+            clusterSummary: null,
             groupShort,
             quotaHidden: effectiveQuotaMode === 'off' || isFastFail || (quotaRpcThrew && !quota),
             delta5h,
@@ -3917,6 +4223,12 @@
           }
 
           _recentReports.unshift(reportItem);
+          const isGeminiPoolReport = matchedGrp
+            ? doesQuotaGroupMatchFamily(matchedGrp, 'gemini')
+            : (rawFamily === 'gemini');
+          if (isMerged && isGeminiPoolReport) {
+            _pendingClusterReports.push(reportItem);
+          }
           if (_recentReports.length > MAX_RECENT_REPORTS) {
             _recentReports.length = MAX_RECENT_REPORTS;
           }
@@ -3946,87 +4258,95 @@
         try {
           return await runPromise;
         } finally {
+          if (settlingEntry && _settlingTurns.get(convId) === settlingEntry) {
+            _settlingTurns.delete(convId);
+          }
           if (_settleInFlightMap.get(convId) === runPromise) {
             _settleInFlightMap.delete(convId);
           }
           if (settleEpoch === _sleepEpoch && !hasActiveWork()) {
+            sealClusterIfDrained(false);
             onQuotaUpdated(lsBridgeManager.getQuotaSnapshot(), 'cluster-idle-sync');
           }
         }
       }
 
       function applyPostSettleBgPolicy(cid, report, traj, fromForegroundSettle = false) {
-        if (!report) {
-          if (!_activeTurns.has(cid)) {
-            const stale = _bgMap.get(cid);
-            if (stale && (stale.state === 'working' || stale.state === 'side_working' || stale.state === 'interrupt')) {
-              _bgMap.delete(cid);
+        try {
+          if (!report) {
+            if (!_activeTurns.has(cid)) {
+              const stale = _bgMap.get(cid);
+              if (stale && (stale.state === 'working' || stale.state === 'side_working' || stale.state === 'interrupt')) {
+                _bgMap.delete(cid);
+              }
             }
+            return;
           }
-          return;
-        }
-        const curBg = _bgMap.get(cid);
-        if (curBg && (curBg.state === 'working' || curBg.state === 'side_working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
-          return;
-        }
-        const term = report.terminalState;
-        if (term === 'canceled') {
-          _bgMap.delete(cid);
-          return;
-        }
-        const isSide = Boolean((report && report.isSide) || isSideQuestionTrajectory(traj));
-        if (isSide) {
-          _bgMap.delete(cid);
+          const curBg = _bgMap.get(cid);
+          if (curBg && (curBg.state === 'working' || curBg.state === 'side_working' || curBg.state === 'interrupt') && _activeTurns.has(cid)) {
+            return;
+          }
+          const term = report.terminalState;
+          if (term === 'canceled') {
+            _bgMap.delete(cid);
+            return;
+          }
+          const isSide = Boolean((report && report.isSide) || isSideQuestionTrajectory(traj));
+          if (isSide) {
+            _bgMap.delete(cid);
+            const now = Date.now();
+            if (term === 'error') {
+              pushBgEvent('bg_error', cid, now);
+            } else {
+              pushBgEvent('bg_done', cid, now);
+            }
+            return;
+          }
+          if (fromForegroundSettle && windowRegistry.isConvActiveInAnyWindow(cid)) {
+            _bgMap.delete(cid);
+            return;
+          }
+          if (windowRegistry.isPrimaryConvVisibleForeground(cid)) {
+            _bgMap.delete(cid);
+            return;
+          }
+          if (windowRegistry.isConvVisibleInAnyPane(cid)) {
+            _bgMap.delete(cid);
+            const now = Date.now();
+            if (term === 'error') {
+              pushBgEvent('bg_error', cid, now);
+            } else {
+              pushBgEvent('bg_done', cid, now);
+            }
+            return;
+          }
+          const meta = resolveConvMeta(cid, traj);
           const now = Date.now();
           if (term === 'error') {
+            _bgMap.set(cid, {
+              convId: cid,
+              isSide: false,
+              state: 'error',
+              projectName: meta.projectName,
+              title: meta.title || '',
+              stepIndex: report.steps,
+              updatedAtMs: now
+            });
             pushBgEvent('bg_error', cid, now);
           } else {
+            _bgMap.set(cid, {
+              convId: cid,
+              isSide: false,
+              state: 'done',
+              projectName: meta.projectName,
+              title: meta.title || '',
+              stepIndex: report.steps,
+              updatedAtMs: now
+            });
             pushBgEvent('bg_done', cid, now);
           }
-          return;
-        }
-        if (fromForegroundSettle && windowRegistry.isConvActiveInAnyWindow(cid)) {
-          _bgMap.delete(cid);
-          return;
-        }
-        if (windowRegistry.isPrimaryConvVisibleForeground(cid)) {
-          _bgMap.delete(cid);
-          return;
-        }
-        if (windowRegistry.isConvVisibleInAnyPane(cid)) {
-          _bgMap.delete(cid);
-          const now = Date.now();
-          if (term === 'error') {
-            pushBgEvent('bg_error', cid, now);
-          } else {
-            pushBgEvent('bg_done', cid, now);
-          }
-          return;
-        }
-        const meta = resolveConvMeta(cid, traj);
-        const now = Date.now();
-        if (term === 'error') {
-          _bgMap.set(cid, {
-            convId: cid,
-            isSide: false,
-            state: 'error',
-            projectName: meta.projectName,
-            title: meta.title || '',
-            stepIndex: report.steps,
-            updatedAtMs: now
-          });
-          pushBgEvent('bg_error', cid, now);
-        } else {
-          _bgMap.set(cid, {
-            convId: cid,
-            isSide: false,
-            state: 'done',
-            projectName: meta.projectName,
-            title: meta.title || '',
-            stepIndex: report.steps,
-            updatedAtMs: now
-          });
-          pushBgEvent('bg_done', cid, now);
+        } finally {
+          sealClusterIfDrained(false);
         }
       }
 
@@ -4380,6 +4700,7 @@
 
         syncOverlapFlags();
         maybeAnchorFirstTurnQuota(prevActiveCount);
+        sealClusterIfDrained(false);
       }
 
       function markReadIfDoneOrError(convId) {
@@ -4450,6 +4771,9 @@
       }
 
       function resetForSilentMode() {
+        sealClusterIfDrained(true);
+        _settlingTurns.clear();
+        _pendingClusterReports = [];
         _sleepEpoch += 1;
         _isBootSeeded = false;
         _knownStepMap.clear();
@@ -4572,6 +4896,8 @@
               conv,
               quota: lsBridgeManager.getQuotaSnapshot(),
               plan: lsBridgeManager.getPlanSnapshot(),
+              lsHealth: lsBridgeManager.getLsHealthSnapshot(),
+              prefsCorrupted: _prefsLoadCorrupted,
               ...bgSnap
             };
             for (const entry of entries) {
@@ -4713,6 +5039,8 @@
           assetsDeferred: true,
           pluginVersion: loadPluginVersion(),
           prefs,
+          prefsCorrupted: _prefsLoadCorrupted,
+          bootNotices: [],
           frames: {},
           dialogues: null
         };
@@ -4725,6 +5053,8 @@
         assetsDeferred: false,
         pluginVersion: loadPluginVersion(),
         prefs,
+        prefsCorrupted: _prefsLoadCorrupted,
+        bootNotices: assets.assetNotices || [],
         frames: assets.frames,
         dialogues: assets.dialogues || null
       };
@@ -4812,6 +5142,8 @@
         conv,
         quota: lsBridgeManager.getQuotaSnapshot(),
         plan: lsBridgeManager.getPlanSnapshot(),
+        lsHealth: lsBridgeManager.getLsHealthSnapshot(),
+        prefsCorrupted: _prefsLoadCorrupted,
         ...bgTracker.getSnapshotPayload()
       };
     });
@@ -4910,6 +5242,8 @@
         retryAfterSec,
         quota: lsBridgeManager.getQuotaSnapshot(),
         plan: lsBridgeManager.getPlanSnapshot(),
+        lsHealth: lsBridgeManager.getLsHealthSnapshot(),
+        prefsCorrupted: _prefsLoadCorrupted,
         reportCount: bgSnap.reportCount,
         reportsRev: bgSnap.reportsRev,
         cloudStarState: bgSnap.cloudStarState

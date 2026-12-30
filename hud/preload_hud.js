@@ -196,6 +196,25 @@
   border-radius: 999px;
   transition: width 0.25s ease, background 0.25s ease;
 }
+.agt-bar-track-wrap {
+  position: relative;
+}
+.agt-pace-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  border-radius: 1px;
+  background: #F8FAFC;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.72);
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+#${IDS.petRoot} .agt-panel.is-light .agt-pace-tick {
+  background: #0F172A;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.88);
+}
 .agt-chip {
   padding: 3px 8px;
   border-radius: 6px;
@@ -776,6 +795,13 @@
   padding: calc(6px * var(--agt-bubble-scale, 1)) calc(10px * var(--agt-bubble-scale, 1));
   gap: calc(4px * var(--agt-bubble-scale, 1));
 }
+#${IDS.petRoot} .agt-thought-hit.has-pace-arr {
+  padding-left: calc(8px * var(--agt-bubble-scale, 1));
+  padding-right: calc(8px * var(--agt-bubble-scale, 1));
+}
+#${IDS.petRoot} .agt-thought-hit.has-pace-arr .agt-th-row-quota .agt-th-label {
+  margin-right: calc(4px * var(--agt-bubble-scale, 1));
+}
 .agt-th-think-head {
   font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 800;
@@ -864,6 +890,13 @@
   font-weight: 800;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+}
+.agt-th-pace-arr {
+  font-size: 0.72em;
+  font-weight: 800;
+  vertical-align: 0.06em;
+  margin-right: 0.5px;
+  letter-spacing: 0;
 }
 .agt-th-unit {
   font-size: 0.6em;
@@ -2585,6 +2618,9 @@
         thinkRotateSec: 8,
         idleBubbleAutoPop: true,
         idleBubbleAlwaysAutoPop: false,
+        bubblePaceShow: false,
+        bubblePace5h: true,
+        bubblePaceWeek: true,
         soundMaster: true,
         volume: 0.8,
         soundInteract: true,
@@ -2634,6 +2670,7 @@
       loadedReportsRev: -1,
       cachedReports: [],
       runtimeNotices: [],
+      prefsCorrupted: false,
       pollTimer: null,
       pollIntervalMs: 400,
       thinkingQuotaTimer: null,
@@ -5081,26 +5118,55 @@
       return stages;
     }
 
-    function resolvePace5hPoolKey(rem5, mins5, rules) {
+    const DEFAULT_PACE_GATES_5H = { remGt: 0, remLt: 99, minsGt: 5, minsLt: 290 };
+    const DEFAULT_PACE_GATES_WEEK = { remGt: 0, remLt: 99, hrsGt: 1.5, hrsLt: 167 };
+    const DEFAULT_PACE_TIERS = [
+      { key: 'surplus', gt: 10 },
+      { key: 'balanced', gte: -10, lte: 10 },
+      { key: 'deficit', lt: -10 }
+    ];
+    const PACE_TIER_LABELS = {
+      surplus: '宽裕',
+      balanced: '均衡',
+      deficit: '过快'
+    };
+
+    function evalPace5h(rem5, mins5, rules) {
       if (rem5 === null || rem5 === undefined || !Number.isFinite(rem5)) return null;
       if (mins5 === null || mins5 === undefined || !Number.isFinite(mins5)) return null;
-      const g = (rules && rules.paceGates && rules.paceGates.fiveH) || { remGt: 0, remLt: 99, minsGt: 5, minsLt: 290 };
+      const r = rules || (hud.dialogues && hud.dialogues.rules) || null;
+      const g = (r && r.paceGates && r.paceGates.fiveH) || DEFAULT_PACE_GATES_5H;
       if (!(rem5 > Number(g.remGt ?? 0) && rem5 < Number(g.remLt ?? 99))) return null;
       if (!(mins5 > Number(g.minsGt ?? 5) && mins5 < Number(g.minsLt ?? 290))) return null;
-      const delta = rem5 - (mins5 / 300) * 100;
-      const tier = matchNumericTier(delta, rules && rules.paceTiers);
-      return tier ? `pace_5h.${tier}` : null;
+      const exp = (mins5 / 300) * 100;
+      const delta = rem5 - exp;
+      const tiers = (r && Array.isArray(r.paceTiers) && r.paceTiers.length > 0) ? r.paceTiers : DEFAULT_PACE_TIERS;
+      const tier = matchNumericTier(delta, tiers);
+      return tier ? { exp, delta, tier } : null;
+    }
+
+    function evalPaceWeek(remW, hrsW, rules) {
+      if (remW === null || remW === undefined || !Number.isFinite(remW)) return null;
+      if (hrsW === null || hrsW === undefined || !Number.isFinite(hrsW)) return null;
+      const r = rules || (hud.dialogues && hud.dialogues.rules) || null;
+      const g = (r && r.paceGates && r.paceGates.week) || DEFAULT_PACE_GATES_WEEK;
+      if (!(remW > Number(g.remGt ?? 0) && remW < Number(g.remLt ?? 99))) return null;
+      if (!(hrsW > Number(g.hrsGt ?? 1.5) && hrsW < Number(g.hrsLt ?? 167))) return null;
+      const exp = (hrsW / 168) * 100;
+      const delta = remW - exp;
+      const tiers = (r && Array.isArray(r.paceTiers) && r.paceTiers.length > 0) ? r.paceTiers : DEFAULT_PACE_TIERS;
+      const tier = matchNumericTier(delta, tiers);
+      return tier ? { exp, delta, tier } : null;
+    }
+
+    function resolvePace5hPoolKey(rem5, mins5, rules) {
+      const res = evalPace5h(rem5, mins5, rules);
+      return res ? `pace_5h.${res.tier}` : null;
     }
 
     function resolvePaceWeekPoolKey(remW, hrsW, rules) {
-      if (remW === null || remW === undefined || !Number.isFinite(remW)) return null;
-      if (hrsW === null || hrsW === undefined || !Number.isFinite(hrsW)) return null;
-      const g = (rules && rules.paceGates && rules.paceGates.week) || { remGt: 0, remLt: 99, hrsGt: 1.5, hrsLt: 167 };
-      if (!(remW > Number(g.remGt ?? 0) && remW < Number(g.remLt ?? 99))) return null;
-      if (!(hrsW > Number(g.hrsGt ?? 1.5) && hrsW < Number(g.hrsLt ?? 167))) return null;
-      const delta = remW - (hrsW / 168) * 100;
-      const tier = matchNumericTier(delta, rules && rules.paceTiers);
-      return tier ? `pace_week.${tier}` : null;
+      const res = evalPaceWeek(remW, hrsW, rules);
+      return res ? `pace_week.${res.tier}` : null;
     }
 
     function pickWeightedChild(children) {
@@ -5134,6 +5200,8 @@
       const remWStr = remW !== null ? `${remW}%` : '—';
       const diff5 = getResetDiffMs(fiveH);
       const diffW = getResetDiffMs(weekly);
+      const mins5 = diff5 !== null && Number.isFinite(diff5) ? diff5 / 60000 : null;
+      const hrsW = diffW !== null && Number.isFinite(diffW) ? diffW / 3600000 : null;
       const reset5Str = fmtReset5h(diff5);
       const resetWStr = fmtResetWeek(diffW);
       return {
@@ -5149,7 +5217,9 @@
         tier5: quotaTier(rem5),
         tierW: quotaTier(remW),
         reset5Tier: quotaResetTier('5h', diff5),
-        resetWTier: quotaResetTier('weekly', diffW)
+        resetWTier: quotaResetTier('weekly', diffW),
+        pace5: evalPace5h(rem5, mins5),
+        paceW: evalPaceWeek(remW, hrsW)
       };
     }
 
@@ -5629,6 +5699,7 @@
           hit.classList.remove('is-no-quota');
           hit.classList.remove('is-thinking');
           hit.classList.remove('is-flipped');
+          hit.classList.remove('has-pace-arr');
         }
         return;
       }
@@ -5639,6 +5710,7 @@
       const isNoQuotaReport = isStage3ReportFront && Boolean(hud.turnSummary.quotaHidden || hud.prefs.turnQuotaMode === 'off');
       const isFlippedBack = hud.bubbleStage === 2 || (hud.bubbleStage === 3 && hud.stage3Flipped);
       const isThinkingStage = hud.bubbleStage === 4;
+      let hasStage1PaceArr = false;
 
       const buildInner = () => {
         if (hud.bubbleStage === 4) {
@@ -5682,13 +5754,22 @@
           const resetWHtml = pW
             ? fmtResetUnitsHtml(pW.days, '天', pW.hrs, '时', qCtx.resetWTier)
             : '<span class="agt-t-na">—</span>';
+          const fmtPaceArrHtml = (paceObj, subEnabled) => {
+            if (hud.prefs.bubblePaceShow !== true || !subEnabled || !paceObj) return '';
+            if (paceObj.tier === 'surplus') return '<span class="agt-th-pace-arr agt-t2">↑</span>';
+            if (paceObj.tier === 'deficit') return '<span class="agt-th-pace-arr agt-t5">↓</span>';
+            return '';
+          };
+          const pace5ArrHtml = fmtPaceArrHtml(qCtx.pace5, hud.prefs.bubblePace5h !== false);
+          const paceWArrHtml = fmtPaceArrHtml(qCtx.paceW, hud.prefs.bubblePaceWeek !== false);
+          hasStage1PaceArr = Boolean(pace5ArrHtml || paceWArrHtml);
 
           return `
             <div class="agt-th-title">${esc(qCtx.grpShort)} 额度</div>
             <div class="agt-th-row agt-th-row-quota">
               <span class="agt-th-label">剩余</span>
               <span class="agt-th-val-lg">
-                <span class="agt-${qCtx.tier5}">${esc(qCtx.rem5Str)}</span><span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span><span class="agt-${qCtx.tierW}">${esc(qCtx.remWStr)}</span><span class="agt-th-unit">周</span>
+                ${pace5ArrHtml}<span class="agt-${qCtx.tier5}">${esc(qCtx.rem5Str)}</span><span class="agt-th-unit">5h</span><span class="agt-th-sep">/</span>${paceWArrHtml}<span class="agt-${qCtx.tierW}">${esc(qCtx.remWStr)}</span><span class="agt-th-unit">周</span>
               </span>
             </div>
             <div class="agt-th-row agt-th-row-reset">
@@ -5838,6 +5919,7 @@
           hit.classList.toggle('is-no-quota', isNoQuotaReport);
           hit.classList.toggle('is-thinking', isThinkingStage);
           hit.classList.toggle('is-flipped', isFlippedBack);
+          hit.classList.toggle('has-pace-arr', hasStage1PaceArr);
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
           hit.classList.remove('is-fading');
@@ -5849,6 +5931,7 @@
         hit.classList.toggle('is-no-quota', isNoQuotaReport);
         hit.classList.toggle('is-thinking', isThinkingStage);
         hit.classList.toggle('is-flipped', isFlippedBack);
+        hit.classList.toggle('has-pace-arr', hasStage1PaceArr);
         if (hit.__agtHtml !== nextHtml) {
           hit.__agtHtml = nextHtml;
           hit.innerHTML = nextHtml;
@@ -6297,28 +6380,65 @@
       return 'agt-plan-free';
     }
 
-    function collectCardNotices({ conv, groups, isQuotaUnavailable, targetFamily, matchError }) {
+    function collectCardNotices({ conv, quota, groups, targetFamily, matchError, lsHealth, prefsCorrupted }) {
       const list = [];
-      if (matchError === 'unknown_model') {
-        const rawLbl = (conv && (conv.modelLabel || conv.modelEnum)) || 'Unknown';
+      const activeCid = (hud.activeConvId && hud.activeConvId !== '__init__')
+        ? hud.activeConvId
+        : detectActiveConvId();
+      const hasHostAliveWitness = Boolean(activeCid || detectDomBusy());
+      const isLsBridgeDown = Boolean(
+        lsHealth &&
+        lsHealth.ok === false &&
+        (lsHealth.reason === 'bridge_rejected' || (lsHealth.reason === 'no_hub' && hasHostAliveWitness))
+      );
+
+      if (isLsBridgeDown) {
+        const detail = lsHealth.reason === 'no_hub'
+          ? '客户端对话正常，但挂件未能在默认数据目录探测到语言服务 (hub_*.json)，请检查自定义数据路径或客户端版本变更'
+          : `客户端语言服务进程在线，但挂件本地接口连接被拒 (${lsHealth.error || 'RPC_ERR'})，思考状态与遥测暂驻留缓存`;
         list.push({
-          short: `未识别模型额度归属: ${rawLbl}`,
-          detail: `未识别模型额度归属: label="${(conv && conv.modelLabel) || ''}" enum="${(conv && conv.modelEnum) || ''}"（请截图反馈）`
-        });
-      } else if (matchError === 'missing_group') {
-        const famLbl = targetFamily === 'claude' ? 'Claude' : 'Gemini';
-        const grpNames = groups.map((g) => g.label || g.key || '?').join(', ');
-        list.push({
-          short: `未找到 ${famLbl} 对应额度池`,
-          detail: `当前目标家族为 ${famLbl}，但返回额度组仅有 [${grpNames}]（请截图反馈）`
+          short: '挂件未能连接本地语言服务',
+          detail
         });
       }
-      if (isQuotaUnavailable) {
-        list.push({
-          short: '额度数据获取失败或为空',
-          detail: 'RetrieveUserQuotaSummary 未返回有效额度分组，可按住刷新键1秒尝试强刷；若持续出现请反馈'
-        });
+
+      const suppressLsDownstream = Boolean(isLsBridgeDown || (lsHealth && lsHealth.ok === false));
+      if (!suppressLsDownstream) {
+        const isQuotaSchemaEmpty = Boolean(quota && Array.isArray(quota.groups) && groups.length === 0);
+        if (isQuotaSchemaEmpty) {
+          list.push({
+            short: '额度返回结构为空或未识别',
+            detail: 'RetrieveUserQuotaSummary 已响应但未解析出有效额度分组，可按住刷新键 1 秒尝试强刷；若持续出现请截图反馈'
+          });
+        }
+        if (matchError === 'unknown_model') {
+          const rawLbl = (conv && (conv.modelLabel || conv.modelEnum)) || 'Unknown';
+          list.push({
+            short: `未识别模型额度归属: ${rawLbl}`,
+            detail: `未识别模型额度归属: label="${(conv && conv.modelLabel) || ''}" enum="${(conv && conv.modelEnum) || ''}"（请截图反馈）`
+          });
+        } else if (matchError === 'missing_group') {
+          const famLbl = targetFamily === 'claude' ? 'Claude' : 'Gemini';
+          const grpNames = groups.map((g) => g.label || g.key || '?').join(', ');
+          list.push({
+            short: `未找到 ${famLbl} 对应额度池`,
+            detail: `当前目标家族为 ${famLbl}，但返回额度组仅有 [${grpNames}]（请截图反馈）`
+          });
+        } else if (groups.length > 0) {
+          const unknownGroups = groups.filter((g) => g && !g.family && (!Array.isArray(g.families) || g.families.length === 0));
+          if (unknownGroups.length > 0) {
+            const unkLabels = unknownGroups
+              .map((g) => String(g.label || g.key || 'Unknown').replace(/\s*models?\s*/gi, '').trim() || 'Unknown')
+              .join(', ');
+            const unkRaw = unknownGroups.map((g) => `${g.label || '?'}(key=${g.key || '?'})`).join(', ');
+            list.push({
+              short: `发现未归类额度池: ${unkLabels}`,
+              detail: `发现未归类额度池: [${unkRaw}]，尚未接入模型归属与水位追踪（请截图反馈）`
+            });
+          }
+        }
       }
+
       if (Array.isArray(hud.runtimeNotices)) {
         for (const item of hud.runtimeNotices) {
           if (!item) continue;
@@ -6329,6 +6449,14 @@
           }
         }
       }
+
+      if (prefsCorrupted) {
+        list.push({
+          short: '配置文件解析失败，已回退默认设置',
+          detail: 'hud_prefs.json 存在 JSON 语法错误，当前以默认偏好运行（修改任意设置或戳挂件保存后将自动覆写修复）'
+        });
+      }
+
       return list;
     }
 
@@ -6364,10 +6492,12 @@
       );
       const notices = collectCardNotices({
         conv,
+        quota,
         groups,
-        isQuotaUnavailable,
         targetFamily,
-        matchError
+        matchError,
+        lsHealth: hud.state && hud.state.lsHealth,
+        prefsCorrupted: hud.prefsCorrupted
       });
       let noticeHtml = '';
       if (notices.length > 0) {
@@ -6378,7 +6508,10 @@
         noticeHtml = `<div class="agt-card-notice agt-mono" title="${esc(fullTitle)}"><span class="agt-card-notice-txt">${esc(primaryTxt)}</span></div>`;
       }
 
-      let quotaHtml = `<div class="agt-quota-sync">${isQuotaUnavailable ? '无法获取额度' : '正在同步额度数据…'}</div>`;
+      const quotaSyncTipAttr = isQuotaUnavailable
+        ? ' title="未能获取额度数据，可长按下方刷新键 1 秒重试"'
+        : '';
+      let quotaHtml = `<div class="agt-quota-sync"${quotaSyncTipAttr}>${isQuotaUnavailable ? '无法获取额度' : '正在同步额度数据…'}</div>`;
       if (groups.length > 0) {
         if (matchError || !activeGrp) {
           quotaHtml = groups.map((g) => {
@@ -6403,20 +6536,35 @@
               return `
                 <div class="agt-quota-primary">
                   ${buckets.map((b) => {
-                    const rem = typeof b.remainingPct === 'number' ? b.remainingPct : 0;
+                    const rawRem = typeof b.remainingPct === 'number' ? b.remainingPct : null;
+                    const rem = rawRem !== null ? rawRem : 0;
                     const qTier = quotaTier(rem);
                     const rawReset = b.resetMs || b.resetAtIso || b.resetAtMs;
                     const diffMs = getResetDiffMs(b);
                     const reset = fmtResetCountdown(rawReset, true);
-                    const resetAt = getQuotaWindowKind(b) === 'weekly' ? fmtResetClockTime(rawReset) : '';
+                    const isWeekly = getQuotaWindowKind(b) === 'weekly';
+                    const resetAt = isWeekly ? fmtResetClockTime(rawReset) : '';
                     const rTier = quotaResetTier(b, diffMs);
+                    const hrsW = isWeekly && diffMs !== null && Number.isFinite(diffMs) ? diffMs / 3600000 : null;
+                    const paceW = isWeekly ? evalPaceWeek(rawRem, hrsW) : null;
+                    const paceLbl = paceW ? (PACE_TIER_LABELS[paceW.tier] || '') : '';
+                    const paceRowTitleAttr = paceW && paceLbl
+                      ? ` title="${esc(`周配速：${paceLbl}（当前 ${fmtPctNum(rem)}% / 基准 ${fmtPctNum(paceW.exp)}%）`)}"`
+                      : '';
+                    const tickLeft = paceW ? Math.max(1, Math.min(99, Math.round(paceW.exp * 10) / 10)) : 0;
+                    const paceTickHtml = paceW
+                      ? `<div class="agt-pace-tick" style="left:${tickLeft}%;"></div>`
+                      : '';
                     return `
-                      <div class="agt-bar-row">
+                      <div class="agt-bar-row"${paceRowTitleAttr}>
                         <div class="agt-bar-meta">
                           <span class="agt-quota-label"><span class="agt-quota-muted">${esc(fmtQuotaWindowLabel(b))}</span>${resetAt ? `<span class="agt-quota-reset-at">(下次重置: ${esc(resetAt)})</span>` : ''}</span>
                           <span class="agt-quota-val agt-mono agt-fw-bold"><span class="agt-${qTier}">${rem}%</span>${reset ? `<span class="agt-quota-reset agt-${rTier}">${esc(reset)}</span>` : ''}</span>
                         </div>
-                        <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
+                        <div class="agt-bar-track-wrap">
+                          <div class="agt-bar-track"><div class="agt-bar-fill agt-bg-${qTier}" style="width:${rem > 0 ? Math.max(2, rem) : 0}%;"></div></div>
+                          ${paceTickHtml}
+                        </div>
                       </div>`;
                   }).join('')}
                 </div>`;
@@ -6646,6 +6794,37 @@
       return mins > 0 ? `${mins}'${secs}"` : `${secs}"`;
     }
 
+    function fmtHistClusterDuration(ms) {
+      const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      if (totalSec >= 3600) {
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+        return `${hrs}时${mins}分`;
+      }
+      const mins = Math.floor(totalSec / 60);
+      const secs = String(totalSec % 60).padStart(2, '0');
+      return `${mins}'${secs}"`;
+    }
+
+    function fmtHistClusterBucketPct(val) {
+      if (val === null || val === undefined || !Number.isFinite(Number(val))) return '—';
+      const num = Math.max(0, Number(val));
+      return num < 0.1 ? '<0.1%' : `${fmtPctNum(num)}%`;
+    }
+
+    function fmtHistClusterSummaryLine(cs) {
+      if (!cs || typeof cs !== 'object') return '';
+      const count = Number(cs.count) || 0;
+      if (count < 2) return '';
+      const durTxt = fmtHistClusterDuration(cs.spanMs);
+      const has5h = cs.sum5h !== null && cs.sum5h !== undefined && Number.isFinite(Number(cs.sum5h));
+      const hasWeek = cs.sumWeek !== null && cs.sumWeek !== undefined && Number.isFinite(Number(cs.sumWeek));
+      const costTxt = (!has5h && !hasWeek)
+        ? '—'
+        : `${fmtHistClusterBucketPct(cs.sum5h)} 5h / ${fmtHistClusterBucketPct(cs.sumWeek)} 周`;
+      return `🔀 区间合算：${count} 条 | 区间时长 ${durTxt} | 消耗 ${costTxt}`;
+    }
+
     function buildHistRowTitle(r, nowMs) {
       const rawProj = cleanHistTooltipText(r.projectName);
       const hasProj = typeof r.hasProject === 'boolean'
@@ -6666,10 +6845,15 @@
       const line2 = `完成于 ${fmtHistTooltipDateTime(r.finishedAtMs, nowMs)} 耗时 ${fmtHistWorkDuration(r.workMs)}`;
       const modelTxt = cleanHistTooltipText(r.rawModel) || '<unknown response model>';
       const line3 = `${modelTxt} 总吞吐: ${fmtTokLower(r.totalTokens)} (+${fmtTokLower(r.deltaTokens)})`;
+      const lines = [line1, line2, line3];
       if (!r.quotaHidden && (r.up5h === true || r.upWeek === true)) {
-        return `${line1}\n${line2}\n${line3}\n本轮思考期间，侦测到额度回升`;
+        lines.push('本轮思考期间，侦测到额度回升');
       }
-      return `${line1}\n${line2}\n${line3}`;
+      const clusterLine = r.isMerged === true ? fmtHistClusterSummaryLine(r.clusterSummary) : '';
+      if (clusterLine) {
+        lines.push(clusterLine);
+      }
+      return lines.join('\n');
     }
 
     let reportsFetchPromise = null;
@@ -6988,6 +7172,9 @@
         const curBubblePct = Math.round(curBubbleScale * 100);
         const curIdleAutoPop = p.idleBubbleAutoPop !== false;
         const curIdleAlwaysAutoPop = p.idleBubbleAlwaysAutoPop === true;
+        const curBubblePaceShow = p.bubblePaceShow === true;
+        const curBubblePace5h = p.bubblePace5h !== false;
+        const curBubblePaceWeek = p.bubblePaceWeek !== false;
         const curThinkBubble = p.thinkingBubble !== false;
         const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
         const curTurnBubble = p.turnCostBubble !== false;
@@ -7035,6 +7222,26 @@
                 ? '待机或结束报告解除满 5s 自动展开额度气泡；手动关闭后满 5s 仍会再次弹出'
                 : '待机或结束报告解除满 5s 自动展开额度气泡；待机时手动关掉后将保持收起，直至下次思考后恢复'}</div>
             ` : '<div class="agt-set-hint">开启后，待机或结束报告解除满 5s 自动展开额度气泡</div>'}
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label${!curBubblePaceShow ? ' is-tight' : ''}">
+              <span>📏 额度气泡配速指示</span>
+              ${renderSwitchHtml('data-agt-toggle', 'bubblePaceShow', curBubblePaceShow)}
+            </div>
+            ${curBubblePaceShow ? `
+              <div class="agt-set-sub">
+                <div class="agt-set-label" style="font-size:11px;">
+                  <span>↳ 5h 配速</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'bubblePace5h', curBubblePace5h)}
+                </div>
+                <div class="agt-set-label is-tight" style="font-size:11px;">
+                  <span>↳ 周配速</span>
+                  ${renderSwitchHtml('data-agt-toggle', 'bubblePaceWeek', curBubblePaceWeek)}
+                </div>
+              </div>
+            ` : ''}
+            <div class="agt-set-hint">在待机额度气泡「剩余」百分比前标注配速：宽裕标绿 ↑，过快标红 ↓，均衡不显示</div>
           </div>
 
           <div class="agt-set-row">
@@ -7980,6 +8187,14 @@
               scheduleIdleBubbleAutoPop(5000);
             }
             renderSettingsPanel(false);
+          } else if (key === 'bubblePaceShow') {
+            const next = hud.prefs.bubblePaceShow !== true;
+            savePrefsPatch({ bubblePaceShow: next });
+            renderSettingsPanel(false);
+          } else if (key === 'bubblePace5h' || key === 'bubblePaceWeek') {
+            const next = hud.prefs[key] === false;
+            savePrefsPatch({ [key]: next });
+            renderSettingsPanel(false);
           } else if (key === 'thinkingBubble') {
             const next = hud.prefs.thinkingBubble === false;
             if (next) hud.stage4TurnEvaluated = false;
@@ -8318,6 +8533,7 @@
         data.conv.contextPct = effMax > 0 ? Math.min(100, Math.round((ctxTok / effMax) * 1000) / 10) : 0;
       }
       if (data.quota) hud.quotaFetchSettled = true;
+      if (typeof data.prefsCorrupted === 'boolean') hud.prefsCorrupted = data.prefsCorrupted;
       if (Array.isArray(data.bgItems)) hud.bgItems = data.bgItems;
       if (typeof data.cloudStarState === 'string') {
         hud.cloudStarState = hud.panelMode === 'history' ? '' : data.cloudStarState;
@@ -8347,7 +8563,8 @@
         ...(hud.state || {}),
         ...data,
         quota: data.quota || (hud.state && hud.state.quota) || null,
-        plan: data.plan || (hud.state && hud.state.plan) || { planName: '', rawPlanName: '' }
+        plan: data.plan || (hud.state && hud.state.plan) || { planName: '', rawPlanName: '' },
+        lsHealth: data.lsHealth || (hud.state && hud.state.lsHealth) || null
       };
       if (!hud.waitEdgeSeeded) {
         hud.wasWaiting = isWaitingNow();
@@ -8466,17 +8683,22 @@
           hud.quotaFetchSettled = true;
         }
         if (res && res.ok) {
+          if (typeof res.prefsCorrupted === 'boolean') {
+            hud.prefsCorrupted = res.prefsCorrupted;
+          }
           if (!hud.state) {
             hud.state = {
               ok: true,
               ts: res.ts,
               conv: null,
               quota: null,
-              plan: { planName: '', rawPlanName: '' }
+              plan: { planName: '', rawPlanName: '' },
+              lsHealth: res.lsHealth || null
             };
           }
           if (res.quota) hud.state.quota = res.quota;
           if (res.plan) hud.state.plan = res.plan;
+          if (res.lsHealth) hud.state.lsHealth = res.lsHealth;
           if (typeof res.reportCount === 'number') hud.reportCount = res.reportCount;
           if (typeof res.reportsRev === 'number') hud.reportsRev = res.reportsRev;
           if (typeof res.cloudStarState === 'string') {
@@ -8916,6 +9138,12 @@
             return;
           }
           if (boot && boot.ok !== false) {
+            if (typeof boot.prefsCorrupted === 'boolean') {
+              hud.prefsCorrupted = boot.prefsCorrupted;
+            }
+            if (Array.isArray(boot.bootNotices)) {
+              hud.runtimeNotices = boot.bootNotices;
+            }
             if (boot.frames && typeof boot.frames === 'object') {
               hud.frames = boot.frames;
               preloadFrameImages(hud.frames);
@@ -9066,7 +9294,13 @@
         if (Number(hud.prefs.idleRotateSec) > 0) hud.lastNonZeroIdleSec = Math.round(Number(hud.prefs.idleRotateSec));
         if (Number(hud.prefs.thinkRotateSec) > 0) hud.lastNonZeroThinkSec = Math.round(Number(hud.prefs.thinkRotateSec));
       }
+      if (boot && typeof boot.prefsCorrupted === 'boolean') {
+        hud.prefsCorrupted = boot.prefsCorrupted;
+      }
       hud.assetsDeferred = Boolean(boot && boot.assetsDeferred);
+      if (!hud.assetsDeferred && boot && Array.isArray(boot.bootNotices)) {
+        hud.runtimeNotices = boot.bootNotices;
+      }
       if (!hud.assetsDeferred && boot && boot.frames) {
         hud.frames = boot.frames;
         preloadFrameImages(hud.frames);
