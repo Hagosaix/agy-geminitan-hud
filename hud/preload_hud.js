@@ -2603,7 +2603,7 @@
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.11+1230',
+      pluginVersion: '0.10.12+1231',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2621,6 +2621,7 @@
         bubblePaceShow: false,
         bubblePace5h: true,
         bubblePaceWeek: true,
+        weekPaceMode: 'balanced',
         soundMaster: true,
         volume: 0.8,
         soundInteract: true,
@@ -5125,6 +5126,16 @@
       { key: 'balanced', gte: -10, lte: 10 },
       { key: 'deficit', lt: -10 }
     ];
+    const WEEK_PACE_TOLERANCE_MAP = {
+      sensitive: 10,
+      balanced: 15,
+      workday: 20
+    };
+    const WEEK_PACE_HINTS = {
+      sensitive: '±10% 容差范围，适用于每周 7 日均衡使用或弹性松散工作者（自雇 | 自由职业）',
+      balanced: '±15% 容差范围（推荐），适用于每周 5 个工作日为主，兼有灵活周末、居家或远程办公者',
+      workday: '±20% 容差范围，适用于固定每周工作 5 日、无居家或周末办公的传统工作者'
+    };
     const PACE_TIER_LABELS = {
       surplus: '宽裕',
       balanced: '均衡',
@@ -5154,19 +5165,12 @@
       if (!(hrsW > Number(g.hrsGt ?? 1.5) && hrsW < Number(g.hrsLt ?? 167))) return null;
       const exp = (hrsW / 168) * 100;
       const delta = remW - exp;
-      const tiers = (r && Array.isArray(r.paceTiers) && r.paceTiers.length > 0) ? r.paceTiers : DEFAULT_PACE_TIERS;
-      const tier = matchNumericTier(delta, tiers);
-      return tier ? { exp, delta, tier } : null;
-    }
-
-    function resolvePace5hPoolKey(rem5, mins5, rules) {
-      const res = evalPace5h(rem5, mins5, rules);
-      return res ? `pace_5h.${res.tier}` : null;
-    }
-
-    function resolvePaceWeekPoolKey(remW, hrsW, rules) {
-      const res = evalPaceWeek(remW, hrsW, rules);
-      return res ? `pace_week.${res.tier}` : null;
+      const mode = hud.prefs && hud.prefs.weekPaceMode;
+      const tol = Object.prototype.hasOwnProperty.call(WEEK_PACE_TOLERANCE_MAP, mode)
+        ? WEEK_PACE_TOLERANCE_MAP[mode]
+        : 15;
+      const tier = delta > tol ? 'surplus' : (delta < -tol ? 'deficit' : 'balanced');
+      return { exp, delta, tier };
     }
 
     function pickWeightedChild(children) {
@@ -5485,12 +5489,52 @@
         const hrsW = qCtx.diffW !== null && qCtx.diffW !== undefined && Number.isFinite(qCtx.diffW)
           ? qCtx.diffW / 3600000
           : null;
-        const pace5Key = resolvePace5hPoolKey(qCtx.rem5, mins5, rules);
-        const paceWKey = resolvePaceWeekPoolKey(qCtx.remW, hrsW, rules);
-        const q5Tier = matchNumericTier(qCtx.rem5, rules.quotaTiers);
-        const qWTier = matchNumericTier(qCtx.remW, rules.quotaTiers);
-        const t5Tier = matchNumericTier(mins5, rules.timer5hTiers);
-        const tWTier = matchNumericTier(hrsW, rules.timerWeekTiers);
+        let p5Tier = qCtx.pace5 ? qCtx.pace5.tier : null;
+        let pWTier = qCtx.paceW ? qCtx.paceW.tier : null;
+        let q5Tier = matchNumericTier(qCtx.rem5, rules.quotaTiers);
+        let qWTier = matchNumericTier(qCtx.remW, rules.quotaTiers);
+        let t5Tier = matchNumericTier(mins5, rules.timer5hTiers);
+        let tWTier = matchNumericTier(hrsW, rules.timerWeekTiers);
+
+        // T2: End-of-cycle clearance — suppress static 'low' power-saving alert when pace is surplus or reset is imminent
+        if (q5Tier === 'low' && (p5Tier === 'surplus' || t5Tier === 'imminent')) {
+          q5Tier = null;
+        }
+        if (qWTier === 'low' && (pWTier === 'surplus' || tWTier === 'imminent')) {
+          qWTier = null;
+        }
+
+        // T0: Cross-window physical crisis short-circuit (<= 10%: 'empty' | 'critical')
+        const is5hCrisis = q5Tier === 'empty' || q5Tier === 'critical';
+        const isWeekCrisis = qWTier === 'empty' || qWTier === 'critical';
+        if (is5hCrisis || isWeekCrisis) {
+          if (t5Tier === 'fresh') t5Tier = null;
+          if (tWTier === 'fresh') tWTier = null;
+
+          if (qWTier === 'empty') {
+            // T0-A: Weekly pool completely exhausted — mute all 5h branches
+            p5Tier = null;
+            q5Tier = null;
+            t5Tier = null;
+            pWTier = null;
+          } else if (q5Tier === 'empty') {
+            // T0-B: 5h pool temporarily exhausted — mute non-crisis weekly pools & focus countdown on 5h recharge
+            p5Tier = null;
+            if (pWTier !== 'deficit') pWTier = null;
+            if (qWTier !== 'critical') qWTier = null;
+            if (t5Tier !== null) tWTier = null;
+          } else {
+            // T0-C: Either or both windows in 'critical' (0%, 10%] — symmetrically mute non-crisis pools on the opposite side
+            if (qWTier === 'critical') {
+              if (p5Tier !== 'deficit') p5Tier = null;
+              if (q5Tier !== 'critical') q5Tier = null;
+            }
+            if (q5Tier === 'critical') {
+              if (pWTier !== 'deficit') pWTier = null;
+              if (qWTier !== 'critical') qWTier = null;
+            }
+          }
+        }
 
         const buildTelSub = (subCfg, defW, k1, defW1, pk1, k2, defW2, pk2) => {
           const w = Number((subCfg && subCfg.weight) ?? defW);
@@ -5509,7 +5553,16 @@
         };
 
         const tgChildren = [];
-        const paceNode = buildTelSub(tgKids.pace, 0.5, 'pace_5h', 0.65, pace5Key, 'pace_week', 0.35, paceWKey);
+        const paceNode = buildTelSub(
+          tgKids.pace,
+          0.5,
+          'pace_5h',
+          0.65,
+          p5Tier ? `pace_5h.${p5Tier}` : '',
+          'pace_week',
+          0.35,
+          pWTier ? `pace_week.${pWTier}` : ''
+        );
         const quotaNode = buildTelSub(
           tgKids.quota,
           0.25,
@@ -7031,7 +7084,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.11+1230';
+      const pluginVer = hud.pluginVersion || '0.10.12+1231';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -7175,6 +7228,9 @@
         const curBubblePaceShow = p.bubblePaceShow === true;
         const curBubblePace5h = p.bubblePace5h !== false;
         const curBubblePaceWeek = p.bubblePaceWeek !== false;
+        const curWeekPaceMode = Object.prototype.hasOwnProperty.call(WEEK_PACE_TOLERANCE_MAP, p.weekPaceMode)
+          ? p.weekPaceMode
+          : 'balanced';
         const curThinkBubble = p.thinkingBubble !== false;
         const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
         const curTurnBubble = p.turnCostBubble !== false;
@@ -7242,6 +7298,18 @@
               </div>
             ` : ''}
             <div class="agt-set-hint">在待机额度气泡「剩余」百分比前标注配速：宽裕标绿 ↑，过快标红 ↓，均衡不显示</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label"><span>📐 周配速线容差模式</span></div>
+            <div class="agt-chip-row">
+              ${[
+                ['sensitive', '灵敏'],
+                ['balanced', '均衡'],
+                ['workday', '工作日']
+              ].map(([k, lbl]) => `<button type="button" class="agt-chip${curWeekPaceMode === k ? ' is-active' : ''}" data-agt-week-pace="${k}">${lbl}</button>`).join('')}
+            </div>
+            <div class="agt-set-hint">${esc(WEEK_PACE_HINTS[curWeekPaceMode])}</div>
           </div>
 
           <div class="agt-set-row">
@@ -8389,6 +8457,20 @@
           if (['off', 'cache', 'force'].includes(mode)) {
             savePrefsPatch({ thinkingQuotaMode: mode });
             syncThinkingQuotaTimer();
+            renderSettingsPanel(false);
+          }
+          return;
+        }
+
+        const weekPaceEl = e.target && e.target.closest ? e.target.closest('[data-agt-week-pace]') : null;
+        if (weekPaceEl) {
+          e.stopPropagation();
+          const nextMode = weekPaceEl.getAttribute('data-agt-week-pace');
+          if (Object.prototype.hasOwnProperty.call(WEEK_PACE_TOLERANCE_MAP, nextMode) && hud.prefs.weekPaceMode !== nextMode) {
+            if (hud.bubbleStage === 1 || hud.bubbleStage === 2) {
+              hud.scheduleDirtyForStage1 = true;
+            }
+            savePrefsPatch({ weekPaceMode: nextMode });
             renderSettingsPanel(false);
           }
           return;

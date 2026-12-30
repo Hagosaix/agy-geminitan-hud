@@ -1,3 +1,46 @@
+# v0.10.12+1231 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.11+1230` 的周配速基准游标与气泡配速指示、周配速容差模式、任务记录并发区间合算悬停汇总、右键信息卡插件隐性异常诊断及遥测台词 T0/T2 物理校准与洗词扩容更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新功能
+
+### 周配速基准游标、待机气泡配速指示与「周配速线容差模式」
+- **简述**：右键信息卡的 `Weekly` 周额度进度条新增一根代表 `7×24h` 客观时间匀速基准的垂直游标针，鼠标悬停该行即可查看当前周配速档位（`宽裕 / 均衡 / 过快`）及当前余量与基准余量对比；「挂件设置 → 会话」新增可选的 **`📏 额度气泡配速指示`**（默认关闭，支持独立控制 `5h / 周` 箭头，宽裕标绿 `↑`、过快标红 `↓`、均衡与极值/首尾门禁期隐藏）与 **`📐 周配速线容差模式`**（提供 `灵敏 ±10%`、`均衡 ±15%`（默认）与 `工作日 ±20%` 三档，缓解 5 天工作制误报过快，同源驱动右键卡悬停定性、待机气泡周箭头与周配速台词；游标位置始终保持客观时间比例，`5h` 配速锁定 `±10%` 不变）。
+- **开发详述**：
+  - `hud/main_bridge.js`：`DEFAULT_PREFS` 与 `normalizePrefs()` 新增 `bubblePaceShow`（默认 `false`）、`bubblePace5h`（默认 `true`）、`bubblePaceWeek`（默认 `true`）与 `weekPaceMode`（`'sensitive' | 'balanced' | 'workday'`，默认 `'balanced'`）。
+  - `hud/preload_hud.js`：抽取带内置门禁兜底的共用纯函数 `evalPace5h()` 与 `evalPaceWeek()`（新增 `DEFAULT_PACE_GATES_5H` / `DEFAULT_PACE_GATES_WEEK` / `DEFAULT_PACE_TIERS`、`WEEK_PACE_TOLERANCE_MAP`、`WEEK_PACE_HINTS` 与 `PACE_TIER_LABELS`）；`evalPaceWeek()` 容差唯一读取 `hud.prefs.weekPaceMode`；右键卡 `Weekly` 进度条挂载 `.agt-bar-track-wrap` / `.agt-pace-tick` 游标与原生 `title`；待机 Stage 1 气泡新增 `.agt-th-pace-arr` 箭头及 `.has-pace-arr` 紧凑边距防裁切；设置面板「会话」页新增对应开关与三档胶囊（切换容差时若处于 Stage 1/2 气泡置 `hud.scheduleDirtyForStage1 = true`，关闭面板时延迟重抽）。
+  - `docs/MANUAL.md`：更新 §1.2、§1.3 与 §5.1，补充气泡配速箭头、周进度条基准游标与周配速线容差模式说明。
+
+### 任务记录并发区间合算（`🔀`）悬停终态汇总
+- **简述**：当多个会话并行产生多条紫色 `🔀`（并发区间合算）记录时，待整段并发任务全部运行结束闭合后，鼠标悬停在任一 `Gemini` 合算记录行上，提示末尾会自动附带该区间的合算总条数、物理总时长与累计纯消耗（中途夹杂重置回血自动剥离，仅累加真实消耗；并发未全部闭合前及 `Claude / GPT` 记录不显示）。
+- **开发详述**：
+  - `hud/main_bridge.js`（`bgTracker`）：新增 `_settlingTurns` 补齐 `Pop-Before-Await` 结算尾窗的成对 `🔀` 并发标记（`syncOverlapFlags()` 改为合并 `_activeTurns`、`_settlingTurns` 与 `_settleInFlightMap` 的 `convId` 并集）；新增 `_pendingClusterReports` 与 `sealClusterIfDrained()`，在全局 `!hasActiveWork()` 闭合瞬间对 `count >= 2` 的 `Gemini` 合算记录一次性汇总并挂载冻结对象 `Object.freeze({ count, spanMs, sum5h, sumWeek })` 至各条记录的 `clusterSummary`。
+  - `hud/preload_hud.js`：新增 `fmtHistClusterDuration()`（`<1h` 为 `m'ss"`、`>=1h` 为 `H时MM分`）、`fmtHistClusterBucketPct()` 与 `fmtHistClusterSummaryLine()`，在 `buildHistRowTitle()` 中为已闭合的 `Gemini` `isMerged` 记录末行追加 `🔀 区间合算：X 条 | 区间时长 ... | 消耗 ... 5h / ... 周`。
+  - `docs/MANUAL.md`：更新 §3.1 与 §3.2 补充并发区间闭合汇总悬停行说明。
+
+---
+
+## 改动与调整
+
+### 右键信息卡异常提示扩展（插件专属隐性盲区）与词库/配置自检
+- **简述**：右键信息卡顶部 `⚠` 黄色提示条现全面覆盖「客户端本身未报错、但挂件侧出现异常」的隐性盲区（多条并存时末尾折叠显示 `(+N)`，悬停一次查看全部明细）：包括挂件单边本地语言服务失联、额度返回结构为空、发现未归类额度池、词库/立绘资产缺失或格式非法降级、以及 `hud_prefs.json` 配置文件解析失败；同时移除纯断网场景下的顶部重复黄条（保留下方 `无法获取额度` 及悬停长按 `1s` 重试提示）。
+- **开发详述**：
+  - `hud/main_bridge.js`：`lsBridgeManager` 新增 `CLOUD_FORWARDED_RPCS`、`createInitialLsConnState()`、`isLocalBridgeRpcFailure()`、`sanitizeShortLsErr()` 与 `getLsHealthSnapshot()`，严格区分纯本地桥接失联与上游云端断网；`loadBootAssets()` 新增 `EXPECTED_DIALOGUE_FILES`（18 份）、`SINGLE_LINE_DIALOGUE_FILES`、`isValidDialoguePoolEntry()` 与 `formatAssetFileSummary()`，在零额外 I/O 下检测词库缺失/解析失败/池内条目格式错误（合法空数组 `[]` 不误报）及立绘 `4MB` 上限/`idle` 非空并输出 `assetNotices`；新增 `_prefsLoadCorrupted` 稳态布尔电平（真实落盘成功后复位），经 `boot` / `state` / `prefs` 全路径下发。
+  - `hud/preload_hud.js`：`collectCardNotices()` 接入单边 LS 失联判定（存活 `hub` 拒绝或连续 `≥ 3` 拍 `no_hub` 且存在前端活跃见证，触发时压制下游配额告警）、`quota.groups` 空结构检测、未归类额度池 `unknown_quota_group`、`assetNotices` 与 `prefsCorrupted`；纯断网时移除顶部告警并在 `.agt-quota-sync` 挂载重试提示 `title`。
+  - `docs/MANUAL.md`：更新 §1.3 与 §9 FAQ 异常提示排查说明。
+
+### 遥测台词路由 T0 / T2 物理校准、底线池扩容与倒计时去越界洗词
+- **简述**：校准待机遥测台词在不同额度状态下的事实一致性：临近周期重置前的低余量不再触发过时的省电警报；当 `5h` 或 `周` 任一窗口打空（`0%`）或跌入 `≤ 10%` 血皮危急态时，自动屏蔽另一侧“满管催大活 / 新周期开张”等穿帮台词。同时扩充空管/危急底线池与高频倒计时池并清理存量倒计时池中的越界文案与重复百分号（净增 `+68` 组，全词库保持 `329` 池、`4,500+` 组·条）。
+- **开发详述**：
+  - `hud/preload_hud.js`：在 `rollIdleDialoguePair()` 的 `telemetry_group`（主树 `20%`）内按序引入纯布尔短路让权（复用既有子树权重重归一化，不外溢影响其他大组）：**T2 单窗盘尾免省电**（`low` 且命中 `surplus` 或 `imminent` 时置空）；**T0 跨窗物理危机短路**（任一侧 `empty` / `critical` 时全局禁言双侧 `timer_*.fresh`；T0-A 周空管锁死 `5h` 全三支；T0-B `5h` 空管屏蔽非危急周池并在 `t5Tier !== null` 时聚焦 `5h` 倒计时；T0-C `critical` 跨窗对称禁言对侧非危急催工池）。
+  - `assets/dialogues/idle_quota.json`：`quota_5h.empty`、`quota_week.critical`、`quota_week.empty` 各扩充 `+10` 组（10 → 20，合计 140 → 170）。
+  - `assets/dialogues/idle_timer.json`：存量 `30` 组原地去越界洗词并修正 3 处 `{pw}%` 重复百分号；`timer_5h.fresh` / `timer_week.fresh` 各 `+4`（6 → 10），`timer_5h.short` / `timer_week.medium` / `timer_week.short` 各 `+10`（10 → 20），净增 `+38` 组（84 → 122）。
+
+---
+
 # v0.10.11+1230 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.10-rc.1+1228` 的后台子代理四角星感知与专属台词、全量刷新冷却倒计时反馈、模型/档位着色补齐及旁支提问溯源与结算边界修复更新）。

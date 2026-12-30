@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.11+1230';
+    const FALLBACK_PLUGIN_VERSION = '0.10.12+1231';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -74,6 +74,7 @@
       bubblePaceShow: false,
       bubblePace5h: true,
       bubblePaceWeek: true,
+      weekPaceMode: 'balanced',
       soundMaster: true,
       volume: 0.8,
       soundInteract: true,
@@ -203,6 +204,7 @@
         bubblePaceShow: src.bubblePaceShow === true,
         bubblePace5h: src.bubblePace5h !== false,
         bubblePaceWeek: src.bubblePaceWeek !== false,
+        weekPaceMode: ['sensitive', 'balanced', 'workday'].includes(src.weekPaceMode) ? src.weekPaceMode : 'balanced',
         soundMaster: src.soundMaster !== false,
         volume: Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : DEFAULT_PREFS.volume,
         soundInteract: src.soundInteract !== false,
