@@ -2648,6 +2648,7 @@
         cloudQuotaReset: true,
         cloudQuotaPokeClear: true,
         debugRpcAudit: true,
+        autoAvoidRightSidebar: false,
         scheduleMode: 'workday',
         userName: '',
         userBirthday: '02-23',
@@ -2748,7 +2749,9 @@
       assetsDeferred: false,
       wakingUp: false,
       unmounted: false,
-      confirmSessionMute: false
+      confirmSessionMute: false,
+      rightSidebarAvoidActive: false,
+      rightSidebarManualStay: false
     };
 
     let shellAbort = null;
@@ -3573,6 +3576,102 @@
     }
 
     // ---- Component C: Bottom-Right Gemini-tan Corner Widget ----
+    const RIGHT_DOCK_MAX_HDIST_PX = 8;
+    const RIGHT_SIDEBAR_OPEN_MIN_W = 180;
+    const RIGHT_SIDEBAR_KEEP_MIN_W = 100;
+
+    function isBaseAnchorRightDocked(anchor) {
+      const a = anchor || (hud && hud.prefs && hud.prefs.anchor);
+      if (!a || a.hAnchor === 'left') return false;
+      const hDist = Number(a.hDist);
+      return !Number.isFinite(hDist) || hDist <= RIGHT_DOCK_MAX_HDIST_PX;
+    }
+
+    function findMainChatComposerOrView() {
+      const urlCid = extractUrlConvId();
+      const mainCid = getEffectiveMainConvId();
+      const targetCid = urlCid || mainCid;
+      const activeView = targetCid ? getActiveConversationView(targetCid) : null;
+      if (activeView) {
+        const innerBox = findMainViewEl(
+          '[data-testid="agent-input-box"], [data-testid="interaction-takeover-card"]',
+          activeView,
+          targetCid
+        );
+        return { anchorEl: innerBox || activeView, activeView, urlCid };
+      }
+      const isBlankMainInput = (el) => {
+        if (!el) return false;
+        if (typeof el.closest === 'function') {
+          if (el.closest(SIDECAR_BOX_SELECTOR)) return false;
+          const nearCas = el.closest('[data-cascade-id]');
+          if (nearCas && normalizeCascadeIdAttr(nearCas) !== '') return false;
+        }
+        return true;
+      };
+      const visInputs = queryVisibleAll('[data-testid="agent-input-box"]');
+      const blankInput = visInputs.find(isBlankMainInput) || null;
+      return { anchorEl: blankInput, activeView: null, urlCid };
+    }
+
+    /**
+     * 探测右侧边栏/分屏是否开启（三态输出）：
+     * - true: 明确侦测到右侧独立立柱面板
+     * - false: 明确无右侧立柱面板（含单栏对话、空白首页、Split Down、插件/自动化页）
+     * - null: 窗口极窄或 /c/<id> 路由切换 DOM 瞬时未挂载，调用方应保持上一拍电平不变
+     */
+    function detectRightSidebarOpenState(currentlyActive) {
+      try {
+        if (document.hidden || typeof document.elementsFromPoint !== 'function') return null;
+        const vw = window.innerWidth || 0;
+        const vh = window.innerHeight || 0;
+        if (vw < 480 || vh < 260) return null;
+
+        const { anchorEl, urlCid } = findMainChatComposerOrView();
+        if (!anchorEl) {
+          // /c/<uuid> 路由下主容器暂缺属于切会话过渡帧，保态防抽搐；非会话路由（插件/自动化等）视为无右栏归位
+          return urlCid ? null : false;
+        }
+        const mainRect = anchorEl.getBoundingClientRect();
+        if (mainRect.width < 40 || mainRect.height < 16) return null;
+
+        const minPanelW = currentlyActive ? RIGHT_SIDEBAR_KEEP_MIN_W : RIGHT_SIDEBAR_OPEN_MIN_W;
+        const probeX = Math.max(1, vw - 28);
+        const probeY = Math.round(vh * 0.5);
+        const petRoot = document.getElementById(IDS.petRoot);
+        const stack = document.elementsFromPoint(probeX, probeY);
+
+        for (let i = 0; i < stack.length; i++) {
+          const el = stack[i];
+          if (!el || el === document.body || el === document.documentElement) continue;
+          if (petRoot && (el === petRoot || petRoot.contains(el))) continue;
+          // 凡包裹主输入框/主视图的外层容器（#root、主工作区全宽背景卡、conversation-view 自身）一律跳过
+          if (typeof el.contains === 'function' && el.contains(anchorEl)) continue;
+
+          const r = el.getBoundingClientRect();
+          if (r.right < vw - 40) continue;
+          if (r.width < minPanelW) continue;
+          // 必须为纵向贯穿上下半屏的立柱面板（过滤右上角小型下拉菜单/Toast 以及 Split Down 下半屏窗格）
+          if (r.top > vh * 0.32 || r.bottom < vh * 0.72 || r.height < vh * 0.45) continue;
+
+          // 判据 A（挤压式分栏：工作区右栏 / Artifact / /btw / 子代理 Tab / Split Right）：右栏左缘位于主对话控件右缘以右
+          if (r.left >= mainRect.right - 20) {
+            return true;
+          }
+          // 判据 B（窄窗全高浮层抽屉兜底）：脱离文档流盖在右侧，左缘显著位于主对话左缘以右且未铺满全屏
+          if (r.left >= mainRect.left + 80 && r.width <= vw * 0.72) {
+            const pos = window.getComputedStyle(el).position;
+            if (pos === 'fixed' || pos === 'absolute') {
+              return true;
+            }
+          }
+        }
+        return false;
+      } catch {
+        return null;
+      }
+    }
+
     function computeAnchorFromRect(left, top, size) {
       const vw = Math.max(200, window.innerWidth || 1280);
       const vh = Math.max(200, window.innerHeight || 800);
@@ -3964,6 +4063,24 @@
       try { ipcRenderer.send('geminitan-hud:clear-cloud-star'); } catch {}
     }
 
+    function isRightSidebarAvoidEffective() {
+      return Boolean(
+        !isMinimizedMode() &&
+        hud.prefs.autoAvoidRightSidebar === true &&
+        isBaseAnchorRightDocked(hud.prefs.anchor) &&
+        hud.rightSidebarAvoidActive &&
+        !hud.rightSidebarManualStay
+      );
+    }
+
+    function getEffectivePetAnchor() {
+      const base = hud.prefs.anchor || { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 };
+      if (isRightSidebarAvoidEffective()) {
+        return { ...base, hAnchor: 'left', hDist: 0 };
+      }
+      return base;
+    }
+
     function applyPetPositionFromAnchor() {
       const root = document.getElementById(IDS.petRoot);
       if (!root) return;
@@ -3973,8 +4090,41 @@
       root.style.setProperty('--agt-bubble-scale', String(bs));
       root.style.setProperty('--agt-star-ratio', String(getBgStarRatio(hud.prefs.bgStarSize)));
       root.style.opacity = String(Math.max(0.35, Math.min(1, Number(hud.prefs.opacity) ?? 1)));
-      const pos = anchorToLeftTop(hud.prefs.anchor, sz);
+      const pos = anchorToLeftTop(getEffectivePetAnchor(), sz);
       setPetLeftTop(pos.left, pos.top);
+    }
+
+    function syncRightSidebarAvoidance(forceImmediate = false) {
+      if (hud.unmounted || isMinimizedMode()) return false;
+      // 99% 默认关闭或未靠右贴边快路径：O(1) 短路归零，零 DOM 探测
+      if (hud.prefs.autoAvoidRightSidebar !== true || !isBaseAnchorRightDocked(hud.prefs.anchor)) {
+        const hadActive = hud.rightSidebarAvoidActive || hud.rightSidebarManualStay;
+        hud.rightSidebarAvoidActive = false;
+        hud.rightSidebarManualStay = false;
+        if (hadActive) applyPetPositionFromAnchor();
+        return false;
+      }
+      const root = document.getElementById(IDS.petRoot);
+      if (!root) return false;
+      // 操作期防抢鼠标：拖拽途中或右键面板打开期间（非用户亲手点开关触发）暂不切换
+      if (!forceImmediate && (root.classList.contains('is-dragging') || Boolean(hud.panelMode))) {
+        return false;
+      }
+      const openState = detectRightSidebarOpenState(hud.rightSidebarAvoidActive);
+      if (openState === null) return false;
+
+      // 稳态电平自愈锚点：一旦确认右边栏已关闭，无条件解除本轮手动留右豁免
+      if (openState === false && hud.rightSidebarManualStay) {
+        hud.rightSidebarManualStay = false;
+      }
+      const prevEffective = isRightSidebarAvoidEffective();
+      hud.rightSidebarAvoidActive = openState;
+      const nextEffective = isRightSidebarAvoidEffective();
+      if (prevEffective !== nextEffective) {
+        applyPetPositionFromAnchor();
+        return true;
+      }
+      return false;
     }
 
     const VALID_WAIT_KINDS = new Set(['question', 'permission', 'command', 'browser', 'review']);
@@ -6328,6 +6478,9 @@
         panel.classList.toggle('is-light', isHostLightTheme(panel));
       }
       root.classList.toggle('is-panel-open', Boolean(hud.panelMode));
+      if (!hud.panelMode) {
+        syncRightSidebarAvoidance(false);
+      }
       if (hud.panelMode === 'card') {
         renderTelemetryCard();
       } else if (hud.panelMode === 'history') {
@@ -7431,6 +7584,7 @@
         const curCloudReset = p.cloudQuotaReset !== false;
         const curCloudPoke = p.cloudQuotaPokeClear !== false;
         const curRpcAudit = p.debugRpcAudit !== false;
+        const curAutoAvoidRight = p.autoAvoidRightSidebar === true;
 
         tabHtml = `
           <div class="agt-set-row is-first">
@@ -7455,6 +7609,14 @@
             <div class="agt-set-hint">${curPollMs === 1000
               ? '轻微减少磁盘读写，报告与姿态切换可能略微迟滞'
               : '高频读取纯本地状态（零网络请求），动画与报告响应最快'}</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label is-tight">
+              <span>↔️ 右侧边栏自动避让</span>
+              ${renderSwitchHtml('data-agt-toggle', 'autoAvoidRightSidebar', curAutoAvoidRight)}
+            </div>
+            <div class="agt-set-hint">开启后，当挂件贴靠窗口右边缘且右侧展开边栏或分屏时自动翻转至左侧，关闭边栏后恢复</div>
           </div>
 
           <div class="agt-set-row">
@@ -7755,8 +7917,42 @@
         if (cy < vh * 0.25) targetT = 36;
         else if (cy > vh * 0.75) targetT = vh - sz;
 
+        const wasAvoiding = isRightSidebarAvoidEffective();
         const finalPos = setPetLeftTop(targetL, targetT) || { left: targetL, top: targetT };
         const newAnchor = computeAnchorFromRect(finalPos.left, finalPos.top, sz);
+
+        if (wasAvoiding) {
+          if (cx < vw * 0.25) {
+            // 避让在左边缘期间仅做纵向高度微调：保留原右侧基准 hAnchor/hDist，避免关右栏后卡死在左侧
+            const prevBase = hud.prefs.anchor || { v: 2, hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 };
+            savePrefsPatch({
+              anchor: {
+                v: 2,
+                hAnchor: 'right',
+                hDist: Math.min(RIGHT_DOCK_MAX_HDIST_PX, Math.max(0, Number(prevBase.hDist) || 0)),
+                vAnchor: newAnchor.vAnchor,
+                vDist: newAnchor.vDist
+              }
+            });
+            return;
+          }
+          if (cx > vw * 0.75) {
+            // 右栏仍开着但用户亲手拖回右边缘：保存右侧锚点并激活单轮留右豁免（右栏关闭后自动自愈复位）
+            hud.rightSidebarManualStay = true;
+            savePrefsPatch({ anchor: newAnchor });
+            return;
+          }
+          // 拖至中间悬空区（非贴右边缘）：退出避让并照实保存中间锚点
+          hud.rightSidebarAvoidActive = false;
+          hud.rightSidebarManualStay = false;
+          savePrefsPatch({ anchor: newAnchor });
+          return;
+        }
+
+        if (!isBaseAnchorRightDocked(newAnchor)) {
+          hud.rightSidebarAvoidActive = false;
+          hud.rightSidebarManualStay = false;
+        }
         savePrefsPatch({ anchor: newAnchor });
       }
 
@@ -8329,6 +8525,17 @@
           } else if (key === 'debugRpcAudit') {
             savePrefsPatch({ debugRpcAudit: hud.prefs.debugRpcAudit === false });
             renderSettingsPanel(false);
+          } else if (key === 'autoAvoidRightSidebar') {
+            const next = hud.prefs.autoAvoidRightSidebar !== true;
+            hud.rightSidebarManualStay = false;
+            if (!next) {
+              hud.rightSidebarAvoidActive = false;
+            }
+            savePrefsPatch({ autoAvoidRightSidebar: next });
+            if (next) {
+              syncRightSidebarAvoidance(true);
+            }
+            renderSettingsPanel(false);
           }
           return;
         }
@@ -8831,6 +9038,7 @@
         if (mountStatsBarOnly()) updateStatsBar();
         syncThinkingTransition();
         updatePetPoseDom();
+        syncRightSidebarAvoidance(false);
         if (!switched) {
           void refreshContextOnly();
         }
@@ -9077,6 +9285,7 @@
           syncThinkingQuotaTimer();
           syncLocalCountdownTimer();
           updateStatsBar();
+          syncRightSidebarAvoidance(false);
           updatePetWidget();
           void refreshContextOnly();
           scheduleIdleBubbleAutoPop(5000);
@@ -9195,6 +9404,8 @@
       }
       hud.curPose = 'idle';
       syncMinimizedDomState();
+      hud.rightSidebarAvoidActive = false;
+      hud.rightSidebarManualStay = false;
       applyPetPositionFromAnchor();
 
       if (!fromBroadcast) {
@@ -9271,6 +9482,7 @@
       hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
       bindActiveDomLifecycle();
       syncActiveConversation(true);
+      syncRightSidebarAvoidance(true);
       syncVisibilityToMain();
       ensureStatsBar();
       startOrSyncContextPollTimer();
@@ -9407,6 +9619,7 @@
         }
         const prevMin = isMinimizedMode();
         const nextMin = nextPrefs.minimized === true;
+        const prevAutoAvoid = hud.prefs.autoAvoidRightSidebar === true;
         const safePats = Math.max(Number(hud.prefs.patCount) || 0, Number(nextPrefs.patCount) || 0);
         const patCount = hud.patSaveTimer ? safePats : (Number(nextPrefs.patCount) || 0);
         hud.prefs = { ...hud.prefs, ...nextPrefs, patCount, minimized: prevMin };
@@ -9421,6 +9634,13 @@
         if (prevMin && !nextMin) {
           void exitMinimizedMode(true);
           return;
+        }
+        const nextAutoAvoid = hud.prefs.autoAvoidRightSidebar === true;
+        if (prevAutoAvoid !== nextAutoAvoid) {
+          hud.rightSidebarManualStay = false;
+        }
+        if (!prevMin) {
+          syncRightSidebarAvoidance(prevAutoAvoid !== nextAutoAvoid);
         }
         applyPetPositionFromAnchor();
         if (!prevMin) {
@@ -9496,7 +9716,13 @@
           resizeDebounceTimer = setTimeout(() => {
             resizeDebounceTimer = null;
             if (!hud.unmounted) {
-              requestAnimationFrame(applyPetPositionFromAnchor);
+              requestAnimationFrame(() => {
+                if (!hud.unmounted) {
+                  if (!syncRightSidebarAvoidance(false)) {
+                    applyPetPositionFromAnchor();
+                  }
+                }
+              });
             }
           }, 90);
         }, { signal: shellSig });
@@ -9515,6 +9741,7 @@
         void refreshContextOnly();
         void requestQuotaUpdate('boot-init');
         scheduleIdleBubbleAutoPop(5000);
+        syncRightSidebarAvoidance(true);
         startOrSyncContextPollTimer();
       };
 
