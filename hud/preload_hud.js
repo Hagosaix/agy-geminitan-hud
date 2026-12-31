@@ -136,7 +136,14 @@
   --agt-tier-na: #94A3B8;
 }
 #${IDS.stats}.is-light,
-#${IDS.petRoot} .agt-panel.is-light,
+#${IDS.petRoot} .agt-panel.is-light {
+  --agt-tier-1: #2563EB;
+  --agt-tier-2: #059669;
+  --agt-tier-3: #CA8A04;
+  --agt-tier-4: #EA580C;
+  --agt-tier-5: #DC2626;
+  --agt-tier-na: #64748B;
+}
 #${IDS.petRoot} .agt-thought-wrap {
   --agt-tier-1: #2563EB;
   --agt-tier-2: #059669;
@@ -144,6 +151,74 @@
   --agt-tier-4: #EA580C;
   --agt-tier-5: #DC2626;
   --agt-tier-na: #64748B;
+  --agt-th-fill: #FFFFFF;
+  --agt-th-fill-op: 1;
+  --agt-th-stroke: #4F5D95;
+  --agt-th-title: #3B4B8C;
+  --agt-th-line: #33418C;
+  --agt-th-label: #5B6B88;
+  --agt-th-quote: #64748B;
+  --agt-th-sep: rgba(100, 116, 139, 0.65);
+  --agt-th-ask: #0E7490;
+  --agt-th-memorial: #7C3AED;
+  --agt-th-alert: #D97706;
+}
+#${IDS.petRoot} .agt-thought-wrap[data-palette="classic"] {
+  --agt-th-fill-op: 0.96;
+}
+#${IDS.petRoot} .agt-thought-wrap[data-palette="flexoki_std"] {
+  --agt-th-fill: #FFFCF0;
+  --agt-th-stroke: #4D5B91;
+  --agt-th-title: #374685;
+  --agt-th-line: #303E7A;
+  --agt-th-label: #56647E;
+  --agt-th-quote: #5E6A7E;
+  --agt-tier-na: #5E6A7E;
+  --agt-tier-3: #A16207;
+  --agt-th-sep: rgba(94, 106, 126, 0.62);
+}
+#${IDS.petRoot} .agt-thought-wrap[data-palette="flexoki_eye"] {
+  --agt-th-fill: #F2F0E5;
+  --agt-th-stroke: #4A5688;
+  --agt-th-title: #313F78;
+  --agt-th-line: #2A376E;
+  --agt-th-label: #525E75;
+  --agt-th-quote: #596478;
+  --agt-tier-na: #596478;
+  --agt-tier-3: #A16207;
+  --agt-th-sep: rgba(89, 100, 120, 0.62);
+}
+#${IDS.petRoot} .agt-thought-wrap[data-palette="cool_white"] {
+  --agt-th-fill: #E6ECF5;
+  --agt-th-stroke: #4E5E96;
+  --agt-th-title: #2E3D7A;
+  --agt-th-line: #283673;
+  --agt-th-label: #4D5D78;
+  --agt-th-quote: #52627A;
+  --agt-tier-na: #52627A;
+  --agt-tier-3: #A16207;
+  --agt-th-sep: rgba(82, 98, 122, 0.60);
+}
+#${IDS.petRoot} .agt-thought-wrap[data-palette="night_gray"] {
+  --agt-th-fill: #D6DFEC;
+  --agt-th-stroke: #495990;
+  --agt-th-title: #233169;
+  --agt-th-line: #1E2B61;
+  --agt-th-label: #41506B;
+  --agt-th-quote: #475569;
+  --agt-th-sep: rgba(71, 85, 105, 0.62);
+  --agt-tier-1: #1D4ED8;
+  --agt-tier-2: #047857;
+  --agt-tier-3: #A16207;
+  --agt-tier-4: #C2410C;
+  --agt-tier-5: #B91C1C;
+  --agt-tier-na: #475569;
+  --agt-th-ask: #155E75;
+  --agt-th-memorial: #6D28D9;
+  --agt-th-alert: #B45309;
+}
+#${IDS.petRoot} .agt-thought-wrap.is-host-light {
+  --agt-th-stroke: #293978;
 }
 .agt-t1 { color: var(--agt-tier-1); }
 .agt-t2 { color: var(--agt-tier-2); }
@@ -234,6 +309,22 @@
   color: #fff;
   border-color: #7c3aed;
 }
+.agt-chip.is-pal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+}
+.agt-pal-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2.5px;
+  border: 1px solid rgba(15, 23, 42, 0.28);
+  flex-shrink: 0;
+}
+.agt-chip.is-active .agt-pal-dot {
+  border-color: rgba(255, 255, 255, 0.65);
+}
 .agt-chip.agt-chip-danger {
   color: #F87171;
   border-color: rgba(248, 113, 113, 0.48);
@@ -275,6 +366,7 @@
 #${IDS.petRoot}.is-no-transition .agt-bg-star,
 #${IDS.petRoot}.is-no-transition .agt-thought-wrap,
 #${IDS.petRoot}.is-no-transition .agt-thought-svg,
+#${IDS.petRoot}.is-no-transition .agt-flip-badge,
 #${IDS.petRoot}.is-no-transition .agt-panel {
   transition: none !important;
 }
@@ -765,16 +857,13 @@
   transition: transform 0.26s ease 0.12s, filter 0.2s ease;
 }
 #${IDS.petRoot} .agt-thought-svg ellipse {
-  fill: #FFFFFF;
-  fill-opacity: 0.96;
-  stroke: #4F5D95;
-  transition: stroke 0.2s ease;
+  fill: var(--agt-th-fill);
+  fill-opacity: var(--agt-th-fill-op);
+  stroke: var(--agt-th-stroke);
+  transition: fill 0.2s ease, fill-opacity 0.2s ease, stroke 0.2s ease;
 }
 #${IDS.petRoot} .agt-thought-wrap.is-host-light .agt-thought-svg {
   filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.14));
-}
-#${IDS.petRoot} .agt-thought-wrap.is-host-light .agt-thought-svg ellipse {
-  stroke: #293978;
 }
 #${IDS.petRoot}.is-left .agt-thought-svg {
   transform: scaleX(-1);
@@ -784,6 +873,112 @@
 }
 #${IDS.petRoot}.is-top.is-left .agt-thought-svg {
   transform: scale(-1, -1);
+}
+#${IDS.petRoot} .agt-flip-badge {
+  position: absolute;
+  left: 91.3%;
+  top: 51.9%;
+  width: calc(23px * var(--agt-bubble-scale, 1));
+  height: calc(18px * var(--agt-bubble-scale, 1));
+  transform: translate(-50%, -50%) perspective(180px) rotateY(0deg) scale(1);
+  cursor: pointer;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 1;
+  transition:
+    opacity 0.18s ease,
+    transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1),
+    top 0.2s ease;
+}
+#${IDS.petRoot}.is-bubble-open:not(.is-panel-open) .agt-flip-badge:not(.is-hidden) {
+  pointer-events: auto;
+}
+#${IDS.petRoot}.is-top .agt-flip-badge {
+  top: 76.9%;
+}
+#${IDS.petRoot} .agt-flip-badge.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) perspective(180px) rotateY(70deg) scale(0.72);
+}
+#${IDS.petRoot} .agt-flip-badge.is-back:not(.is-hidden) {
+  opacity: 0.72;
+  transform: translate(-50%, -50%) perspective(180px) rotateY(180deg) scale(0.95);
+}
+#${IDS.petRoot} .agt-flip-badge.is-snap,
+#${IDS.petRoot} .agt-flip-badge.is-snap .agt-fb-front,
+#${IDS.petRoot} .agt-flip-badge.is-snap .agt-fb-back {
+  transition: none !important;
+}
+#${IDS.petRoot} .agt-flip-badge svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+#${IDS.petRoot} .agt-flip-badge .agt-fb-disc {
+  fill: var(--agt-th-fill);
+  fill-opacity: var(--agt-th-fill-op);
+  stroke: var(--agt-th-stroke);
+  stroke-width: 2.5;
+  transition: fill 0.2s ease, fill-opacity 0.2s ease, stroke 0.2s ease;
+}
+#${IDS.petRoot} .agt-flip-badge .agt-fb-dot {
+  fill: var(--agt-th-stroke);
+  stroke: none;
+  transition: fill 0.2s ease;
+}
+#${IDS.petRoot} .agt-flip-badge .agt-fb-glyph {
+  fill: none;
+  stroke: var(--agt-th-stroke);
+  stroke-width: 2.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.2s ease;
+}
+#${IDS.petRoot} .agt-flip-badge .agt-fb-front,
+#${IDS.petRoot} .agt-flip-badge .agt-fb-back {
+  transition: opacity 0.14s ease;
+}
+#${IDS.petRoot} .agt-flip-badge .agt-fb-back {
+  opacity: 0;
+}
+#${IDS.petRoot} .agt-flip-badge.is-back .agt-fb-front {
+  opacity: 0;
+}
+#${IDS.petRoot} .agt-flip-badge.is-back .agt-fb-back {
+  opacity: 1;
+}
+@keyframes agtBadgeRock {
+  0%   { transform: scale(1) rotate(0deg); }
+  28%  { transform: scale(1.14) rotate(-14deg); }
+  58%  { transform: scale(1.13) rotate(11deg); }
+  82%  { transform: scale(1.10) rotate(-4deg); }
+  100% { transform: scale(1.10) rotate(0deg); }
+}
+@keyframes agtDotWave {
+  0%, 100% { transform: translateY(0); }
+  45%      { transform: translateY(-2.4px); }
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge:not(.is-hidden):not(.is-back) svg {
+  animation: agtBadgeRock 0.42s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge:not(.is-hidden):not(.is-back) .agt-fb-dot.d1 {
+  animation: agtDotWave 0.34s ease 0.02s 1;
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge:not(.is-hidden):not(.is-back) .agt-fb-dot.d2 {
+  animation: agtDotWave 0.34s ease 0.09s 1;
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge:not(.is-hidden):not(.is-back) .agt-fb-dot.d3 {
+  animation: agtDotWave 0.34s ease 0.16s 1;
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge.is-back:not(.is-hidden) {
+  opacity: 1;
+}
+#${IDS.petRoot} .agt-thought-wrap:has(.agt-thought-hit:hover, .agt-flip-badge:hover) .agt-flip-badge.is-back:not(.is-hidden) svg {
+  transform: scale(1.1) rotate(-12deg);
 }
 #${IDS.petRoot} .agt-thought-hit {
   position: absolute;
@@ -829,21 +1024,21 @@
 .agt-th-think-head {
   font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 800;
-  color: #2563EB;
+  color: var(--agt-tier-1);
   line-height: 1.2;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 .agt-th-think-head.is-deep {
-  color: #EA580C;
+  color: var(--agt-tier-4);
 }
 .agt-th-think-head.is-ask {
-  color: #0E7490;
+  color: var(--agt-th-ask);
 }
 .agt-th-line,
 .agt-th-think-line {
   font-weight: 800;
-  color: #33418C;
+  color: var(--agt-th-line);
   line-height: 1.35;
   word-break: break-word;
   max-width: 100%;
@@ -861,7 +1056,7 @@
 .agt-th-title {
   font-size: calc(10.5px * var(--agt-bubble-scale, 1));
   font-weight: 800;
-  color: #3B4B8C;
+  color: var(--agt-th-title);
   line-height: 1.2;
   letter-spacing: 0.02em;
   margin-bottom: calc(2px * var(--agt-bubble-scale, 1));
@@ -870,8 +1065,8 @@
   line-height: 1.18;
   margin-bottom: calc(0.5px * var(--agt-bubble-scale, 1));
 }
-.agt-th-title.is-canceled { color: #64748B; }
-.agt-th-title.is-error { color: #DC2626; }
+.agt-th-title.is-canceled { color: var(--agt-tier-na); }
+.agt-th-title.is-error { color: var(--agt-tier-5); }
 .agt-th-row {
   display: inline-flex;
   align-items: baseline;
@@ -889,7 +1084,7 @@
 .agt-th-label {
   font-size: calc(9.5px * var(--agt-bubble-scale, 1));
   font-weight: 700;
-  color: #5B6B88;
+  color: var(--agt-th-label);
   margin-right: calc(6px * var(--agt-bubble-scale, 1));
 }
 .agt-th-label.is-cost {
@@ -901,7 +1096,7 @@
   margin-right: calc(4px * var(--agt-bubble-scale, 1));
 }
 .agt-th-rep-label {
-  color: #5B6B88;
+  color: var(--agt-th-label);
 }
 .agt-th-val-lg {
   font-size: calc(15.5px * var(--agt-bubble-scale, 1));
@@ -925,19 +1120,19 @@
 .agt-th-unit {
   font-size: 0.6em;
   font-weight: 700;
-  color: #5B6B88;
+  color: var(--agt-th-label);
   letter-spacing: 0;
   margin-left: calc(1px * var(--agt-bubble-scale, 1));
 }
 .agt-th-sep {
-  color: rgba(100, 116, 139, 0.65);
+  color: var(--agt-th-sep);
   font-weight: 700;
   margin: 0 calc(2px * var(--agt-bubble-scale, 1));
 }
 .agt-th-quote {
   font-size: calc(8.5px * var(--agt-bubble-scale, 1));
   font-weight: 500;
-  color: #64748B;
+  color: var(--agt-th-quote);
   line-height: 1.25;
   max-width: 94%;
   overflow: hidden;
@@ -945,11 +1140,11 @@
   white-space: nowrap;
 }
 .agt-th-quote.is-memorial {
-  color: #7C3AED;
+  color: var(--agt-th-memorial);
   font-weight: 600;
 }
 .agt-th-quote.is-alert {
-  color: #D97706;
+  color: var(--agt-th-alert);
   font-weight: 600;
 }
 .agt-th-rep-cost-val {
@@ -968,7 +1163,7 @@
 .agt-th-rep-rem {
   font-size: calc(10px * var(--agt-bubble-scale, 1));
   font-weight: 700;
-  color: #5B6B88;
+  color: var(--agt-th-label);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   margin-bottom: calc(1px * var(--agt-bubble-scale, 1));
@@ -980,7 +1175,7 @@
 .agt-th-rep-total {
   font-size: calc(8.5px * var(--agt-bubble-scale, 1));
   font-weight: 600;
-  color: #64748B;
+  color: var(--agt-th-quote);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
@@ -988,7 +1183,7 @@
   gap: calc(5px * var(--agt-bubble-scale, 1));
 }
 .agt-th-rep-delta {
-  color: #64748B;
+  color: var(--agt-th-quote);
   font-weight: 600;
 }
 #${IDS.petRoot} .agt-thought-hit.is-report.is-no-quota {
@@ -1512,8 +1707,8 @@
 .agt-tab-bar {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
   padding: 2px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--foreground, #fff) 6%, transparent);
@@ -1991,6 +2186,15 @@
   #${IDS.petRoot} .agt-bg-star:not([data-state="hidden"]):not([data-state^="cloud_"]) svg {
     animation: none !important;
     filter: drop-shadow(0 0 6px var(--glow-color));
+  }
+  #${IDS.petRoot} .agt-flip-badge,
+  #${IDS.petRoot} .agt-flip-badge svg,
+  #${IDS.petRoot} .agt-flip-badge .agt-fb-dot {
+    animation: none !important;
+    transition: opacity 0.15s ease !important;
+  }
+  #${IDS.petRoot} .agt-flip-badge svg {
+    transform: none !important;
   }
 }
 
@@ -2631,8 +2835,55 @@
     const MINIMIZED_STAR_SIZE = 28;
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
+    const BUBBLE_PALETTE_LIST = [
+      {
+        key: 'auto',
+        label: '自动',
+        swatch: 'linear-gradient(135deg, #FFFCF0 50%, #E6ECF5 50%)',
+        hint: '随宿主亮暗主题自动切换：亮色使用「Flexoki标准白」，暗色使用「冷白」'
+      },
+      {
+        key: 'pure_white',
+        label: '纯白',
+        swatch: '#FFFFFF',
+        hint: '正宗不透底纯白（#FFFFFF），纸墨反差最锐利，适合亮色环境'
+      },
+      {
+        key: 'classic',
+        label: '经典白',
+        swatch: '#F5F6F8',
+        hint: 'v0.7 ~ v0.10 经典白色（#FFFFFF 叠 4% 微透底，暗色下呈 #F6F6F7 浅灰白）'
+      },
+      {
+        key: 'flexoki_std',
+        label: 'Flexoki标准白',
+        swatch: '#FFFCF0',
+        hint: 'Flexoki 配色方案屏幕护眼标准纸白（#FFFCF0），滤除冷白刺眼蓝峰，温润通透'
+      },
+      {
+        key: 'flexoki_eye',
+        label: 'Flexoki护眼白',
+        swatch: '#F2F0E5',
+        hint: 'Flexoki 配色方案 Base-50 暖羊皮白（#F2F0E5），电纸书级柔和纸感，久看不累'
+      },
+      {
+        key: 'cool_white',
+        label: '冷白',
+        swatch: '#E6ECF5',
+        hint: '融入淡靛蓝调抑制纯白眩光（#E6ECF5），保留清爽漫画感，暗黑模式推荐'
+      },
+      {
+        key: 'night_gray',
+        label: '夜间灰',
+        swatch: '#D6DFEC',
+        hint: '较冷白更暗的低刺激度灰纸底（#D6DFEC），深夜暗黑环境深度护眼推荐'
+      }
+    ];
+    const BUBBLE_PALETTE_KEYS = BUBBLE_PALETTE_LIST.map((it) => it.key);
+    const BUBBLE_PALETTE_HINTS = Object.fromEntries(BUBBLE_PALETTE_LIST.map((it) => [it.key, it.hint]));
+
     const hud = {
-      pluginVersion: '0.10.13+1231',
+      pluginVersion: '0.10.14+0101',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2640,6 +2891,8 @@
         showStatsBar: true,
         size: 112,
         bubbleScale: 1,
+        bubbleFlipHint: true,
+        bubblePalette: 'auto',
         bgStarEnabled: true,
         bgStarSize: 'lg',
         opacity: 1,
@@ -2727,7 +2980,7 @@
       idleAutoPopTimer: null,
       doneSilentClearTimer: null,
       scheduleDirtyForStage1: false,
-      settingsTab: 'basic', // 'basic' | 'session' | 'sound' | 'advanced'
+      settingsTab: 'basic', // 'basic' | 'feature' | 'style' | 'sound' | 'advanced'
       rawUserNameInput: '',
       lastNonZeroIdleSec: 30,
       lastNonZeroThinkSec: 8,
@@ -5942,8 +6195,10 @@
       if (!root) return;
       const wrap = root.querySelector('.agt-thought-wrap');
       const hit = root.querySelector('.agt-thought-hit');
-      if (wrap && hud.bubbleStage > 0) {
-        wrap.classList.toggle('is-host-light', isHostLightTheme(wrap));
+      const flipBadge = root.querySelector('.agt-flip-badge');
+      const wasBubbleOpen = root.classList.contains('is-bubble-open');
+      if (wrap) {
+        syncBubblePaletteDom(wrap);
       }
       root.classList.toggle('is-bubble-open', hud.bubbleStage > 0);
       syncLocalCountdownTimer();
@@ -5973,6 +6228,31 @@
       const isNoQuotaReport = isStage3ReportFront && Boolean(hud.turnSummary.quotaHidden || hud.prefs.turnQuotaMode === 'off');
       const isFlippedBack = hud.bubbleStage === 2 || (hud.bubbleStage === 3 && hud.stage3Flipped);
       const isThinkingStage = hud.bubbleStage === 4;
+      const showFlipBadge =
+        hud.prefs.bubbleFlipHint !== false &&
+        (hud.bubbleStage === 1 ||
+          hud.bubbleStage === 2 ||
+          (hud.bubbleStage === 3 && (Boolean(hud.turnSummary) || hud.stage3Flipped)));
+      if (flipBadge) {
+        const wantHidden = !showFlipBadge;
+        const wantBack = showFlipBadge ? isFlippedBack : flipBadge.classList.contains('is-back');
+        const badgeChanged =
+          flipBadge.classList.contains('is-hidden') !== wantHidden ||
+          flipBadge.classList.contains('is-back') !== wantBack;
+        if (badgeChanged) {
+          if (!wasBubbleOpen) {
+            flipBadge.classList.add('is-snap');
+          }
+          flipBadge.classList.toggle('is-hidden', wantHidden);
+          if (showFlipBadge) {
+            flipBadge.classList.toggle('is-back', isFlippedBack);
+          }
+          if (!wasBubbleOpen) {
+            void flipBadge.offsetWidth;
+            flipBadge.classList.remove('is-snap');
+          }
+        }
+      }
       let hasStage1PaceArr = false;
 
       const buildInner = () => {
@@ -6439,13 +6719,34 @@
       return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     }
 
+    function resolveEffectiveBubblePalette(isHostLight) {
+      const raw = hud.prefs && BUBBLE_PALETTE_KEYS.includes(hud.prefs.bubblePalette)
+        ? hud.prefs.bubblePalette
+        : 'auto';
+      if (raw === 'auto') {
+        return isHostLight ? 'flexoki_std' : 'cool_white';
+      }
+      return raw;
+    }
+
+    function syncBubblePaletteDom(wrapEl) {
+      const wrap = wrapEl || document.querySelector(`#${IDS.petRoot} .agt-thought-wrap`);
+      if (!wrap) return;
+      const hostLight = isHostLightTheme(wrap);
+      wrap.classList.toggle('is-host-light', hostLight);
+      const eff = resolveEffectiveBubblePalette(hostLight);
+      if (wrap.dataset.palette !== eff) {
+        wrap.dataset.palette = eff;
+      }
+    }
+
     function syncHostThemeClasses() {
       const bar = document.getElementById(IDS.stats);
       if (bar) bar.classList.toggle('is-light', isHostLightTheme(bar));
       const panel = document.querySelector(`#${IDS.petRoot} .agt-panel`);
       if (panel) panel.classList.toggle('is-light', isHostLightTheme(panel));
       const thoughtWrap = document.querySelector(`#${IDS.petRoot} .agt-thought-wrap`);
-      if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
+      if (thoughtWrap) syncBubblePaletteDom(thoughtWrap);
       const bgStar = document.querySelector(`#${IDS.petRoot} .agt-bg-star`);
       if (bgStar) bgStar.classList.toggle('is-host-light', isHostLightTheme(bgStar));
     }
@@ -7296,8 +7597,8 @@
       const oldBody = wasSettings ? panel.querySelector('.agt-scroll-body') : null;
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
-      const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.13+1231';
+      const curTab = ['basic', 'feature', 'style', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
+      const pluginVer = hud.pluginVersion || '0.10.14+0101';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -7433,9 +7734,7 @@
             </div>
           </div>
         `;
-      } else if (curTab === 'session') {
-        const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(p.bubbleScale) || 1));
-        const curBubblePct = Math.round(curBubbleScale * 100);
+      } else if (curTab === 'feature') {
         const curIdleAutoPop = p.idleBubbleAutoPop !== false;
         const curIdleAlwaysAutoPop = p.idleBubbleAlwaysAutoPop === true;
         const curBubblePaceShow = p.bubblePaceShow === true;
@@ -7448,34 +7747,9 @@
         const curThinkAutoPop = p.thinkingBubbleAutoPop !== false;
         const curTurnBubble = p.turnCostBubble !== false;
         const curTurnQuota = ['off', 'cache', 'standard'].includes(p.turnQuotaMode) ? p.turnQuotaMode : 'standard';
-        const curCostColor = p.turnCostColor !== false;
-        const curFullRange = p.turnCostFullRange === true;
-        const pair5h = getTurnCostPair('5h');
-        const pairWeek = getTurnCostPair('weekly');
-        const isDefaultTiers =
-          !curFullRange &&
-          pair5h[0] === DEFAULT_TURN_COST_5H[0] &&
-          pair5h[1] === DEFAULT_TURN_COST_5H[1] &&
-          pairWeek[0] === DEFAULT_TURN_COST_WEEK[0] &&
-          pairWeek[1] === DEFAULT_TURN_COST_WEEK[1];
 
         tabHtml = `
           <div class="agt-set-row is-first">
-            <div class="agt-set-label">
-              <span>💭 气泡大小</span>
-              <span class="agt-mono" data-agt-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span>
-            </div>
-            <div class="agt-chip-row">
-              ${[
-                [0.8, '小'],
-                [1.0, '中'],
-                [1.2, '大'],
-                [1.45, '超大']
-              ].map(([sc, lbl]) => `<button type="button" class="agt-chip${Math.abs(curBubbleScale - sc) < 0.03 ? ' is-active' : ''}" data-agt-bubble-size="${sc}">${lbl}</button>`).join('')}
-            </div>
-          </div>
-
-          <div class="agt-set-row">
             <div class="agt-set-label${!curIdleAutoPop ? ' is-tight' : ''}">
               <span>💬 额度气泡自动弹出</span>
               ${renderSwitchHtml('data-agt-toggle', 'idleBubbleAutoPop', curIdleAutoPop)}
@@ -7565,6 +7839,47 @@
               </div>
             ` : '<div class="agt-set-hint">关闭后不展示完成报告且不查询结算额度</div>'}
           </div>
+        `;
+      } else if (curTab === 'style') {
+        const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(p.bubbleScale) || 1));
+        const curBubblePct = Math.round(curBubbleScale * 100);
+        const curPalette = BUBBLE_PALETTE_KEYS.includes(p.bubblePalette) ? p.bubblePalette : 'auto';
+        const curCostColor = p.turnCostColor !== false;
+        const curFullRange = p.turnCostFullRange === true;
+        const pair5h = getTurnCostPair('5h');
+        const pairWeek = getTurnCostPair('weekly');
+        const isDefaultTiers =
+          !curFullRange &&
+          pair5h[0] === DEFAULT_TURN_COST_5H[0] &&
+          pair5h[1] === DEFAULT_TURN_COST_5H[1] &&
+          pairWeek[0] === DEFAULT_TURN_COST_WEEK[0] &&
+          pairWeek[1] === DEFAULT_TURN_COST_WEEK[1];
+
+        tabHtml = `
+          <div class="agt-set-row is-first">
+            <div class="agt-set-label">
+              <span>💭 气泡大小</span>
+              <span class="agt-mono" data-agt-val="bubbleScale">${curBubblePct}% (${Math.round(222 * curBubbleScale)}×${Math.round(152 * curBubbleScale)})</span>
+            </div>
+            <div class="agt-chip-row">
+              ${[
+                [0.8, '小'],
+                [1.0, '中'],
+                [1.2, '大'],
+                [1.45, '超大']
+              ].map(([sc, lbl]) => `<button type="button" class="agt-chip${Math.abs(curBubbleScale - sc) < 0.03 ? ' is-active' : ''}" data-agt-bubble-size="${sc}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label"><span>🖌️ 气泡配色方案</span></div>
+            <div class="agt-chip-row">
+              ${BUBBLE_PALETTE_LIST.map((it) =>
+                `<button type="button" class="agt-chip is-pal${curPalette === it.key ? ' is-active' : ''}" data-agt-bubble-pal="${it.key}"><span class="agt-pal-dot" style="background:${it.swatch};"></span>${esc(it.label)}</button>`
+              ).join('')}
+            </div>
+            <div class="agt-set-hint">${esc(BUBBLE_PALETTE_HINTS[curPalette])}</div>
+          </div>
 
           <div class="agt-set-row">
             <div class="agt-set-label${!curCostColor ? ' is-tight' : ''}">
@@ -7645,6 +7960,7 @@
         const curCloudPoke = p.cloudQuotaPokeClear !== false;
         const curRpcAudit = p.debugRpcAudit !== false;
         const curAutoAvoidRight = p.autoAvoidRightSidebar === true;
+        const curFlipHint = p.bubbleFlipHint !== false;
 
         tabHtml = `
           <div class="agt-set-row is-first">
@@ -7677,6 +7993,14 @@
               ${renderSwitchHtml('data-agt-toggle', 'autoAvoidRightSidebar', curAutoAvoidRight)}
             </div>
             <div class="agt-set-hint">开启后，当挂件贴靠窗口右边缘且右侧展开边栏或分屏时自动翻转至左侧，关闭边栏后恢复</div>
+          </div>
+
+          <div class="agt-set-row">
+            <div class="agt-set-label is-tight">
+              <span>💬 气泡翻页提示</span>
+              ${renderSwitchHtml('data-agt-toggle', 'bubbleFlipHint', curFlipHint)}
+            </div>
+            <div class="agt-set-hint">在待机额度框与完成报告框右下边缘显示「•••」对话翻页小气泡（翻面后变为 ×）</div>
           </div>
 
           <div class="agt-set-row">
@@ -7760,7 +8084,8 @@
           <div class="agt-tab-bar">
             ${[
               ['basic', '基础'],
-              ['session', '会话'],
+              ['feature', '功能'],
+              ['style', '样式'],
               ['sound', '音效'],
               ['advanced', '高级']
             ].map(([k, lbl]) => `<button type="button" class="agt-tab-btn${curTab === k ? ' is-active' : ''}" data-agt-tab="${k}">${lbl}</button>`).join('')}
@@ -7803,6 +8128,7 @@
       syncThinkingTransition();
       updatePetPoseDom();
       updateBgStarDom();
+      syncBubblePaletteDom();
       if (hud.bubbleStage > 0) {
         renderThoughtBubbleContent(false);
       }
@@ -7832,6 +8158,19 @@
               <ellipse cx="150" cy="116" rx="11" ry="7.5" stroke-width="3.2" />
               <ellipse cx="168" cy="134" rx="7" ry="5" stroke-width="3" />
             </svg>
+            <div class="agt-flip-badge is-hidden" aria-hidden="true">
+              <svg viewBox="0 0 28 22" xmlns="http://www.w3.org/2000/svg">
+                <ellipse class="agt-fb-disc" cx="14" cy="11" rx="11.8" ry="8.8" />
+                <g class="agt-fb-front">
+                  <circle class="agt-fb-dot d1" cx="8.4" cy="11" r="1.7" />
+                  <circle class="agt-fb-dot d2" cx="14.0" cy="11" r="1.7" />
+                  <circle class="agt-fb-dot d3" cx="19.6" cy="11" r="1.7" />
+                </g>
+                <g class="agt-fb-back">
+                  <path class="agt-fb-glyph" d="M10.8 7.8L17.2 14.2M17.2 7.8L10.8 14.2" />
+                </g>
+              </svg>
+            </div>
             <div class="agt-thought-hit"></div>
           </div>
 
@@ -7852,7 +8191,7 @@
 
       document.body.appendChild(root);
       const thoughtWrap = root.querySelector('.agt-thought-wrap');
-      if (thoughtWrap) thoughtWrap.classList.toggle('is-host-light', isHostLightTheme(thoughtWrap));
+      if (thoughtWrap) syncBubblePaletteDom(thoughtWrap);
       const bgStar = root.querySelector('.agt-bg-star');
       if (bgStar) {
         bgStar.classList.toggle('is-host-light', isHostLightTheme(root));
@@ -7899,6 +8238,12 @@
       // Bubble left-click: Stage 1 -> Stage 2 (dialogue) -> Close
       if (thoughtHit) {
         thoughtHit.addEventListener('click', (e) => {
+          handleBubbleLeftClick(e);
+        });
+      }
+      const flipBadge = root.querySelector('.agt-flip-badge');
+      if (flipBadge) {
+        flipBadge.addEventListener('click', (e) => {
           handleBubbleLeftClick(e);
         });
       }
@@ -8445,7 +8790,7 @@
         if (tabEl) {
           e.stopPropagation();
           const nextTab = tabEl.getAttribute('data-agt-tab');
-          if (['basic', 'session', 'sound', 'advanced'].includes(nextTab) && hud.settingsTab !== nextTab) {
+          if (['basic', 'feature', 'style', 'sound', 'advanced'].includes(nextTab) && hud.settingsTab !== nextTab) {
             hud.settingsTab = nextTab;
             hud.confirmSessionMute = false;
             renderSettingsPanel(true);
@@ -8598,6 +8943,10 @@
             syncRightSidebarAvoidance(true, true);
             savePrefsPatch({ autoAvoidRightSidebar: next });
             renderSettingsPanel(false);
+          } else if (key === 'bubbleFlipHint') {
+            const next = hud.prefs.bubbleFlipHint === false;
+            savePrefsPatch({ bubbleFlipHint: next });
+            renderSettingsPanel(false);
           }
           return;
         }
@@ -8695,6 +9044,17 @@
           const nextScale = Math.max(0.65, Math.min(1.6, Math.round(Number(bubbleSizeEl.getAttribute('data-agt-bubble-size')) * 100) / 100));
           savePrefsPatch({ bubbleScale: nextScale });
           renderSettingsPanel(false);
+          return;
+        }
+
+        const palEl = e.target && e.target.closest ? e.target.closest('[data-agt-bubble-pal]') : null;
+        if (palEl) {
+          e.stopPropagation();
+          const nextPal = palEl.getAttribute('data-agt-bubble-pal');
+          if (BUBBLE_PALETTE_KEYS.includes(nextPal) && hud.prefs.bubblePalette !== nextPal) {
+            savePrefsPatch({ bubblePalette: nextPal });
+            renderSettingsPanel(false);
+          }
           return;
         }
 

@@ -1,3 +1,36 @@
+# v0.10.14+0101 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.13+1231` 的气泡 7 档纸墨配色方案、气泡翻页小气泡提示与设置面板 5 页签重组更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新功能
+
+### 7 档正极性气泡配色方案（`bubblePalette`）
+- **简述**：在「挂件设置 → 样式」新增 **`🖌️ 气泡配色方案`**，提供 `自动` / `纯白` / `经典白` / `Flexoki标准白` / `Flexoki护眼白` / `冷白` / `夜间灰` 共 7 档正极性漫画纸墨色板。默认 **`自动`** 会随宿主亮暗主题实时切换（亮色主题使用 `Flexoki标准白` `#FFFCF0`，暗色主题使用 `冷白` `#E6ECF5`），亦可手动锁定纯白 `#FFFFFF`、v0.7~v0.10 经典 4% 微透白、Flexoki 护眼暖白 `#F2F0E5` 或深夜护眼夜间灰 `#D6DFEC`（并自动加深文字与数值阶梯对比度）。
+- **开发详述**：
+  - `hud/main_bridge.js`：新增 `BUBBLE_PALETTE_KEYS` 常量，并在 `DEFAULT_PREFS` 与 `normalizePrefs()` 中新增配置项 `bubblePalette`（默认 `'auto'`）。
+  - `hud/preload_hud.js`：使用 CSS 变量（`--agt-th-fill`、`--agt-th-fill-op`、`--agt-th-stroke`、`--agt-th-title`、`--agt-th-line`、`--agt-th-label`、`--agt-th-quote`、`--agt-th-sep`、`--agt-th-ask`、`--agt-th-memorial`、`--agt-th-alert` 及 `night_gray` 专属深阶 `--agt-tier-*`）全面接管 `.agt-thought-wrap` 与 `.agt-thought-svg ellipse` 色板；新增 `BUBBLE_PALETTE_LIST` / `BUBBLE_PALETTE_KEYS` / `BUBBLE_PALETTE_HINTS`、`resolveEffectiveBubblePalette()` 与 `syncBubblePaletteDom()`，接入 `syncHostThemeClasses()`、气泡渲染、挂载初始化与设置面板 `data-agt-bubble-pal` 色块胶囊。
+
+### 气泡右下边缘翻页小气泡（`bubbleFlipHint`）
+- **简述**：待机额度气泡与本轮完成报告气泡的右下弧线边缘默认新增一枚椭圆 **`•••` 对话翻页小气泡**，鼠标悬停气泡或小气泡时触发轻晃与三点波浪提示；点击气泡或小气泡翻至背面时，小气泡 3D 翻转为 **`×`**（再次点击即可收起），忙碌/等待气泡不显示。可在「挂件设置 → 高级 → **`💬 气泡翻页提示`**」随时开关（默认开启）。
+- **开发详述**：
+  - `hud/main_bridge.js`：`DEFAULT_PREFS` 与 `normalizePrefs()` 新增布尔配置项 `bubbleFlipHint`（默认 `true`）。
+  - `hud/preload_hud.js`：在 `.agt-thought-wrap` 内新增 `.agt-flip-badge` 椭圆 SVG 徽标（含 `.agt-fb-disc`、`.agt-fb-front` 三点 `.agt-fb-dot.d1~d3` 与 `.agt-fb-back` 路径 `.agt-fb-glyph`），配套 `@keyframes agtBadgeRock` / `agtDotWave` 悬停动效、3D `rotateY(180deg)` 翻面切换、`.is-snap` 首次展开无闪烁定帧、`.is-top` 贴顶纵坐标适配与 `prefers-reduced-motion` 降级；点击事件直连 `handleBubbleLeftClick()`；在 `renderThoughtBubbleContent()` 中限定仅 Stage 1/2 及含摘要或翻面的 Stage 3 显示，并在「高级」页新增开关。
+
+---
+
+## 改动与调整
+
+### 设置面板 5 页签重组（`基础 / 功能 / 样式 / 音效 / 高级`）与文档同步
+- **简述**：将「⚙️ 挂件设置」底部导航由原来的 4 页签（`基础 / 会话 / 音效 / 高级`）拆分为更清晰的 **5 页签（`基础 / 功能 / 样式 / 音效 / 高级`）**：原「会话」页的交互行为类选项（自动弹出、配速指示与容差、忙碌气泡、完成报告）归入 **`功能`** 页；视觉样式类选项（`💭 气泡大小`、新增 `🖌️ 气泡配色方案` 与 `🎨 消耗预警着色`）统一归入 **`样式`** 页。
+- **开发详述**：
+  - `hud/preload_hud.js`：`.agt-tab-bar` 网格由 `repeat(4, 1fr)` 调整为 `repeat(5, 1fr)`，`hud.settingsTab` 及切换校验白名单更新为 `['basic', 'feature', 'style', 'sound', 'advanced']`，拆分对应渲染分支。
+  - `docs/MANUAL.md` / `docs/RISK_NOTICE.md` / `README.md`：同步 §1.2、§1.3、§4、§5 / §5.1 及相关设置路径引用至「功能」「样式」页签并补充配色与翻页提示说明。
+
+---
+
 # v0.10.13+1231 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.12+1231` 的右侧边栏自动避让功能与使用手册同步更新）。

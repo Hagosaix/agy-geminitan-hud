@@ -20,7 +20,7 @@
       : path.join(os.homedir(), '.gemini', 'antigravity');
     const PLUGIN_DIR = path.join(CONFIG_DIR, 'plugins', 'agy-geminitan-hud');
     const PLUGIN_MANIFEST_PATH = path.join(PLUGIN_DIR, 'plugin.json');
-    const FALLBACK_PLUGIN_VERSION = '0.10.13+1231';
+    const FALLBACK_PLUGIN_VERSION = '0.10.14+0101';
     const PREFS_PATH = path.join(PLUGIN_DIR, 'hud_prefs.json');
     const DAEMON_DIR = path.join(APP_DATA_DIR, 'daemon');
     const BRAIN_DIR = path.join(APP_DATA_DIR, 'brain');
@@ -57,6 +57,16 @@
       ];
     }
 
+    const BUBBLE_PALETTE_KEYS = [
+      'auto',
+      'pure_white',
+      'classic',
+      'flexoki_std',
+      'flexoki_eye',
+      'cool_white',
+      'night_gray'
+    ];
+
     const DEFAULT_PREFS = {
       prefsVersion: 2,
       enabled: true,
@@ -64,6 +74,8 @@
       showStatsBar: true,
       size: 112,
       bubbleScale: 1,
+      bubbleFlipHint: true,
+      bubblePalette: 'auto',
       bgStarEnabled: true,
       bgStarSize: 'lg',
       opacity: 1,
@@ -191,6 +203,8 @@
         showStatsBar: src.showStatsBar !== false,
         size: Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size,
         bubbleScale: Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1,
+        bubbleFlipHint: src.bubbleFlipHint !== false,
+        bubblePalette: BUBBLE_PALETTE_KEYS.includes(src.bubblePalette) ? src.bubblePalette : 'auto',
         bgStarEnabled: src.bgStarEnabled !== false,
         bgStarSize: ['sm', 'md', 'lg', 'xl'].includes(src.bgStarSize) ? src.bgStarSize : DEFAULT_PREFS.bgStarSize,
         opacity: Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1,
