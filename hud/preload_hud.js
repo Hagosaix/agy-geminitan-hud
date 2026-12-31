@@ -265,8 +265,17 @@
   transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1), top 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
+#${IDS.petRoot}.is-avoid-moving {
+  transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1), top 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+}
 #${IDS.petRoot}.is-dragging,
-#${IDS.petRoot}.is-resizing {
+#${IDS.petRoot}.is-resizing,
+#${IDS.petRoot}.is-no-transition,
+#${IDS.petRoot}.is-no-transition .agt-avatar-flip,
+#${IDS.petRoot}.is-no-transition .agt-bg-star,
+#${IDS.petRoot}.is-no-transition .agt-thought-wrap,
+#${IDS.petRoot}.is-no-transition .agt-thought-svg,
+#${IDS.petRoot}.is-no-transition .agt-panel {
   transition: none !important;
 }
 #${IDS.petRoot} *,
@@ -350,6 +359,9 @@
   position: relative;
   transition: transform 0.26s ease;
   pointer-events: none;
+}
+#${IDS.petRoot}.is-avoid-moving .agt-avatar-flip {
+  transition: transform 0.26s ease 0.12s;
 }
 #${IDS.petRoot}.is-left .agt-avatar-flip {
   transform: scaleX(-1);
@@ -460,12 +472,13 @@
 
 /* ---- Cross-Session Four-Pointed Star Indicator ---- */
 #${IDS.petRoot} .agt-bg-star {
+  --agt-star-sz: clamp(14px, calc(var(--agt-size, 112px) * var(--agt-star-ratio, 0.26)), 64px);
   position: absolute;
   top: calc(var(--agt-size, 112px) * 0.05);
   left: calc(var(--agt-size, 112px) * 0.05);
   right: auto;
-  width: clamp(14px, calc(var(--agt-size, 112px) * var(--agt-star-ratio, 0.26)), 64px);
-  height: clamp(14px, calc(var(--agt-size, 112px) * var(--agt-star-ratio, 0.26)), 64px);
+  width: var(--agt-star-sz);
+  height: var(--agt-star-sz);
   z-index: 5;
   display: block;
   opacity: 0;
@@ -483,8 +496,11 @@
   cursor: default;
 }
 #${IDS.petRoot}.is-left .agt-bg-star {
-  left: auto;
-  right: calc(var(--agt-size, 112px) * 0.05);
+  left: calc(100% - var(--agt-size, 112px) * 0.05 - var(--agt-star-sz));
+  right: auto;
+}
+#${IDS.petRoot}.is-avoid-moving .agt-bg-star {
+  transition: opacity 0.5s ease-in-out, left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 #${IDS.petRoot} .agt-bg-star svg {
   width: 100%;
@@ -697,10 +713,12 @@
 
 /* ---- SVG Oval Thought Bubble (Left-Click 3-Step Flow) ---- */
 #${IDS.petRoot} .agt-thought-wrap {
+  --agt-bw: min(calc(222px * var(--agt-bubble-scale, 1)), calc(100vw - 24px));
   position: absolute;
   bottom: calc(100% - 4px);
-  right: 12px;
-  width: min(calc(222px * var(--agt-bubble-scale, 1)), calc(100vw - 24px));
+  left: calc(100% - 12px - var(--agt-bw));
+  right: auto;
+  width: var(--agt-bw);
   height: calc(152px * var(--agt-bubble-scale, 1));
   pointer-events: none;
   opacity: 0;
@@ -713,6 +731,9 @@
   right: auto;
   left: 12px;
   transform-origin: 24% 96%;
+}
+#${IDS.petRoot}.is-avoid-moving .agt-thought-wrap {
+  transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, transform 0.22s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.16s ease, height 0.16s ease;
 }
 #${IDS.petRoot}.is-top .agt-thought-wrap {
   bottom: auto;
@@ -739,6 +760,9 @@
   overflow: visible;
   filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.38));
   transition: transform 0.25s ease, filter 0.2s ease;
+}
+#${IDS.petRoot}.is-avoid-moving .agt-thought-svg {
+  transition: transform 0.26s ease 0.12s, filter 0.2s ease;
 }
 #${IDS.petRoot} .agt-thought-svg ellipse {
   fill: #FFFFFF;
@@ -983,10 +1007,12 @@
 
 /* ---- Right-Click Card (Image 4) & Standalone Settings Popover ---- */
 #${IDS.petRoot} .agt-panel {
+  --agt-pw: min(306px, calc(100vw - 20px));
   position: absolute;
   bottom: calc(100% + 6px);
-  right: 8px;
-  width: 306px;
+  left: calc(100% - 8px - var(--agt-pw));
+  right: auto;
+  width: var(--agt-pw);
   max-width: calc(100vw - 20px);
   max-height: min(76vh, 540px);
   overflow-y: auto;
@@ -1014,6 +1040,9 @@
 #${IDS.petRoot}.is-left .agt-panel {
   right: auto;
   left: 8px;
+}
+#${IDS.petRoot}.is-avoid-moving .agt-panel {
+  transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 #${IDS.petRoot}.is-top .agt-panel {
   bottom: auto;
@@ -2603,7 +2632,7 @@
     const MINIMIZED_STAR_TITLE = 'Gemini-tan 静默待机中（左键连戳 3 下唤醒）';
 
     const hud = {
-      pluginVersion: '0.10.12+1231',
+      pluginVersion: '0.10.13+1231',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -2751,7 +2780,8 @@
       unmounted: false,
       confirmSessionMute: false,
       rightSidebarAvoidActive: false,
-      rightSidebarManualStay: false
+      rightSidebarManualStay: false,
+      avoidAnimUntil: 0
     };
 
     let shellAbort = null;
@@ -4094,13 +4124,43 @@
       setPetLeftTop(pos.left, pos.top);
     }
 
-    function syncRightSidebarAvoidance(forceImmediate = false) {
+    function clearAvoidMovingState(rootEl) {
+      hud.avoidAnimUntil = 0;
+      const r = rootEl || document.getElementById(IDS.petRoot);
+      if (r) r.classList.remove('is-avoid-moving');
+    }
+
+    function applyAvoidPositionTransition(animate = true) {
+      const root = document.getElementById(IDS.petRoot);
+      if (!root) return;
+      if (!animate) {
+        clearAvoidMovingState(root);
+        root.classList.add('is-no-transition');
+        applyPetPositionFromAnchor();
+        void root.offsetWidth;
+        root.classList.remove('is-no-transition');
+        return;
+      }
+      hud.avoidAnimUntil = Date.now() + 560;
+      root.classList.add('is-avoid-moving');
+      applyPetPositionFromAnchor();
+    }
+
+    function syncRightSidebarAvoidance(forceImmediate = false, animate = true) {
+      if (hud.avoidAnimUntil && Date.now() >= hud.avoidAnimUntil) {
+        clearAvoidMovingState();
+      }
       if (hud.unmounted || isMinimizedMode()) return false;
       // 99% 默认关闭或未靠右贴边快路径：O(1) 短路归零，零 DOM 探测
       if (hud.prefs.autoAvoidRightSidebar !== true || !isBaseAnchorRightDocked(hud.prefs.anchor)) {
+        const wasAvoiding = Boolean(hud.rightSidebarAvoidActive && !hud.rightSidebarManualStay);
         const hadActive = hud.rightSidebarAvoidActive || hud.rightSidebarManualStay;
         hud.rightSidebarAvoidActive = false;
         hud.rightSidebarManualStay = false;
+        if (wasAvoiding) {
+          applyAvoidPositionTransition(animate);
+          return true;
+        }
         if (hadActive) applyPetPositionFromAnchor();
         return false;
       }
@@ -4121,7 +4181,7 @@
       hud.rightSidebarAvoidActive = openState;
       const nextEffective = isRightSidebarAvoidEffective();
       if (prevEffective !== nextEffective) {
-        applyPetPositionFromAnchor();
+        applyAvoidPositionTransition(animate);
         return true;
       }
       return false;
@@ -7237,7 +7297,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'session', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.12+1231';
+      const pluginVer = hud.pluginVersion || '0.10.13+1231';
       const p = hud.prefs;
 
       let tabHtml = '';
@@ -7802,6 +7862,11 @@
           }
         });
       }
+      root.addEventListener('transitionend', (e) => {
+        if (e.target === root && e.propertyName === 'left') {
+          clearAvoidMovingState(root);
+        }
+      });
       syncMinimizedDomState();
       applyPetPositionFromAnchor();
 
@@ -7877,6 +7942,7 @@
         if (!drag.moved && dx * dx + dy * dy >= 16) {
           drag.moved = true;
           avatarBtn.classList.remove('is-pressed');
+          clearAvoidMovingState(root);
           root.classList.add('is-dragging');
         }
         if (!drag.moved) return;
@@ -8527,14 +8593,10 @@
             renderSettingsPanel(false);
           } else if (key === 'autoAvoidRightSidebar') {
             const next = hud.prefs.autoAvoidRightSidebar !== true;
+            hud.prefs = { ...hud.prefs, autoAvoidRightSidebar: next };
             hud.rightSidebarManualStay = false;
-            if (!next) {
-              hud.rightSidebarAvoidActive = false;
-            }
+            syncRightSidebarAvoidance(true, true);
             savePrefsPatch({ autoAvoidRightSidebar: next });
-            if (next) {
-              syncRightSidebarAvoidance(true);
-            }
             renderSettingsPanel(false);
           }
           return;
@@ -8713,6 +8775,7 @@
         const kind = range.getAttribute('data-agt-range');
         const val = Number(range.value);
         if (kind === 'size') {
+          clearAvoidMovingState(root);
           root.classList.add('is-resizing');
           hud.prefs.size = val;
           const lbl = root.querySelector('[data-agt-val="size"]');
@@ -9368,6 +9431,7 @@
       hud.wakingUp = false;
       hud.panelMode = '';
       hud.confirmSessionMute = false;
+      hud.avoidAnimUntil = 0;
       hud.bubbleStage = 0;
       bubbleRenderSeq += 1;
       resetDoneFieldsOnly();
@@ -9403,6 +9467,7 @@
         root.setAttribute('data-pose', 'idle');
       }
       hud.curPose = 'idle';
+      clearAvoidMovingState(root);
       syncMinimizedDomState();
       hud.rightSidebarAvoidActive = false;
       hud.rightSidebarManualStay = false;
@@ -9482,7 +9547,7 @@
       hud.lastWindowBlurAt = document.hasFocus() ? 0 : Date.now();
       bindActiveDomLifecycle();
       syncActiveConversation(true);
-      syncRightSidebarAvoidance(true);
+      syncRightSidebarAvoidance(true, false);
       syncVisibilityToMain();
       ensureStatsBar();
       startOrSyncContextPollTimer();
@@ -9508,6 +9573,7 @@
       bubbleRenderSeq += 1;
       hud.panelMode = '';
       hud.confirmSessionMute = false;
+      hud.avoidAnimUntil = 0;
       hud.bubbleStage = 0;
 
       if (!fromBroadcast) {
@@ -9636,11 +9702,11 @@
           return;
         }
         const nextAutoAvoid = hud.prefs.autoAvoidRightSidebar === true;
-        if (prevAutoAvoid !== nextAutoAvoid) {
+        if (prevAutoAvoid !== nextAutoAvoid && nextAutoAvoid) {
           hud.rightSidebarManualStay = false;
         }
         if (!prevMin) {
-          syncRightSidebarAvoidance(prevAutoAvoid !== nextAutoAvoid);
+          syncRightSidebarAvoidance(prevAutoAvoid !== nextAutoAvoid, true);
         }
         applyPetPositionFromAnchor();
         if (!prevMin) {
@@ -9741,7 +9807,7 @@
         void refreshContextOnly();
         void requestQuotaUpdate('boot-init');
         scheduleIdleBubbleAutoPop(5000);
-        syncRightSidebarAvoidance(true);
+        syncRightSidebarAvoidance(true, false);
         startOrSyncContextPollTimer();
       };
 

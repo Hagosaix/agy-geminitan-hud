@@ -1,3 +1,21 @@
+# v0.10.13+1231 (dev) 更新说明
+
+> **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.12+1231` 的右侧边栏自动避让功能与使用手册同步更新）。
+> **阅读说明**：每项变更均提供两层说明——首行为面向用户的简述，次行为面向开发者的详细技术变更。
+
+---
+
+## 新功能
+
+### 右侧边栏自动避让（`autoAvoidRightSidebar`）
+- **简述**：在「挂件设置 → 高级」新增可选开关 **`↔️ 右侧边栏自动避让`**（默认关闭）。开启后，仅当挂件基准位置贴靠窗口右边缘时生效：当右侧展开工作区右栏、Artifact 预览栏、`/btw` 旁支提问、Orchestrator 子代理分屏标签页或 `Split Right` 右分屏等立柱面板时，挂件会自动临时翻转镜像至屏幕左侧避让，关闭右栏后自动翻回右侧原位（不影响 `Split Down` 上下分屏、宽屏留白或小型下拉浮层；挂件原本放在左侧或中间悬空时不触发）。拖拽中或右键面板打开期间暂缓横跳以防抢鼠标（手动切换开关本身则即时反馈）；避让在左侧时沿左边缘上下微调不会锁死在左侧，强行拖回右边缘会提供本轮留右豁免并在关闭右栏后自愈恢复，多窗口与 `✦ 待机` 互不串扰。
+- **开发详述**：
+  - `hud/main_bridge.js`：`DEFAULT_PREFS` 与 `normalizePrefs()` 新增布尔配置项 `autoAvoidRightSidebar`（默认 `false`）。
+  - `hud/preload_hud.js`：`hud.prefs` 同步 `autoAvoidRightSidebar: false`，运行时状态新增纯内存电平 `rightSidebarAvoidActive` 与 `rightSidebarManualStay`（严禁覆写持久化 `hud.prefs.anchor`）；新增靠右贴边判据 `isBaseAnchorRightDocked()`（`RIGHT_DOCK_MAX_HDIST_PX = 8`）、主对话定位 `findMainChatComposerOrView()`、三态视口物理几何探针 `detectRightSidebarOpenState()`（`RIGHT_SIDEBAR_OPEN_MIN_W = 180` / `RIGHT_SIDEBAR_KEEP_MIN_W = 100`，带过渡帧保态与异常 `Fail-Open`）、渲染层镜像派生 `getEffectivePetAnchor()` 及状态同步函数 `syncRightSidebarAvoidance()`；复用既有 `pollTimer` 心跳与 `window.resize` 防抖（零新增定时器、零侵入 `MutationObserver`），补齐避让期拖拽分流、面板关闭补对齐、`prefs-sync`、`✦ 待机` 进出及设置面板「高级」页开关。
+  - `docs/MANUAL.md`：更新 §1.1 与 §5.1，补充右侧边栏自动避让说明与高级设置表项。
+
+---
+
 # v0.10.12+1231 (dev) 更新说明
 
 > **分支 / 性质**：`dev` 开发测试版（基于 `v0.10.11+1230` 的周配速基准游标与气泡配速指示、周配速容差模式、任务记录并发区间合算悬停汇总、右键信息卡插件隐性异常诊断及遥测台词 T0/T2 物理校准与洗词扩容更新）。
