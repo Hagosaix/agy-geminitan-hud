@@ -2883,7 +2883,7 @@
     const BUBBLE_PALETTE_HINTS = Object.fromEntries(BUBBLE_PALETTE_LIST.map((it) => [it.key, it.hint]));
 
     const hud = {
-      pluginVersion: '0.10.14+0101',
+      pluginVersion: '0.10.15-rc.1+0102',
       prefs: {
         prefsVersion: 2,
         enabled: true,
@@ -5321,7 +5321,7 @@
       return { conv, groups, activeGrp, fiveH, weekly, rawFamily, targetFamily, matchError };
     }
 
-    // ---- Dialogue Engine v3.2.1 (328-Pool Probability Tree + Capped FIFO Taboo Ring + 12 Vars) ----
+    // ---- Dialogue Engine v3.2.1 (329-Pool Probability Tree + Capped FIFO Taboo Ring + 12 Vars) ----
     const COOLDOWN_RATIO = 0.20;
     const MAX_COOLDOWN_WINDOW = 10;
     const DIALOGUE_VAR_RE = /\{(user_name|pats|user_birthday|bg_count|p5|pw|t5|tw|ctx|tok|steps|work)\}/g;
@@ -7598,7 +7598,7 @@
       const prevScroll = (!resetScroll && oldBody) ? (oldBody.scrollTop || 0) : 0;
 
       const curTab = ['basic', 'feature', 'style', 'sound', 'advanced'].includes(hud.settingsTab) ? hud.settingsTab : 'basic';
-      const pluginVer = hud.pluginVersion || '0.10.14+0101';
+      const pluginVer = hud.pluginVersion || '0.10.15-rc.1+0102';
       const p = hud.prefs;
 
       let tabHtml = '';
